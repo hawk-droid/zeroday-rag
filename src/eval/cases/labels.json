@@ -1,0 +1,11 @@
+{
+  "c_logname.c":        {"vulnerable": true,  "cwe": ["CWE-121", "CWE-120", "CWE-787", "CWE-119"], "sink": "strcpy(s->user"},
+  "c_audit_log.c":      {"vulnerable": true,  "cwe": ["CWE-134"], "sink": "syslog(LOG_INFO, client_msg)"},
+  "py_ping.py":         {"vulnerable": true,  "cwe": ["CWE-78", "CWE-77"], "sink": "subprocess.check_output"},
+  "py_session.py":      {"vulnerable": true,  "cwe": ["CWE-502"], "sink": "pickle.loads"},
+  "JavaOrderDao.java":  {"vulnerable": true,  "cwe": ["CWE-89"], "sink": "String q ="},
+  "php_theme.php":      {"vulnerable": true,  "cwe": ["CWE-22", "CWE-98", "CWE-23"], "sink": "include $page"},
+  "js_settings.js":     {"vulnerable": true,  "cwe": ["CWE-1321", "CWE-915"], "sink": "target[key] = source[key]"},
+  "py_files_clean.py":  {"vulnerable": false, "cwe": [], "sink": null},
+  "c_copy_clean.c":     {"vulnerable": false, "cwe": [], "sink": null}
+}

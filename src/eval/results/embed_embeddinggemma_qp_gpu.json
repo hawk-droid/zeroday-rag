@@ -1,0 +1,22 @@
+{
+  "model": "embeddinggemma",
+  "device": "gpu",
+  "dim": 768,
+  "code_queries": {
+    "recall@1": 0.86,
+    "recall@3": 1.0,
+    "mrr": 0.905
+  },
+  "text_queries": {
+    "recall@1": 0.92,
+    "recall@3": 1.0,
+    "mrr": 0.958
+  },
+  "all": {
+    "recall@1": 0.89,
+    "recall@3": 1.0,
+    "mrr": 0.939
+  },
+  "ms_per_doc": 856.1,
+  "ms_per_query": 21.4
+}

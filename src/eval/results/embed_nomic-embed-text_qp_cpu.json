@@ -1,0 +1,22 @@
+{
+  "model": "nomic-embed-text",
+  "device": "cpu",
+  "dim": 768,
+  "code_queries": {
+    "recall@1": 1.0,
+    "recall@3": 1.0,
+    "mrr": 1.0
+  },
+  "text_queries": {
+    "recall@1": 0.92,
+    "recall@3": 1.0,
+    "mrr": 0.958
+  },
+  "all": {
+    "recall@1": 0.95,
+    "recall@3": 1.0,
+    "mrr": 0.974
+  },
+  "ms_per_doc": 84.6,
+  "ms_per_query": 75.3
+}
