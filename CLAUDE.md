@@ -119,7 +119,7 @@ rag.zip
 - En az bir kez **tam offline** uçtan uca test (Wi-Fi kapalıyken).
 
 ## Fazlar
-- [ ] **F0 Ortam doğrulama**: `nvidia-smi`; küçük bir modelle Ollama GPU kullanımı (`ollama ps` → GPU); `uv`; `gh auth status`. Proje iskeleti, `.gitignore`, `.gitattributes`, ilk commit; GitHub reposu (görünürlüğü kullanıcıya sor).
+- [x] **F0 Ortam doğrulama**: `nvidia-smi`; küçük bir modelle Ollama GPU kullanımı (`ollama ps` → GPU); `uv`; `gh auth status`. Proje iskeleti, `.gitignore`, `.gitattributes`, ilk commit; GitHub reposu (görünürlüğü kullanıcıya sor).
 - [ ] **F1 Model seçimi**: ollama.com/library'deki güncel adayları araştır (≤8B; Qwen / Llama / Mistral ailesi; tool-calling desteği; "thinking" modu kapatılabilmeli). 2–3 LLM + 2–3 embedding adayını indir; küçük bir eval setiyle GPU ve CPU modunda hız + doğruluk ölç.
 - [ ] **F2 KB v1 + index v1**: CWE kartları, dil rehberleri, metodoloji; index + retrieval eval.
 - [ ] **F3 MVP (geçme şartı)**: Open WebUI (Docker'sız, uvx) + Knowledge + özel Model ile uçtan uca test. Ara aşama kontrolü için de yeterli.
@@ -130,11 +130,15 @@ rag.zip
 - Süre kısıtlıysa sıra: F0 → F1 (hızlı) → F2 → F3 → F6 (minimum) → F4 → F5.
 
 ## Açık sorular
-- Kullanıcıya: kesin teslim tarihi; grup numarası ve üyeler; teslim dokümanlarının dili (ders kodu "E" ile bitiyor, İngilizce olabilir); repo public mi olacak; Docker'ı test edebilecek bir grup arkadaşı var mı.
+- Kullanıcıya: kesin teslim tarihi; grup numarası ve üyeler.
 - Hocaya (kullanıcı sorar): `rag.zip` ham doküman mı, hazır vektör DB mi, ikisi mi; "agentic" beklentisinin düzeyi; embedding'in Ollama üzerinden yapılması bekleniyor mu.
 
 ## Kararlar
 - 2026-12-05 — Geliştirme Windows-native yapılır; WSL ve yerel Docker yok — bu makinede sanallaştırma Windows'ta başlatılamadı. Docker işleri GitHub Actions'ta doğrulanır.
+- 2026-12-05 — GitHub reposu: `hawk-droid/zeroday-rag`, şimdilik **private**; teslimden önce public yapılacak (F7).
+- 2026-12-05 — Teslim dokümanları (README, TUTORIAL, rapor) **İngilizce**.
+- 2026-12-05 — Docker'ı test edebilecek grup arkadaşı yok/bilinmiyor → Docker doğrulaması yalnızca GitHub Actions'ta.
 
 ## Durum
-- 2026-12-05: WSL kurulumu başarısız oldu; ortam `setup_windows.ps1` ile Windows'a kuruldu (F0'da doğrulanacak). Sıradaki: F0.
+- 2026-12-05: WSL kurulumu başarısız oldu; ortam `setup_windows.ps1` ile Windows'a kuruldu.
+- 2026-12-05: F0 tamam. Doğrulandı: GTX 1660 Ti (driver 621.47), Ollama 0.40.21 (qwen2.5:0.5b: GPU ~250 tok/s, `num_gpu=0` ile CPU ~67 tok/s; `ollama ps` PROCESSOR sütunu doğru), uv 0.13.13, Python 3.12.10, gh (hawk-droid, repo+workflow scope). İskelet + `.venv` + ilk commit, private repoya push edildi. Sıradaki: F1.
