@@ -13,6 +13,7 @@ Fixed orchestration (small models are unreliable at free-form tool calling):
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import time
@@ -94,18 +95,20 @@ SYSTEM = (
     "safe code, and you always use the line numbers shown at the left of the code. Answer only with JSON."
 )
 
-TRIAGE_PROMPT = """Language: {lang}
+CODE_HEADER = """Language: {lang}
 File: {name}
-
-Pattern scanner signals (hints only; may contain false alarms and may miss issues):
-{signals}
 
 Code:
 {code}
+"""
+
+TRIAGE_PROMPT = CODE_HEADER + """
+Pattern scanner signals (hints only; may contain false alarms and may miss issues):
+{signals}
 
 Task: list up to {max_c} candidate security vulnerabilities in this code, most severe first. For each give the
 line of the dangerous operation (sink), a CWE hypothesis (most specific CWE ID, e.g. CWE-121 not CWE-119),
-the sink, the attacker-controlled source, and a one-sentence reason. Include missing authorization/authentication
+the sink, the attacker-controlled source, and a reason of at most 15 words. Include missing authorization/authentication
 or logic flaws if present. If the code is clearly safe, return an empty list."""
 
 ANALYZE_PROMPT = """Reference knowledge retrieved from the vulnerability knowledge base:
@@ -113,12 +116,7 @@ ANALYZE_PROMPT = """Reference knowledge retrieved from the vulnerability knowled
 {knowledge}
 </knowledge>
 
-Language: {lang}
-File: {name}
-
-Code:
-{code}
-
+""" + CODE_HEADER + """
 Candidate to evaluate: line {line}, hypothesis {cwe}: {reason}
 (sink: {sink}; source: {source})
 
@@ -128,7 +126,8 @@ the input is not attacker-controlled or is properly validated/escaped/bounded be
 exact line of the sink, the enclosing function, root cause, a high-level attack scenario (no exploit code), the
 known CVE from the knowledge whose root cause is genuinely the same (otherwise "none"; do not force a match),
 severity, and a concrete code-level fix. Prefer a specific weakness (e.g. CWE-78, CWE-121, CWE-134) over generic
-ones such as CWE-20 "Improper Input Validation"."""
+ones such as CWE-20 "Improper Input Validation". Be brief: root_cause, attack_scenario and fix at most two short
+sentences each."""
 
 VERIFY_PROMPT = """Language: {lang}
 Code:
@@ -144,7 +143,7 @@ You are a skeptical reviewer checking this finding for false positives. Answer c
 2. Does that data actually reach the sink at line {line} on some execution path?
 3. Is it adequately protected before the sink (complete allow-list validation, correct bounds check, proper
    escaping/parameterization, canonical path check)? Partial or bypassable checks are NOT adequate.
-verdict = "confirmed" if 1 and 2 are true and 3 is false; otherwise "rejected"."""
+verdict = "confirmed" if 1 and 2 are true and 3 is false; otherwise "rejected". Keep the reason to one sentence."""
 
 
 # ------------------------------------------------------------------ helpers
@@ -192,9 +191,31 @@ def norm_cwe(s: str) -> str:
     return f"CWE-{m.group(1)}" if m else (s or "").strip()
 
 
+def merge_candidates(cands: list[dict]) -> list[dict]:
+    """Keep one candidate per sink: candidates on the same or an adjacent line are one root cause
+    (the final dedupe merges them anyway), so analyzing them twice only costs time."""
+    kept: list[dict] = []
+    for c in cands:
+        try:
+            ln = int(c.get("line") or 0)
+        except (TypeError, ValueError):
+            ln = 0
+        if any(abs(ln - int(k.get("line") or 0)) <= 1 for k in kept):
+            continue
+        kept.append(c)
+    return kept
+
+
+_STEP: dict[int, str] = {}
+
+
 def chat_json(client: Ollama, model: str, prompt: str, schema: dict, num_predict: int = 1024) -> dict:
     r = client.chat(model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
                     schema=schema, num_ctx=NUM_CTX, num_predict=num_predict)
+    if os.environ.get("VH_PROFILE"):
+        print(f"    [llm] {_STEP.get(id(schema), '?')}: prompt {r.get('prompt_eval_count', 0)} tok "
+              f"{r.get('prompt_eval_duration', 0) / 1e9:.1f}s, gen {r.get('eval_count', 0)} tok "
+              f"{r.get('eval_duration', 0) / 1e9:.1f}s", file=sys.stderr, flush=True)
     content = r["message"]["content"]
     try:
         return json.loads(content)
@@ -234,6 +255,9 @@ def build_knowledge(index: Index, cand: dict, code_line: str, lang: str, budget:
     return "\n\n---\n\n".join(parts)[: budget + 1200], used
 
 
+_STEP.update({id(TRIAGE_SCHEMA): "triage", id(FINDING_SCHEMA): "analyze", id(VERIFY_SCHEMA): "verify"})
+
+
 def log(msg: str, verbose: bool) -> None:
     if verbose:
         print(msg, file=sys.stderr, flush=True)
@@ -269,6 +293,7 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
                                   "reason": f"scanner flagged {s.label}"})
                 if len(cands) >= 2:
                     break
+        cands = merge_candidates(cands)
         log(f"[triage] lines {a}-{b}: " + "; ".join(f"{c.get('cwe')}@{c.get('line')}" for c in cands), verbose)
 
         for cand in cands:
@@ -295,7 +320,7 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
             # 5. verify
             if verify:
                 v = chat_json(client, model, VERIFY_PROMPT.format(
-                    lang=LANG_NAME.get(lang, lang), code=win_code, cwe=f["cwe"], cwe_name=f.get("cwe_name", ""),
+                    lang=LANG_NAME.get(lang, lang), name=path.name, code=win_code, cwe=f["cwe"], cwe_name=f.get("cwe_name", ""),
                     line=f.get("line"), root_cause=f.get("root_cause", ""), source=f.get("source", ""),
                     sink=f.get("sink", "")), VERIFY_SCHEMA, num_predict=500)
                 f["verification"] = v
