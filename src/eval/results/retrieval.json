@@ -1,0 +1,38 @@
+{
+  "hybrid/text": {
+    "recall@1": 0.793,
+    "recall@5": 1.0,
+    "mrr": 0.888,
+    "n": 58
+  },
+  "hybrid/code": {
+    "recall@1": 0.143,
+    "recall@5": 1.0,
+    "mrr": 0.457,
+    "n": 7
+  },
+  "dense/text": {
+    "recall@1": 0.81,
+    "recall@5": 1.0,
+    "mrr": 0.899,
+    "n": 58
+  },
+  "dense/code": {
+    "recall@1": 0.0,
+    "recall@5": 0.714,
+    "mrr": 0.238,
+    "n": 7
+  },
+  "bm25/text": {
+    "recall@1": 0.776,
+    "recall@5": 1.0,
+    "mrr": 0.868,
+    "n": 58
+  },
+  "bm25/code": {
+    "recall@1": 0.143,
+    "recall@5": 1.0,
+    "mrr": 0.445,
+    "n": 7
+  }
+}

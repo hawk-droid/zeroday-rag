@@ -35,7 +35,7 @@ Bir faz bitince veya bir karar alınınca **Kararlar** ve **Durum** bölümlerin
 
 **Teslim:** GitHub repo linki (grup temsilcisi gönderir). Son tarih: Çarşamba 23:59 ("haftaya çarşamba"; kesin tarihi kullanıcıya sor). Repoda:
 1. `rag.zip`: hazırladığımız RAG.
-2. `rag.zip` içinde anlatımlı ve örnek çalıştırmalı bir `.md` tutorial ("how to implement"): hangi model indirilecek (`ollama pull …`), model RAG'e nasıl bağlanır, RAG Ollama'ya / Ubuntu WSL'de nasıl embed edilir, örnek çalıştırma (zafiyetli kod + sistemin çıktısı).
+2. `rag.zip` içinde anlatımlı ve örnek çalıştırmalı bir `.md` tutorial ("how to implement"): hangi model indirilecek (`ollama pull …`), model RAG'e nasıl bağlanır, RAG Ollama ile nasıl embed edilir, örnek çalıştırma (zafiyetli kod + sistemin çıktısı). (Hoca "Ollama veya Ubuntu WSL" dedi; biz yalnızca Ollama yolunu seçtik.)
 3. `README.md` (grup no, üyeler, MIT lisansı vb.) + `LICENSE` dosyası.
 
 ## Geliştirme ortamı (Windows-native; WSL ve Docker YOK)
@@ -57,7 +57,7 @@ Bir faz bitince veya bir karar alınınca **Kararlar** ve **Durum** bölümlerin
 3. **Not RAG kalitesinden gelir.** Bilgi tabanının içeriği, yapısı, chunking'i ve retrieval başarısı ölçülerek iyileştirilir (retrieval eval seti, recall@k).
 4. **Önce geçme şartı (MVP).** Hocanın kurulumunda offline açık bulan en basit yol önce uçtan uca çalışmalı; ekstralar sonra.
 5. **Belirsizliğe dayanıklı teslim.** `rag.zip` hem ham dokümanları hem hazır index'i içerir. Hem basit yol (Open WebUI Knowledge) hem agentic yol (çok adımlı ajan) olur. Embedding Ollama üzerinden yapılır.
-6. **Tutorial Windows-öncelikli ve kopyala-yapıştır çalışır** (PowerShell komutları). Ubuntu/WSL için ayrı bir bölüm (bash komutları; GitHub Actions'taki ubuntu runner'da doğrula). Kurulum adımları (online) ile test adımları (offline) ayrı anlatılır. Offline ortamda ilk kullanımda indirme gerektiren hiçbir ayar (ör. reranker modeli) kalmamalı.
+6. **Tutorial Windows-öncelikli ve kopyala-yapıştır çalışır** (PowerShell komutları). Ubuntu/WSL bölümü YOK (kullanıcı kararı, bkz. Kararlar). Kurulum adımları (online) ile test adımları (offline) ayrı anlatılır. Offline ortamda ilk kullanımda indirme gerektiren hiçbir ayar (ör. reranker modeli) kalmamalı.
 7. **Lisans ve atıf.** Kod MIT. Üçüncü taraf veriler kendi şartlarıyla gelir (ör. CWE/CVE için MITRE kullanım şartları atıf ister; OWASP içerikleri çoğunlukla CC BY-SA). Her kaynağı `DATA_SOURCES.md`'ye yaz. Lisansı belirsizse kullanmadan önce sor.
 8. **Boyut.** GitHub tek dosyada 100 MB'ı reddeder, 50 MB üstünü uyarır. `rag.zip` hedefi < 50 MB; gerekirse GitHub Release asset'i.
 9. **Güvenlik kapsamı.** Zafiyetli örnek kodlar yalnızca analiz/test içindir (`examples/`, `eval/`); çalıştırılmaz, servis olarak ayağa kaldırılmaz. Exploit/payload geliştirmek kapsam dışı; raporlarda saldırı senaryosu üst düzeyde anlatılır.
@@ -101,7 +101,7 @@ repo/
 └── src/               geliştirme kaynakları (kb_builder, agent, eval, docker)
 
 rag.zip
-├── TUTORIAL.md        how to implement: model indirme, RAG bağlama (Open WebUI + CLI; Windows önce, Ubuntu/WSL ayrı bölüm), örnek çalıştırma
+├── TUTORIAL.md        how to implement: model indirme, RAG bağlama (Open WebUI + CLI, Ollama yolu), örnek çalıştırma
 ├── kb/                Markdown bilgi tabanı (Open WebUI Knowledge'a yüklenecek)
 ├── index/             hazır vektör index + metadata
 ├── agent/             vulnhunter CLI + bağımlılıklar
@@ -121,7 +121,7 @@ rag.zip
 ## Fazlar
 - [x] **F0 Ortam doğrulama**: `nvidia-smi`; küçük bir modelle Ollama GPU kullanımı (`ollama ps` → GPU); `uv`; `gh auth status`. Proje iskeleti, `.gitignore`, `.gitattributes`, ilk commit; GitHub reposu (görünürlüğü kullanıcıya sor).
 - [x] **F1 Model seçimi**: ollama.com/library'deki güncel adayları araştır (≤8B; Qwen / Llama / Mistral ailesi; tool-calling desteği; "thinking" modu kapatılabilmeli). 2–3 LLM + 2–3 embedding adayını indir; küçük bir eval setiyle GPU ve CPU modunda hız + doğruluk ölç.
-- [ ] **F2 KB v1 + index v1**: CWE kartları, dil rehberleri, metodoloji; index + retrieval eval.
+- [x] **F2 KB v1 + index v1**: CWE kartları, dil rehberleri, metodoloji; index + retrieval eval.
 - [ ] **F3 MVP (geçme şartı)**: Open WebUI (Docker'sız, uvx) + Knowledge + özel Model ile uçtan uca test. Ara aşama kontrolü için de yeterli.
 - [ ] **F4 Ajan**: `vulnhunter` çok adımlı pipeline + doğrulama; eval setinde ölçüm.
 - [ ] **F5 Bonus**: CVE vaka çalışmalarını genişlet, CVE/KB servisi (önce Python, sonra Docker paketi + GitHub Actions doğrulaması), Open WebUI tool entegrasyonu.
@@ -130,17 +130,21 @@ rag.zip
 - Süre kısıtlıysa sıra: F0 → F1 (hızlı) → F2 → F3 → F6 (minimum) → F4 → F5.
 
 ## Açık sorular
-- Kullanıcıya: kesin teslim tarihi; grup numarası ve üyeler.
-- Hocaya (kullanıcı sorar): `rag.zip` ham doküman mı, hazır vektör DB mi, ikisi mi; "agentic" beklentisinin düzeyi; embedding'in Ollama üzerinden yapılması bekleniyor mu.
+- Kullanıcıya: grup numarası ve üyeler (kullanıcı sonra verecek; README'de yer tutucu).
+- (Hocaya sorulanlar cevaplandı; bkz. Kararlar 2026-12-05.)
 
 ## Kararlar
 - 2026-12-05 — Geliştirme Windows-native yapılır; WSL ve yerel Docker yok — bu makinede sanallaştırma Windows'ta başlatılamadı. Docker işleri GitHub Actions'ta doğrulanır.
 - 2026-12-05 — GitHub reposu: `hawk-droid/zeroday-rag`, şimdilik **private**; teslimden önce public yapılacak (F7).
 - 2026-12-05 — Teslim dokümanları (README, TUTORIAL, rapor) **İngilizce**.
 - 2026-12-05 — Docker'ı test edebilecek grup arkadaşı yok/bilinmiyor → Docker doğrulaması yalnızca GitHub Actions'ta.
+- 2026-12-05 — **Teslim: 9 Aralık 2026 Çarşamba 23:59.** Süre kısıtlı → sıra F2 → F3 → F6 (minimum) → F4 → F5.
+- 2026-12-05 — Hocanın mesajı: "rag zip dosyası ve ollama veya Ubuntu wsl de nasıl rag embed edeceğine dair bir tutorial"; GitHub'dan tek link; README'de grup no, üyeler, MIT. Yorum: `rag.zip` = ham KB + hazır index + ajan; embedding Ollama ile; tutorial Windows/Ollama yolu. Agentic düzey belirtilmedi → doğruluğu en çok artıran sabit orkestrasyonlu pipeline (desen tarama → retrieval → analiz → doğrulama).
+- 2026-12-05 — **Ubuntu/WSL yolu kapsam dışı.** Hoca "Ollama veya Ubuntu WSL" dedi, biri yeterli; `rag.zip` + Ollama yolunu seçtik. Tutorial'da WSL bölümü yazılmaz, Linux komut doğrulaması gerekmez.
 - 2026-12-05 — LLM: **`qwen3.5:4b-q4_K_M`** (`think:false`), yedek `qwen3:4b-instruct-2507-q4_K_M`. Embedding: **`nomic-embed-text`** + `search_query:`/`search_document:` ön ekleri (F2'de gerçek KB ile yeniden doğrulanacak). Gerekçe ve tablolar: `src/eval/F1_RESULTS.md`. Ollama isteklerinde her zaman `num_predict` ayarla (JSON modunda sonsuz üretim görüldü).
 
 ## Durum
 - 2026-12-05: WSL kurulumu başarısız oldu; ortam `setup_windows.ps1` ile Windows'a kuruldu.
 - 2026-12-05: F0 tamam. Doğrulandı: GTX 1660 Ti (driver 621.47), Ollama 0.40.21 (qwen2.5:0.5b: GPU ~250 tok/s, `num_gpu=0` ile CPU ~67 tok/s; `ollama ps` PROCESSOR sütunu doğru), uv 0.13.13, Python 3.12.10, gh (hawk-droid, repo+workflow scope). İskelet + `.venv` + ilk commit, private repoya push edildi.
-- 2026-12-05: F1 tamam. RAG'siz CWE doğruluğu 2–3/7, RAG ile 7/7 (qwen3.5:4b: 0 FP, CPU ~20 s/dosya). Sıradaki: F2.
+- 2026-12-05: F1 tamam. RAG'siz CWE doğruluğu 2–3/7, RAG ile 7/7 (qwen3.5:4b: 0 FP, CPU ~20 s/dosya).
+- 2026-12-05: F2 tamam. KB v1: 176 CWE kartı (MITRE CWE v5.0), 5 dil rehberi, metodoloji, 24 CVE vaka çalışması (207 dosya, 1.2 MB). Index: 1494 chunk, nomic-embed-text, hibrit (dense+BM25, RRF). Retrieval eval (`src/eval/retrieval_eval.py`): hibrit recall@5 = 1.0 (58 metin + 7 kod sorgusu). Paket: `vulnhunter` (`uv run vulnhunter index|search|scan`). Sıradaki: F3 (Open WebUI MVP).

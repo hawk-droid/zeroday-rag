@@ -25,3 +25,5 @@ open-webui-data/
 Thumbs.db
 .vscode/
 .idea/
+# downloaded at build time
+data/
