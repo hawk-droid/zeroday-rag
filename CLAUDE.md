@@ -1,0 +1,140 @@
+# CLAUDE.md — Offline Agentic Zero-Day Zafiyet Tespiti (Ollama + RAG)
+
+Bu dosya Claude Code'un proje hafızasıdır; her oturumun başında okunur.
+Bir faz bitince veya bir karar alınınca **Kararlar** ve **Durum** bölümlerini güncelle.
+
+## İletişim ve çalışma şekli
+- Kullanıcıyla **Türkçe** konuş. Kod, kod yorumları ve commit mesajları İngilizce.
+- Kullanıcı Bilgisayar Mühendisliği öğrencisi. Ders: CENG 374E Introduction to Computer Security (Gazi Üniversitesi, Güz 2026). Grup projesi; tamamen yapay zekâ desteğiyle yapılmasına hoca onay verdi.
+- Kullanıcı kontrolü büyük ölçüde sana bıraktı: planla, uygula, test et, raporla. Şu durumlarda önce kısaca sor: geri dönüşü zor işlemler (repo silme, force push, toplu silme), birkaç GB'tan büyük indirmeler, lisansı belirsiz veri, mimariyi değiştiren kararlar.
+- Yönetici izni (UAC) isteyen kurulumları kullanıcı onaylar. Gerekirse komutu yaz; kullanıcı "Yönetici olarak çalıştır" ile açtığı Terminal'de çalıştırsın.
+- Kullanıcı terminal/kurulum işlerinde yeni; ondan bir şey yapmasını istediğinde hangi pencereye ne yazacağını adım adım ve kopyala-yapıştır hâlinde ver.
+- Her fazın sonunda 3–5 satırlık özet: ne yapıldı, nasıl test edildi, sırada ne var.
+
+## Ödev (hocanın tanımı)
+**Amaç:** Tamamen yerel ve internetsiz çalışan, agentic AI tabanlı bir sistem. Verilen kaynak kodu inceleyip sıfır-gün (daha önce bilinmeyen) güvenlik açıklarını bulacak. İki parça: Ollama üzerinde çalışan küçük, açık kaynak bir LLM + bizim hazırladığımız RAG bilgi tabanı.
+
+**Kesin kurallar**
+- Ticari ürün/API yasak (ChatGPT, Claude, Gemini API'leri vb.). Sistem hiçbir ticari servisi çağıramaz.
+- İnternet yasak: her şey yerel makinede çalışmalı.
+- Model çekirdeği Llama, Qwen veya Mistral ailesinden; Ollama üzerinden çalışır.
+- Sistem CPU'da çalışacak, büyük model yok ("27B modelle gelmeyin").
+- Notu model büyüklüğü değil **RAG'in kalitesi** belirler.
+
+**Değerlendirme**
+- Hoca kendi bilgisayarında, internetsiz, sıfır-gün açığı içeren kodlarla test eder.
+- Açığı offline bulamayan proje değerlendirilmez, final notu 0 olur. (**Geçme şartı**)
+- Not getirmeyen ama takdir edilen artı: CVE verisini Docker ile kullanmak ("CVE docker").
+
+**Hocanın test ortamı**
+- İşletim sistemi **Windows**. Ollama kurulu + web arayüzü çalıştıran bir Docker container (büyük ihtimalle Docker Desktop'ta Open WebUI).
+- Modeli teslim etmiyoruz. RAG'i ve "hangi modeli indir, RAG'e nasıl bağla" talimatını teslim ediyoruz; hoca bunları kendi Ollama/WebUI kurulumuna ekler.
+- Docker'daki Open WebUI, Windows'taki Ollama'ya genelde `http://host.docker.internal:11434` ile erişir; erişemezse Ollama'nın tüm arayüzlerde dinlemesi gerekir (`OLLAMA_HOST=0.0.0.0`). Tutorial'a sorun giderme notu olarak ekle.
+
+**Ara aşamalar:** Ollama kurulu olmalı; "RAG eğitimi"ne başlanmış olmalı. Pratikte: doküman toplama → chunking → embedding → vektör index. Fine-tune YOK.
+
+**Teslim:** GitHub repo linki (grup temsilcisi gönderir). Son tarih: Çarşamba 23:59 ("haftaya çarşamba"; kesin tarihi kullanıcıya sor). Repoda:
+1. `rag.zip`: hazırladığımız RAG.
+2. `rag.zip` içinde anlatımlı ve örnek çalıştırmalı bir `.md` tutorial ("how to implement"): hangi model indirilecek (`ollama pull …`), model RAG'e nasıl bağlanır, RAG Ollama'ya / Ubuntu WSL'de nasıl embed edilir, örnek çalıştırma (zafiyetli kod + sistemin çıktısı).
+3. `README.md` (grup no, üyeler, MIT lisansı vb.) + `LICENSE` dosyası.
+
+## Geliştirme ortamı (Windows-native; WSL ve Docker YOK)
+- Laptop: MSI GL75 9SD. i7-9750H (6 çekirdek / 12 thread), 16 GB RAM, GTX 1660 Ti 6 GB VRAM. Windows 11.
+- **WSL2 ve Docker bu makinede çalışmıyor:** BIOS'ta VT-x/VT-d açık olmasına rağmen Windows sanallaştırmayı başlatamadı ("virtualization is not enabled"). Docker Desktop da aynı sanallaştırmaya ihtiyaç duyduğu için yerelde Docker yok. WSL/Docker kurmaya ya da onarmaya çalışma.
+- Kurulu olanlar (`setup_windows.ps1` ile): Git for Windows, GitHub CLI (`gh`), Python 3.12, `uv`, Ollama for Windows, Claude Code.
+- Kabuk: Claude Code'un Bash aracı Git Bash'tir. Windows'a özgü işler için `powershell -NoProfile -Command "…"`. Proje: `C:\Users\toprak\zeroday-rag` (Git Bash'te `/c/Users/toprak/zeroday-rag`).
+- Ollama: Windows tepsi uygulaması, API `http://127.0.0.1:11434`, GPU NVIDIA sürücüsüyle doğrudan. Modeller `%USERPROFILE%\.ollama\models` altında.
+- Python: tüm işler proje sanal ortamında (`uv venv`, `uv add`, `uv run`). Çıplak `python` yerine `uv run python` ya da `py -3.12` kullan (Windows'ta `python` Microsoft Store'a yönlendirebilir).
+- Open WebUI'yi Docker'sız test et (arayüz ve Knowledge/Model/Tool özellikleri Docker sürümüyle aynı; Ollama'yı localhost:11434'ten bulur; adres http://localhost:8080). PowerShell'de:
+  `$env:DATA_DIR="$env:USERPROFILE\open-webui-data"; uvx --python 3.12 open-webui@latest serve`
+  (Open WebUI Python 3.11–3.12 ister, 3.13 desteklenmez.)
+- Docker gerektiren işler (CVE Docker bonusu, Docker'daki Open WebUI senaryosu) **GitHub Actions**'ta test edilir: ubuntu runner'larında Docker hazır gelir. İmajı build et, container'ı `--network none` ile çalıştırıp offline smoke test yap. Alternatif: bir grup arkadaşının bilgisayarı.
+- Windows tuzakları: dosyaları açıkça UTF-8 ile oku/yaz (`encoding="utf-8"`); yollar için `pathlib`; `.gitattributes` ile `*.sh text eol=lf` ve `*.ps1 text eol=crlf`; PowerShell 5.1 ile 7 farkları (tutorial komutları 5.1'de de çalışmalı).
+
+## Tasarım ilkeleri (her kararda kontrol et)
+1. **Runtime offline.** Çalışma anında kod yalnızca localhost'a (Ollama, kendi servislerimiz) istek atar. Dış URL, telemetri veya otomatik indirme yok. Veri toplama ve index üretimi (build-time) internetle yapılabilir.
+2. **Hedef donanım hocanın CPU'su.** Model seçimi ve süre ölçümleri CPU modunda da yapılır (Ollama isteğinde `options.num_gpu = 0`). LLM ≤ ~8B, Q4 quantization. RAG bağlamı kısa ve isabetli olmalı: CPU'da prompt işleme pahalıdır ve gereksiz bağlam küçük modeli şaşırtır. `num_ctx`'i her yerde açıkça ayarla (varsayılan context RAG için kısa kalabilir).
+3. **Not RAG kalitesinden gelir.** Bilgi tabanının içeriği, yapısı, chunking'i ve retrieval başarısı ölçülerek iyileştirilir (retrieval eval seti, recall@k).
+4. **Önce geçme şartı (MVP).** Hocanın kurulumunda offline açık bulan en basit yol önce uçtan uca çalışmalı; ekstralar sonra.
+5. **Belirsizliğe dayanıklı teslim.** `rag.zip` hem ham dokümanları hem hazır index'i içerir. Hem basit yol (Open WebUI Knowledge) hem agentic yol (çok adımlı ajan) olur. Embedding Ollama üzerinden yapılır.
+6. **Tutorial Windows-öncelikli ve kopyala-yapıştır çalışır** (PowerShell komutları). Ubuntu/WSL için ayrı bir bölüm (bash komutları; GitHub Actions'taki ubuntu runner'da doğrula). Kurulum adımları (online) ile test adımları (offline) ayrı anlatılır. Offline ortamda ilk kullanımda indirme gerektiren hiçbir ayar (ör. reranker modeli) kalmamalı.
+7. **Lisans ve atıf.** Kod MIT. Üçüncü taraf veriler kendi şartlarıyla gelir (ör. CWE/CVE için MITRE kullanım şartları atıf ister; OWASP içerikleri çoğunlukla CC BY-SA). Her kaynağı `DATA_SOURCES.md`'ye yaz. Lisansı belirsizse kullanmadan önce sor.
+8. **Boyut.** GitHub tek dosyada 100 MB'ı reddeder, 50 MB üstünü uyarır. `rag.zip` hedefi < 50 MB; gerekirse GitHub Release asset'i.
+9. **Güvenlik kapsamı.** Zafiyetli örnek kodlar yalnızca analiz/test içindir (`examples/`, `eval/`); çalıştırılmaz, servis olarak ayağa kaldırılmaz. Exploit/payload geliştirmek kapsam dışı; raporlarda saldırı senaryosu üst düzeyde anlatılır.
+
+## Önerilen mimari (v0; kullanıcıyla netleştir, kararları aşağıya yaz)
+
+**A. Bilgi tabanı (`kb/`)**: retrieval için tasarlanmış Markdown.
+- Her dosya tek konu (bir CWE ya da bir dil × zafiyet deseni). Başta kısa bir başlık bloğu: ID, ad, diller, anahtar kelimeler (ör. `strcpy`, `pickle.loads`, `Runtime.exec`). Koddaki API adlarının tam eşleşmesi retrieval için çok değerli.
+- Bölümler kısa ve kendi başına anlamlı olmalı: Open WebUI'nin chunk boyutuna sığsın, chunk sınırında bağlam kopmasın.
+- İçerik türleri:
+  1. **CWE kartları**: MITRE CWE XML'den (`cwec_latest.xml.zip`) üretilir. Tanım, etkiler, demonstrative examples (kod), mitigations, detection methods, observed examples (CVE). Kapsam: en güncel CWE Top 25 + bellek güvenliği, injection ailesi, crypto/auth/authz, deserialization, path traversal, race/TOCTOU, integer hataları, DoS/ReDoS, prototype pollution vb. (~100–150 CWE).
+  2. **Dil rehberleri (source → sink)**: C/C++, Python, Java, PHP, JavaScript/Node (gerekirse Go). Tehlikeli API'ler, güvenli alternatifler, kısa vulnerable/fixed örnek çiftleri. Özgün içerik.
+  3. **CVE vaka çalışmaları**: gerçek CVE'lerden kod deseni → kök neden → düzeltme, CWE eşlemesi (ör. Heartbleed, Shellshock, Log4Shell, Baron Samedit, Dirty COW, Spring4Shell, Apache 2.4.49 path traversal). Amaç: bilinen açığın *deseni* yeni bir kodda tekrarlandığında onu tanımak (sıfır-gün senaryosu bu).
+  4. **Analiz metodolojisi**: LLM'in izleyeceği kontrol listesi (giriş noktaları, veri akışı, sanitizasyon, sınır kontrolleri, yetkilendirme), şiddet derecelendirme ve çıktı formatı.
+- KB üretim scriptleri `kb_builder/` altında; KB tek komutla yeniden üretilebilmeli.
+
+**B. Vektör index**: embedding Ollama ile (adaylar: `nomic-embed-text`, `qwen3-embedding` küçük boy, `bge-m3`; retrieval eval ile seç). Hibrit arama: dense + BM25. En az bağımlılıklı, taşınabilir format (Chroma / LanceDB / numpy+jsonl). Hazır index `rag.zip`'te gelir ve tek komutla yeniden üretilebilir.
+
+**C. Ajan (`vulnhunter` CLI, Python, yalnızca Ollama REST API ile konuşur; Windows'ta ve Linux'ta çalışır)**
+1. Girdi dosya/klasör → dil tespiti → fonksiyon/parça bölme.
+2. Ön tarama aracı: yerleşik desen tarayıcı (dil bazlı tehlikeli sink listesi) → şüpheli noktalar.
+3. Her şüpheli parça için: LLM hipotezi (olası CWE'ler) → KB'den hibrit retrieval → bağlamla analiz → yapılandırılmış JSON bulgu (CWE, satır, şiddet, kök neden, üst düzey saldırı senaryosu, düzeltme, güven).
+4. Doğrulama geçişi: false positive eleme (girdi saldırgan kontrolünde mi? sanitize ediliyor mu?).
+5. Rapor: Markdown + JSON.
+- Araçlar: `search_kb`, `get_cwe`, `search_cve`, `scan_patterns`, `read_file`. Küçük modeller serbest, çok adımlı tool-calling'de güvenilmezdir; sabit orkestrasyon + LLM'in seçtiği dallar (plan-and-execute) tercih edilir.
+
+**D. Open WebUI entegrasyonu (hocanın ortamı)**
+- Yol 1 (basit, garanti): Knowledge koleksiyonu (`kb/` yüklenir) + özel Model (taban model + sistem promptu + Knowledge + `num_ctx`/`temperature`). Embedding motorunu Ollama'ya almayı değerlendir (CLI ajanla aynı model, tutarlı sonuç). Chunk / Top-K / hibrit arama ayarları tutorial'da net değerlerle verilir.
+- Yol 2 (agentic, ekstra): Open WebUI Tool/Function (Python). Bağlanacağı servis adresi Valves ile ayarlanabilir olsun: Docker'daki Open WebUI'den host'a `http://host.docker.internal:PORT`, Docker'sız kurulumda `http://localhost:PORT`.
+- Ayrıca Ollama `Modelfile` (sistem promptu + parametreler gömülü): `ollama create vulnhunter -f Modelfile`.
+
+**E. CVE Docker (bonus, MVP'den sonra)**: seçilmiş CVE kayıtlarını (+CWE eşlemesi) ve KB index'ini sunan, offline çalışan küçük bir arama servisi (ör. FastAPI + SQLite FTS) ve `docker compose` dosyası. Servis Docker'sız da (Python ile) çalışabilmeli ki yerelde geliştirilip test edilebilsin; Docker paketi GitHub Actions'ta doğrulanır. Hocanın makinesinde Docker olduğu için onun için en kolay kurulum yolu bu olabilir.
+
+## Teslim yapısı (hedef)
+```text
+repo/
+├── README.md          grup no, üyeler, özet, hızlı başlangıç, lisans
+├── LICENSE            MIT
+├── rag.zip            teslim paketi (aşağıda)
+├── .github/workflows/ CI: Docker build + offline smoke test, Linux komut doğrulaması
+└── src/               geliştirme kaynakları (kb_builder, agent, eval, docker)
+
+rag.zip
+├── TUTORIAL.md        how to implement: model indirme, RAG bağlama (Open WebUI + CLI; Windows önce, Ubuntu/WSL ayrı bölüm), örnek çalıştırma
+├── kb/                Markdown bilgi tabanı (Open WebUI Knowledge'a yüklenecek)
+├── index/             hazır vektör index + metadata
+├── agent/             vulnhunter CLI + bağımlılıklar
+├── openwebui/         model preset, sistem promptu, (ops.) tool/function
+├── ollama/Modelfile
+├── docker/            CVE/KB servisi (bonus)
+├── examples/          zafiyetli örnek kodlar + sistemin gerçek çıktıları
+└── DATA_SOURCES.md    veri kaynakları, lisans ve atıflar
+```
+
+## Test ve ölçüm
+- `eval/cases/`: etiketli zafiyetli kodlar (dil × CWE) + temiz kodlar (false positive ölçümü). Bilinen CVE kodunun kopyası değil, aynı desenin özgün bir kodda tekrarı: hocanın "sıfır-gün" testine benzemeli.
+- Metrikler: tespit (CWE ve satır doğru mu), false positive, süre (GPU ve CPU).
+- Retrieval eval: her sorgu için beklenen KB dokümanı top-k içinde mi (recall@k, MRR).
+- En az bir kez **tam offline** uçtan uca test (Wi-Fi kapalıyken).
+
+## Fazlar
+- [ ] **F0 Ortam doğrulama**: `nvidia-smi`; küçük bir modelle Ollama GPU kullanımı (`ollama ps` → GPU); `uv`; `gh auth status`. Proje iskeleti, `.gitignore`, `.gitattributes`, ilk commit; GitHub reposu (görünürlüğü kullanıcıya sor).
+- [ ] **F1 Model seçimi**: ollama.com/library'deki güncel adayları araştır (≤8B; Qwen / Llama / Mistral ailesi; tool-calling desteği; "thinking" modu kapatılabilmeli). 2–3 LLM + 2–3 embedding adayını indir; küçük bir eval setiyle GPU ve CPU modunda hız + doğruluk ölç.
+- [ ] **F2 KB v1 + index v1**: CWE kartları, dil rehberleri, metodoloji; index + retrieval eval.
+- [ ] **F3 MVP (geçme şartı)**: Open WebUI (Docker'sız, uvx) + Knowledge + özel Model ile uçtan uca test. Ara aşama kontrolü için de yeterli.
+- [ ] **F4 Ajan**: `vulnhunter` çok adımlı pipeline + doğrulama; eval setinde ölçüm.
+- [ ] **F5 Bonus**: CVE vaka çalışmalarını genişlet, CVE/KB servisi (önce Python, sonra Docker paketi + GitHub Actions doğrulaması), Open WebUI tool entegrasyonu.
+- [ ] **F6 Paketleme**: `rag.zip`, `TUTORIAL.md` (temiz ortamda doğrulanmış), `README.md`, `LICENSE`, örnek çıktılar; tam offline son test.
+- [ ] **F7 Teslim**: push, linki gizli pencereden kontrol et, hocaya gidecek linki hazırla.
+- Süre kısıtlıysa sıra: F0 → F1 (hızlı) → F2 → F3 → F6 (minimum) → F4 → F5.
+
+## Açık sorular
+- Kullanıcıya: kesin teslim tarihi; grup numarası ve üyeler; teslim dokümanlarının dili (ders kodu "E" ile bitiyor, İngilizce olabilir); repo public mi olacak; Docker'ı test edebilecek bir grup arkadaşı var mı.
+- Hocaya (kullanıcı sorar): `rag.zip` ham doküman mı, hazır vektör DB mi, ikisi mi; "agentic" beklentisinin düzeyi; embedding'in Ollama üzerinden yapılması bekleniyor mu.
+
+## Kararlar
+- 2026-12-05 — Geliştirme Windows-native yapılır; WSL ve yerel Docker yok — bu makinede sanallaştırma Windows'ta başlatılamadı. Docker işleri GitHub Actions'ta doğrulanır.
+
+## Durum
+- 2026-12-05: WSL kurulumu başarısız oldu; ortam `setup_windows.ps1` ile Windows'a kuruldu (F0'da doğrulanacak). Sıradaki: F0.
