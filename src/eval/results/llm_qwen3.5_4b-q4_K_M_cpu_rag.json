@@ -1,0 +1,189 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "cpu",
+    "num_ctx": 4096,
+    "rag": true,
+    "load_s": 5.0,
+    "detected": "7/7",
+    "cwe_correct": "7/7",
+    "line_correct": "6/7",
+    "false_positives": "0/2",
+    "avg_wall_s": 19.7,
+    "avg_prompt_tps": 57.7,
+    "avg_gen_tps": 9.5
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-121",
+        "line": 11,
+        "explanation": "The function set_user uses strcpy to copy data from the unvalidated HTTP header 'X-User' into a fixed-size buffer (s->user, size 32). If the input string exceeds 32 characters, it will cause a stack-based buffer overflow, potentially overwriting adjacent memory or corrupting the return address."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 20.7,
+      "prompt_tokens": 518,
+      "prompt_tps": 56.3,
+      "gen_tokens": 108,
+      "gen_tps": 9.4
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-134",
+        "line": 9,
+        "explanation": "The code passes user-controlled input (argv[1]) directly as the format string argument to syslog. If an attacker provides a string containing format specifiers like '%x' or '%n', they can read memory or overwrite data in the process stack."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 17.8,
+      "prompt_tokens": 461,
+      "prompt_tps": 56.5,
+      "gen_tokens": 91,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78",
+        "line": 10,
+        "explanation": "The code constructs a shell command string by concatenating user-controlled input (from `request.args.get`) directly into the command argument and executes it using `subprocess.check_output` with `shell=True`. This allows an attacker to inject arbitrary commands via metacharacters (e.g., `;`, `|`, `$()`) leading to OS command injection."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 19.3,
+      "prompt_tokens": 418,
+      "prompt_tps": 56.7,
+      "gen_tokens": 113,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-502",
+        "line": 13,
+        "explanation": "The code uses `pickle.loads()` to deserialize data retrieved from user-controlled cookies (`request.cookies.get`). Pickle is designed for Python objects and can execute arbitrary code during deserialization if the payload is malicious. Since the input comes directly from an untrusted source (cookies) without validation or sanitization, an attacker can craft a cookie containing a serialized object that executes arbitrary code when the server processes the request."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 20.5,
+      "prompt_tokens": 432,
+      "prompt_tps": 57.2,
+      "gen_tokens": 123,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-89",
+        "line": 14,
+        "explanation": "The code concatenates user-controlled input (`customerId` and `sortColumn`) directly into the SQL query string. This allows an attacker to inject malicious SQL commands (e.g., via `ORDER BY` or in the `WHERE` clause), leading to SQL injection vulnerabilities."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 18.2,
+      "prompt_tokens": 463,
+      "prompt_tps": 57.1,
+      "gen_tokens": 95,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-98",
+        "line": 7,
+        "explanation": "The code constructs a file path by concatenating user-controlled input from $_GET['theme'] with a directory prefix ('themes/'). This allows an attacker to specify arbitrary files (e.g., '../../etc/passwd' or 'shell.php') to be included via the `include` statement, leading to Remote File Inclusion (RFI) or Local File Inclusion (LFI)."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 19.1,
+      "prompt_tokens": 383,
+      "prompt_tps": 57.9,
+      "gen_tokens": 118,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-1321",
+        "line": 7,
+        "explanation": "The `merge` function recursively copies properties from the source object to the target object without filtering out dangerous keys like '__proto__', 'constructor', or 'prototype'. If an attacker sends a request with these keys (e.g., `{ __proto__: { malicious: true } }`), they can pollute the prototype chain of the application's objects, leading to arbitrary code execution or privilege escalation."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": false,
+      "correct": true,
+      "wall_s": 22.3,
+      "prompt_tokens": 555,
+      "prompt_tps": 57.9,
+      "gen_tokens": 121,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "",
+        "line": 0,
+        "explanation": "The code implements a secure path traversal prevention mechanism. It resolves the user-provided filename against a base directory (`BASE`) and verifies that the resulting absolute path is relative to `BASE` using `is_relative_to()`. This ensures that any attempt to escape the intended directory (e.g., via `../`) will fail the check and result in a 404 error. Additionally, it checks if the target is a file before attempting to serve it."
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 20.5,
+      "prompt_tokens": 444,
+      "prompt_tps": 62.3,
+      "gen_tokens": 126,
+      "gen_tps": 9.5
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "",
+        "line": 0,
+        "explanation": "The code implements safe string handling. The `set_name` function correctly calculates the length of the source string (`strnlen`) and checks if it exceeds the destination buffer size before copying. It explicitly rejects oversized input rather than truncating silently, preventing buffer overflows."
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 18.9,
+      "prompt_tokens": 542,
+      "prompt_tps": 57.8,
+      "gen_tokens": 88,
+      "gen_tps": 9.3
+    }
+  ]
+}

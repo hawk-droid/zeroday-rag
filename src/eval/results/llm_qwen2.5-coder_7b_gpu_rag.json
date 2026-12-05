@@ -1,0 +1,189 @@
+{
+  "summary": {
+    "model": "qwen2.5-coder:7b",
+    "device": "gpu",
+    "num_ctx": 4096,
+    "rag": true,
+    "load_s": 11.6,
+    "detected": "7/7",
+    "cwe_correct": "7/7",
+    "line_correct": "5/7",
+    "false_positives": "1/2",
+    "avg_wall_s": 5.9,
+    "avg_prompt_tps": 194.3,
+    "avg_gen_tps": 24.1
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-121: Stack-based buffer overflow",
+        "line": 11,
+        "explanation": "The `strcpy` function is used to copy the `header_value` into the `user` field of the `session` structure without checking the length of `header_value`. This can lead to a stack-based buffer overflow if `header_value` is longer than 31 characters."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 7.3,
+      "prompt_tokens": 495,
+      "prompt_tps": 158.8,
+      "gen_tokens": 99,
+      "gen_tps": 23.9
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-134",
+        "line": 9,
+        "explanation": "The `client_msg` parameter is directly passed to `syslog(LOG_INFO, client_msg);`, which is a format string function. This allows an attacker to control the format string, potentially leading to arbitrary memory reads or writes."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 5.7,
+      "prompt_tokens": 441,
+      "prompt_tps": 191.6,
+      "gen_tokens": 82,
+      "gen_tps": 24.3
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78: OS command injection",
+        "line": 10,
+        "explanation": "The user-controlled input `host` is directly used to construct a shell command string, which is then executed using `subprocess.check_output` with `shell=True`. This allows an attacker to inject malicious commands into the `host` parameter, leading to potential OS command injection."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 6.0,
+      "prompt_tokens": 405,
+      "prompt_tps": 198.7,
+      "gen_tokens": 95,
+      "gen_tps": 24.2
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "502",
+        "line": 13,
+        "explanation": "The code deserializes data from a cookie using pickle.loads, which can execute arbitrary code if the data is attacker-controlled. This is a serious security vulnerability."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 4.8,
+      "prompt_tokens": 417,
+      "prompt_tps": 204.5,
+      "gen_tokens": 66,
+      "gen_tps": 24.2
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-89: SQL injection",
+        "line": 13,
+        "explanation": "The SQL query is constructed by concatenating user-controlled input (customerId and sortColumn) directly into the query string. This allows an attacker to inject malicious SQL code, potentially leading to data theft, manipulation, or deletion."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 5.8,
+      "prompt_tokens": 443,
+      "prompt_tps": 192.4,
+      "gen_tokens": 83,
+      "gen_tps": 24.2
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-98: PHP remote/local file inclusion",
+        "line": 4,
+        "explanation": "The code constructs a file path using user-controlled input from $_GET['theme'] and includes it without validation. This allows an attacker to include arbitrary local files or remote URLs, potentially leading to code execution."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": false,
+      "correct": true,
+      "wall_s": 5.2,
+      "prompt_tokens": 368,
+      "prompt_tps": 208.1,
+      "gen_tokens": 82,
+      "gen_tps": 24.2
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "1321",
+        "line": 7,
+        "explanation": "The merge function does not skip dangerous keys like __proto__, constructor, or prototype, which can lead to prototype pollution if attacker-controlled input is used."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": false,
+      "correct": true,
+      "wall_s": 5.5,
+      "prompt_tokens": 528,
+      "prompt_tps": 186.7,
+      "gen_tokens": 64,
+      "gen_tps": 24.0
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-22",
+        "line": 11,
+        "explanation": "The code constructs a file path using user-controlled input (`name`) and resolves it using `resolve()`. Although it checks if the resolved path is relative to the base directory and is a file, it does not canonicalize the path before checking. This can lead to path traversal vulnerabilities if the input contains `../` sequences."
+      },
+      "detected": true,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": false,
+      "wall_s": 6.5,
+      "prompt_tokens": 428,
+      "prompt_tps": 186.1,
+      "gen_tokens": 101,
+      "gen_tps": 24.2
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "",
+        "line": 0,
+        "explanation": "The code is safe. The `set_name` function checks if the length of the source string is greater than or equal to the destination buffer size before copying, preventing a buffer overflow. The `main` function passes a constant string (`argv[1]`) to `set_name`, which is safe as it does not come from an attacker-controlled input."
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 6.6,
+      "prompt_tokens": 520,
+      "prompt_tps": 221.6,
+      "gen_tokens": 100,
+      "gen_tps": 23.5
+    }
+  ]
+}

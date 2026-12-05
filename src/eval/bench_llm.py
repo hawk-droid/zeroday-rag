@@ -74,10 +74,29 @@ def main() -> None:
     ap.add_argument("--model", required=True)
     ap.add_argument("--device", choices=["gpu", "cpu"], default="gpu")
     ap.add_argument("--num-ctx", type=int, default=4096)
+    ap.add_argument("--rag", action="store_true",
+                    help="prepend top-k docs from the stand-in corpus (nomic-embed-text)")
+    ap.add_argument("--k", type=int, default=3)
     args = ap.parse_args()
 
+    retrieve = None
+    if args.rag:
+        from bench_embed import CORPUS, cos, embed
+
+        ids = list(CORPUS)
+        doc_vecs = embed("nomic-embed-text", ["search_document: " + CORPUS[i] for i in ids], {})
+
+        def retrieve(text: str) -> str:
+            qv = embed("nomic-embed-text", ["search_query: " + text], {})[0]
+            ranked = sorted(range(len(ids)), key=lambda j: -cos(qv, doc_vecs[j]))[: args.k]
+            return "\n".join(f"- {ids[j]}: {CORPUS[ids[j]]}" for j in ranked)
+
     labels = json.loads((CASES / "labels.json").read_text(encoding="utf-8"))
-    options = {"num_ctx": args.num_ctx, "temperature": 0, "seed": 1}
+    # Retrieve up front so the embedding model and the LLM are not swapped per case.
+    context = {n: retrieve((CASES / n).read_text(encoding="utf-8")) if retrieve else ""
+               for n in labels}
+    # num_predict caps runaway generation (small models sometimes loop in JSON mode).
+    options = {"num_ctx": args.num_ctx, "temperature": 0, "seed": 1, "num_predict": 512}
     if args.device == "cpu":
         options["num_gpu"] = 0
 
@@ -99,7 +118,9 @@ def main() -> None:
             "options": options,
             "messages": [
                 {"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"File: {name}\n\n{numbered(src)}"},
+                {"role": "user", "content": (
+                    f"Reference knowledge (may or may not apply):\n{context[name]}\n\n"
+                    if context[name] else "") + f"File: {name}\n\n{numbered(src)}"},
             ],
         }
         t0 = time.time()
@@ -139,7 +160,7 @@ def main() -> None:
     vuln = [r for r in rows if r["vulnerable"]]
     clean = [r for r in rows if not r["vulnerable"]]
     summary = {
-        "model": args.model, "device": args.device, "num_ctx": args.num_ctx,
+        "model": args.model, "device": args.device, "num_ctx": args.num_ctx, "rag": args.rag,
         "load_s": round(load_s, 1),
         "detected": f"{sum(r['detected'] for r in vuln)}/{len(vuln)}",
         "cwe_correct": f"{sum(bool(r['cwe_ok']) for r in vuln)}/{len(vuln)}",
@@ -152,7 +173,7 @@ def main() -> None:
     print(json.dumps(summary, indent=2))
 
     RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / f"llm_{args.model.replace(':', '_').replace('/', '_')}_{args.device}.json"
+    out = RESULTS / f"llm_{args.model.replace(':', '_').replace('/', '_')}_{args.device}{'_rag' if args.rag else ''}.json"
     out.write_text(json.dumps({"summary": summary, "rows": rows}, indent=2), encoding="utf-8")
 
 

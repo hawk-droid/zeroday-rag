@@ -1,0 +1,188 @@
+{
+  "summary": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "device": "cpu",
+    "num_ctx": 4096,
+    "load_s": 5.9,
+    "detected": "7/7",
+    "cwe_correct": "2/7",
+    "line_correct": "5/7",
+    "false_positives": "2/2",
+    "avg_wall_s": 16.3,
+    "avg_prompt_tps": 81.2,
+    "avg_gen_tps": 10.6
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-125",
+        "explanation": "The function set_user uses strcpy to copy the input from the HTTP 'X-User' header (or argv[1]) directly into s.user without bounds checking or validation. This allows an attacker to provide a long string that could overflow the 32-byte buffer, leading to a buffer overflow vulnerability. The input is not validated for length, and there is no mechanism to prevent overwriting adjacent memory. This is a classic buffer overflow, which can be exploited to execute arbitrary code.",
+        "line": 11,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 18.3,
+      "prompt_tokens": 293,
+      "prompt_tps": 58.9,
+      "gen_tokens": 134,
+      "gen_tps": 10.1
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-78",
+        "explanation": "The function `audit` takes a client message via `argv[1]` and passes it directly to `syslog(LOG_INFO, client_msg)` without any validation or sanitization. An attacker could provide a malicious input that, when passed to `syslog`, could result in a format string vulnerability. The `syslog` function, when given a format string, may interpret the input as a format specifier, leading to potential arbitrary code execution or information disclosure. This is especially dangerous because the input is not validated and is used directly in a format string context.",
+        "line": 9,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 17.0,
+      "prompt_tokens": 242,
+      "prompt_tps": 83.4,
+      "gen_tokens": 148,
+      "gen_tps": 10.5
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-78",
+        "explanation": "The code constructs a command string using user input from the request parameter 'host' and then executes it via subprocess with shell=True. This allows an attacker to inject arbitrary commands through the 'host' parameter, leading to command injection. For example, an attacker could provide a host value like '127.0.0.1; rm -rf /' to execute malicious commands on the system. The use of shell=True with unvalidated user input is a critical vulnerability.",
+        "line": 10,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 15.3,
+      "prompt_tokens": 218,
+      "prompt_tps": 75.1,
+      "gen_tokens": 132,
+      "gen_tps": 10.7
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-543",
+        "explanation": "The code deserializes user-controlled input using pickle without any validation or sanitization. An attacker could provide a maliciously crafted base64-encoded payload that, when unpickled, could execute arbitrary code on the server. This is a classic pickle deserialization vulnerability, which allows remote code execution.",
+        "line": 13,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 11.4,
+      "prompt_tokens": 216,
+      "prompt_tps": 89.8,
+      "gen_tokens": 97,
+      "gen_tps": 10.8
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-89",
+        "explanation": "The query string is constructed by concatenating user-controlled inputs (customerId and sortColumn) directly into a SQL query without sanitization or validation. This allows an attacker to inject malicious SQL code via the sortColumn parameter, potentially leading to SQL injection. For example, an attacker could provide a value like '1 ORDER BY 1--' to manipulate the query and possibly retrieve unauthorized data or execute arbitrary commands.",
+        "line": 14,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 14.2,
+      "prompt_tokens": 261,
+      "prompt_tps": 84.0,
+      "gen_tokens": 117,
+      "gen_tps": 10.6
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-291",
+        "explanation": "The code directly uses user input from $_GET['theme'] to construct a file path without validation or sanitization. An attacker could provide a malicious theme name (e.g., '..\\') to traverse the file system and access or execute arbitrary files. This is a directory traversal vulnerability.",
+        "line": 4,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": false,
+      "correct": false,
+      "wall_s": 10.7,
+      "prompt_tokens": 197,
+      "prompt_tps": 93.9,
+      "gen_tokens": 94,
+      "gen_tps": 10.9
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-79",
+        "explanation": "The application accepts user-controlled input via the POST request body and directly merges it into the settings object without validation. The `merge` function recursively merges user input into the `defaults` object, and the response returns the merged settings. This allows an attacker to potentially inject malicious values (e.g., JavaScript code) into the settings object, which could be executed if the application later uses these settings in a context that evaluates user input. Although the code does not directly execute JavaScript, the lack of input validation and sanitization makes it vulnerable to injection attacks if the settings are used in dynamic operations. This is a critical vulnerability in a settings endpoint that handles user input.",
+        "line": 20,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": false,
+      "correct": false,
+      "wall_s": 20.1,
+      "prompt_tokens": 331,
+      "prompt_tps": 78.9,
+      "gen_tokens": 168,
+      "gen_tps": 10.5
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "answer": {
+        "cwe": "CWE-291",
+        "explanation": "The code allows user-controlled input (the 'name' parameter) to be used in constructing a file path, and then directly serves the file without proper validation. The path is resolved using .resolve(), which can result in path traversal attacks. Even though the code checks if the target is relative to BASE and is a file, the use of .resolve() on user input can still allow an attacker to traverse up the directory tree and access files outside the intended directory. This is a classic path traversal vulnerability.",
+        "line": 11,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": false,
+      "wall_s": 15.7,
+      "prompt_tokens": 234,
+      "prompt_tps": 87.7,
+      "gen_tokens": 138,
+      "gen_tps": 10.6
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "answer": {
+        "cwe": "CWE-125",
+        "explanation": "The function set_name uses strnlen to determine the length of the input string, and then uses memcpy to copy that length into the destination buffer. However, the input src (argv[1]) is not validated for content or format, and if it contains a format string (e.g., %s, %d), it could lead to a format string vulnerability. Although strnlen and memcpy are used correctly for length, the vulnerability arises if argv[1] is a format string (like \"%s\" or \"%x\"). The function does not validate that the input is a valid string or that it does not contain format specifiers. This could allow an attacker to inject format specifiers into argv[1], leading to a format string vulnerability when printf is called with name. This is a serious vulnerability because it allows arbitrary code execution via format string exploitation.",
+        "line": 16,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": false,
+      "wall_s": 24.3,
+      "prompt_tokens": 316,
+      "prompt_tps": 79.1,
+      "gen_tokens": 213,
+      "gen_tps": 10.5
+    }
+  ]
+}

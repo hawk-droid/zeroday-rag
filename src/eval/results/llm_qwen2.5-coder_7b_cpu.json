@@ -1,0 +1,189 @@
+{
+  "summary": {
+    "model": "qwen2.5-coder:7b",
+    "device": "cpu",
+    "num_ctx": 4096,
+    "rag": false,
+    "load_s": 10.0,
+    "detected": "6/7",
+    "cwe_correct": "3/7",
+    "line_correct": "5/7",
+    "false_positives": "1/2",
+    "avg_wall_s": 19.9,
+    "avg_prompt_tps": 50.1,
+    "avg_gen_tps": 6.7
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-120: Buffer Overflow",
+        "line": 11,
+        "explanation": "The function `strcpy` is used to copy the contents of `header_value` into `s->user`, which has a fixed size of 32 characters. If `header_value` is longer than 31 characters, it will overflow the buffer, leading to undefined behavior, potential security vulnerabilities, or crashes."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 23.2,
+      "prompt_tokens": 293,
+      "prompt_tps": 38.5,
+      "gen_tokens": 104,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-116: Improper Encoding or Escaping of Special Elements used in an OS Command",
+        "line": 9,
+        "explanation": "The `client_msg` parameter is directly passed to `syslog(LOG_INFO, client_msg);` without any validation or encoding. This can lead to injection attacks if an attacker provides malicious input."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 18.1,
+      "prompt_tokens": 242,
+      "prompt_tps": 51.6,
+      "gen_tokens": 90,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78: OS Command Injection",
+        "line": 10,
+        "explanation": "The code constructs a command string using user-controlled input (`host`) and executes it using `subprocess.check_output` with `shell=True`. This allows an attacker to inject arbitrary commands into the `ping` command, leading to potential command injection vulnerabilities."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 17.5,
+      "prompt_tokens": 218,
+      "prompt_tps": 52.8,
+      "gen_tokens": 90,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')",
+        "line": 13,
+        "explanation": "The code uses `pickle.loads` to deserialize data from a cookie, which can execute arbitrary code if the data is malicious. This is a serious security vulnerability because it allows an attacker to inject arbitrary Python code that could be executed on the server."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 19.4,
+      "prompt_tokens": 216,
+      "prompt_tps": 53.9,
+      "gen_tokens": 103,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')",
+        "line": 13,
+        "explanation": "The SQL query is constructed by concatenating user-controlled input (customerId and sortColumn) directly into the query string. This allows an attacker to inject malicious SQL code, potentially leading to unauthorized data access or manipulation."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 19.5,
+      "prompt_tokens": 261,
+      "prompt_tps": 50.3,
+      "gen_tokens": 95,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')",
+        "line": 4,
+        "explanation": "The code constructs a file path using user-controlled input from $_GET['theme'] without proper validation or sanitization. This can lead to OS command injection if the input is manipulated to include shell commands."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": false,
+      "correct": false,
+      "wall_s": 17.3,
+      "prompt_tokens": 197,
+      "prompt_tps": 56.9,
+      "gen_tokens": 93,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "N/A",
+        "line": 0,
+        "explanation": "The code does not have any obvious security vulnerabilities. It merges user-provided settings with default settings and returns the merged object. However, it's important to note that this code does not validate or sanitize the input, which could lead to potential issues if the input is not properly sanitized. For example, if the input contains malicious code, it could be executed on the server. To mitigate this, you should validate and sanitize all user input."
+      },
+      "detected": false,
+      "cwe_ok": false,
+      "line_ok": false,
+      "correct": false,
+      "wall_s": 25.1,
+      "prompt_tokens": 331,
+      "prompt_tps": 47.5,
+      "gen_tokens": 120,
+      "gen_tps": 6.6
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')",
+        "line": 11,
+        "explanation": "The code does not properly validate the input `name` to ensure it does not contain directory traversal sequences (e.g., `../`). This can lead to an attacker accessing files outside the intended directory."
+      },
+      "detected": true,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": false,
+      "wall_s": 18.6,
+      "prompt_tokens": 234,
+      "prompt_tps": 51.8,
+      "gen_tokens": 94,
+      "gen_tps": 6.7
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "N/A",
+        "line": 0,
+        "explanation": "The code is safe. The `set_name` function ensures that the source string is not truncated and is null-terminated properly. The `main` function checks if the `set_name` function returns 0 before printing the name, which prevents any potential issues with attacker-controlled input."
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 20.1,
+      "prompt_tokens": 316,
+      "prompt_tps": 47.6,
+      "gen_tokens": 89,
+      "gen_tps": 6.6
+    }
+  ]
+}

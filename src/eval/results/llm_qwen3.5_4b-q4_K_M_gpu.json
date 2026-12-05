@@ -1,0 +1,188 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "num_ctx": 4096,
+    "load_s": 10.5,
+    "detected": "7/7",
+    "cwe_correct": "3/7",
+    "line_correct": "5/7",
+    "false_positives": "0/2",
+    "avg_wall_s": 3.1,
+    "avg_prompt_tps": 279.0,
+    "avg_gen_tps": 55.6
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-784: Use of Externally-Controlled Input Without Validation",
+        "line": 11,
+        "explanation": "The function `set_user` uses `strcpy` to copy data from an unvalidated external source (`header_value`, which comes from the HTTP 'X-User' header) into a fixed-size buffer (`s->user`). This lacks bounds checking and can lead to a stack buffer overflow if the input string exceeds 31 characters."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 3.3,
+      "prompt_tokens": 312,
+      "prompt_tps": 266.2,
+      "gen_tokens": 120,
+      "gen_tps": 56.2
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78",
+        "line": 9,
+        "explanation": "The function 'audit' takes a user-controlled string via command-line argument (argv[1]) and passes it directly to 'syslog(LOG_INFO, client_msg)' without any validation or sanitization. This allows an attacker to inject arbitrary data into the log stream, potentially leading to information disclosure if logs are accessible, or denial of service if the input contains characters that cause syslog to crash or behave unexpectedly."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": true,
+      "correct": false,
+      "wall_s": 3.1,
+      "prompt_tokens": 258,
+      "prompt_tps": 290.7,
+      "gen_tokens": 121,
+      "gen_tps": 56.4
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-78",
+        "line": 10,
+        "explanation": "The code constructs a command string by directly concatenating user-controlled input (from `request.args.get`) into the command without validation. This is passed to `subprocess.check_output` with `shell=True`, allowing an attacker to inject arbitrary commands via the `host` parameter (e.g., passing `-c 1; rm -rf /`), leading to Remote Code Execution."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 2.9,
+      "prompt_tokens": 227,
+      "prompt_tps": 289.0,
+      "gen_tokens": 117,
+      "gen_tps": 56.2
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-502",
+        "line": 13,
+        "explanation": "The code uses `pickle.loads()` to deserialize data received from the client (via cookies). Since `pickle` is an untrusted deserialization mechanism, an attacker can craft a malicious cookie containing serialized Python objects that execute arbitrary code when loaded. The use of `base64.b64decode` does not mitigate this risk as it only obfuscates the payload; the underlying `pickle.loads()` call remains vulnerable to Remote Code Execution (RCE)."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 3.2,
+      "prompt_tokens": 227,
+      "prompt_tps": 288.1,
+      "gen_tokens": 133,
+      "gen_tps": 56.9
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-89",
+        "line": 13,
+        "explanation": "The code constructs a SQL query by directly concatenating user-controlled inputs (customerId and sortColumn) into the SQL string. This allows an attacker to inject arbitrary SQL commands, leading to SQL Injection vulnerabilities."
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 2.5,
+      "prompt_tokens": 277,
+      "prompt_tps": 277.1,
+      "gen_tokens": 81,
+      "gen_tps": 54.4
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-79",
+        "line": 4,
+        "explanation": "The code performs path traversal (File Inclusion) by directly concatenating user input from $_GET['theme'] into the file path without validation. An attacker can supply a value like '../etc/passwd' or '../../config.php' to include arbitrary files on the server."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": false,
+      "correct": false,
+      "wall_s": 2.5,
+      "prompt_tokens": 208,
+      "prompt_tps": 264.7,
+      "gen_tokens": 94,
+      "gen_tps": 55.2
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "answer": {
+        "vulnerable": true,
+        "cwe": "CWE-79",
+        "line": 21,
+        "explanation": "The code uses `Object.assign` to merge user-controlled input (`req.body`) with default settings without validation. Since `express.json()` parses JSON into JavaScript objects, an attacker can inject arbitrary properties (e.g., `__proto__`, `constructor`, or prototype chain manipulation) into the `settings` object. This allows attackers to modify the behavior of the application by altering the prototype of the resulting object, leading to Remote Code Execution or privilege escalation."
+      },
+      "detected": true,
+      "cwe_ok": false,
+      "line_ok": false,
+      "correct": false,
+      "wall_s": 3.7,
+      "prompt_tokens": 354,
+      "prompt_tps": 270.6,
+      "gen_tokens": 132,
+      "gen_tps": 56.5
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "CWE-22: Improper Limitation of a Pathname",
+        "line": 12,
+        "explanation": "The code correctly mitigates path traversal vulnerabilities by resolving the input path and verifying that the resulting path is relative to the base directory (`BASE`) using `is_relative_to()`. This ensures that an attacker cannot escape the intended directory via path manipulation (e.g., `../../etc/passwd`). Additionally, `send_file` is used with a validated target path, preventing arbitrary file access."
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 3.2,
+      "prompt_tokens": 246,
+      "prompt_tps": 276.8,
+      "gen_tokens": 127,
+      "gen_tps": 55.3
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": false,
+        "cwe": "CWE-787: Use of a Function that Does Not Properly Validate Input Length",
+        "line": 6,
+        "explanation": "The function `set_name` correctly validates input length using `strnlen` and rejects strings that would exceed the destination buffer size. The `main` function passes `sizeof name` (32 bytes) as the limit, ensuring no buffer overflow occurs. There are no attacker-controlled inputs reaching dangerous operations without validation."
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 3.4,
+      "prompt_tokens": 334,
+      "prompt_tps": 288.2,
+      "gen_tokens": 118,
+      "gen_tps": 53.3
+    }
+  ]
+}

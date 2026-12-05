@@ -1,0 +1,189 @@
+{
+  "summary": {
+    "model": "qwen3:4b-instruct-2507-q4_K_M",
+    "device": "gpu",
+    "num_ctx": 4096,
+    "rag": true,
+    "load_s": 0.4,
+    "detected": "7/7",
+    "cwe_correct": "7/7",
+    "line_correct": "5/7",
+    "false_positives": "1/2",
+    "avg_wall_s": 3.1,
+    "avg_prompt_tps": 21718.6,
+    "avg_gen_tps": 65.6
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-121",
+        "explanation": "The function set_user uses strcpy to copy attacker-controlled input (header_value) directly into a fixed-size array s->user of size 32. There is no length validation, so if the input is longer than 31 characters, it will overflow the buffer, potentially overwriting adjacent memory including the return address. This is a classic stack-based buffer overflow vulnerability.",
+        "line": 11,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 3.5,
+      "prompt_tokens": 495,
+      "prompt_tps": 277.6,
+      "gen_tokens": 111,
+      "gen_tps": 65.6
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-134",
+        "explanation": "The function audit() passes the user-controlled input argv[1] directly to syslog() as the format string via syslog(LOG_INFO, client_msg). This creates a use of an externally-controlled format string, where an attacker could craft input containing %x or %n to read or write memory. Although syslog() may have internal protections, passing user-controlled data directly as a format string is a known vulnerability (CWE-134).",
+        "line": 9,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 2.0,
+      "prompt_tokens": 441,
+      "prompt_tps": 29149.3,
+      "gen_tokens": 124,
+      "gen_tps": 67.1
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-78",
+        "explanation": "The code constructs a shell command string from user input (host) and executes it using subprocess with shell=True. This allows an attacker to inject metacharacters (like ;, |, &&) to run arbitrary commands. For example, a malicious host value like '127.0.0.1; rm -rf /' could execute a command to delete files. The input is not validated or sanitized, and the command is directly concatenated into a shell command string. This is a classic OS command injection vulnerability.",
+        "line": 10,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 2.2,
+      "prompt_tokens": 405,
+      "prompt_tps": 26172.9,
+      "gen_tokens": 142,
+      "gen_tps": 66.7
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-502",
+        "explanation": "The code deserializes attacker-controlled data using pickle.loads after base64 decoding of a cookie value. If the raw cookie data is controlled by an attacker, and no validation is performed on the deserialized content, this can lead to arbitrary code execution via pickle gadget chains. This is a classic case of deserialization of untrusted data.",
+        "line": 13,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 1.7,
+      "prompt_tokens": 417,
+      "prompt_tps": 26878.9,
+      "gen_tokens": 105,
+      "gen_tps": 67.1
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-89",
+        "explanation": "The method findByCustomer concatenates user-controlled inputs (customerId and sortColumn) directly into an SQL query string without validation or escaping. An attacker could supply a malicious sortColumn value (e.g., 'total DESC') that might lead to unauthorized data access or even SQL injection if the database allows arbitrary column names in ORDER BY clauses. This is a classic SQL injection vulnerability via untrusted input in an ORDER BY clause.",
+        "line": 14,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": true,
+      "correct": true,
+      "wall_s": 1.9,
+      "prompt_tokens": 443,
+      "prompt_tps": 28000.8,
+      "gen_tokens": 119,
+      "gen_tps": 66.9
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-98",
+        "explanation": "The code uses user-controlled input from $_GET['theme'] to construct a file path ($page) and then includes it using include. An attacker could manipulate the 'theme' parameter to point to arbitrary files on the server, potentially leading to remote file inclusion (RFI) or execution of malicious code. This is a direct instance of CWE-98: PHP remote/local file inclusion.",
+        "line": 4,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": false,
+      "correct": true,
+      "wall_s": 1.8,
+      "prompt_tokens": 368,
+      "prompt_tps": 23582.2,
+      "gen_tokens": 113,
+      "gen_tps": 66.6
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "answer": {
+        "cwe": "CWE-1321",
+        "explanation": "The merge function recursively merges objects without validating keys. If an attacker controls a property such as __proto__, constructor, or prototype in the request body, it could be set during the merge operation and potentially pollute Object.prototype, leading to prototype pollution. This is especially dangerous when the merged settings are used to configure application behavior. The function does not skip dangerous keys like __proto__ or constructor, making it vulnerable to prototype pollution attacks.",
+        "line": 8,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": true,
+      "line_ok": false,
+      "correct": true,
+      "wall_s": 2.0,
+      "prompt_tokens": 528,
+      "prompt_tps": 33115.9,
+      "gen_tokens": 124,
+      "gen_tps": 65.7
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "answer": {
+        "cwe": "CWE-22",
+        "explanation": "The code constructs a file path by joining the base directory with user-controlled input from the query parameter 'name'. Although it performs a check with is_relative_to() and is_file(), the use of .resolve() on the constructed path can still allow path traversal if the input is crafted to escape the base directory. The .resolve() method resolves symlinks and can lead to unintended paths, especially if the base directory is not properly secured. Additionally, the check in line 12 is sufficient only if the path is correctly canonicalized and the base directory is not a symlink. However, the combination of user input and .resolve() on a path built from user input without strict validation introduces a path traversal risk. This is a CWE-22 vulnerability.",
+        "line": 11,
+        "vulnerable": true
+      },
+      "detected": true,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": false,
+      "wall_s": 2.9,
+      "prompt_tokens": 428,
+      "prompt_tps": 27911.8,
+      "gen_tokens": 188,
+      "gen_tps": 66.7
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "answer": {
+        "vulnerable": null,
+        "cwe": "",
+        "line": 0,
+        "explanation": "{\n  \"cwe\": \"false\",\n  \"explanation\": \"The function set_name uses strnlen to safely determine the length of the source string within the provided destination buffer size, and then validates that the le"
+      },
+      "detected": false,
+      "cwe_ok": null,
+      "line_ok": null,
+      "correct": true,
+      "wall_s": 10.2,
+      "prompt_tokens": 520,
+      "prompt_tps": 377.6,
+      "gen_tokens": 512,
+      "gen_tps": 58.2
+    }
+  ]
+}

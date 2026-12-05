@@ -120,7 +120,7 @@ rag.zip
 
 ## Fazlar
 - [x] **F0 Ortam doğrulama**: `nvidia-smi`; küçük bir modelle Ollama GPU kullanımı (`ollama ps` → GPU); `uv`; `gh auth status`. Proje iskeleti, `.gitignore`, `.gitattributes`, ilk commit; GitHub reposu (görünürlüğü kullanıcıya sor).
-- [ ] **F1 Model seçimi**: ollama.com/library'deki güncel adayları araştır (≤8B; Qwen / Llama / Mistral ailesi; tool-calling desteği; "thinking" modu kapatılabilmeli). 2–3 LLM + 2–3 embedding adayını indir; küçük bir eval setiyle GPU ve CPU modunda hız + doğruluk ölç.
+- [x] **F1 Model seçimi**: ollama.com/library'deki güncel adayları araştır (≤8B; Qwen / Llama / Mistral ailesi; tool-calling desteği; "thinking" modu kapatılabilmeli). 2–3 LLM + 2–3 embedding adayını indir; küçük bir eval setiyle GPU ve CPU modunda hız + doğruluk ölç.
 - [ ] **F2 KB v1 + index v1**: CWE kartları, dil rehberleri, metodoloji; index + retrieval eval.
 - [ ] **F3 MVP (geçme şartı)**: Open WebUI (Docker'sız, uvx) + Knowledge + özel Model ile uçtan uca test. Ara aşama kontrolü için de yeterli.
 - [ ] **F4 Ajan**: `vulnhunter` çok adımlı pipeline + doğrulama; eval setinde ölçüm.
@@ -138,7 +138,9 @@ rag.zip
 - 2026-12-05 — GitHub reposu: `hawk-droid/zeroday-rag`, şimdilik **private**; teslimden önce public yapılacak (F7).
 - 2026-12-05 — Teslim dokümanları (README, TUTORIAL, rapor) **İngilizce**.
 - 2026-12-05 — Docker'ı test edebilecek grup arkadaşı yok/bilinmiyor → Docker doğrulaması yalnızca GitHub Actions'ta.
+- 2026-12-05 — LLM: **`qwen3.5:4b-q4_K_M`** (`think:false`), yedek `qwen3:4b-instruct-2507-q4_K_M`. Embedding: **`nomic-embed-text`** + `search_query:`/`search_document:` ön ekleri (F2'de gerçek KB ile yeniden doğrulanacak). Gerekçe ve tablolar: `src/eval/F1_RESULTS.md`. Ollama isteklerinde her zaman `num_predict` ayarla (JSON modunda sonsuz üretim görüldü).
 
 ## Durum
 - 2026-12-05: WSL kurulumu başarısız oldu; ortam `setup_windows.ps1` ile Windows'a kuruldu.
-- 2026-12-05: F0 tamam. Doğrulandı: GTX 1660 Ti (driver 621.47), Ollama 0.40.21 (qwen2.5:0.5b: GPU ~250 tok/s, `num_gpu=0` ile CPU ~67 tok/s; `ollama ps` PROCESSOR sütunu doğru), uv 0.13.13, Python 3.12.10, gh (hawk-droid, repo+workflow scope). İskelet + `.venv` + ilk commit, private repoya push edildi. Sıradaki: F1.
+- 2026-12-05: F0 tamam. Doğrulandı: GTX 1660 Ti (driver 621.47), Ollama 0.40.21 (qwen2.5:0.5b: GPU ~250 tok/s, `num_gpu=0` ile CPU ~67 tok/s; `ollama ps` PROCESSOR sütunu doğru), uv 0.13.13, Python 3.12.10, gh (hawk-droid, repo+workflow scope). İskelet + `.venv` + ilk commit, private repoya push edildi.
+- 2026-12-05: F1 tamam. RAG'siz CWE doğruluğu 2–3/7, RAG ile 7/7 (qwen3.5:4b: 0 FP, CPU ~20 s/dosya). Sıradaki: F2.
