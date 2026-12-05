@@ -1,0 +1,71 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "0/0",
+    "cwe_correct": "0/0",
+    "line_correct": "0/0",
+    "clean_files_with_findings": "0/5",
+    "extra_findings_on_vulnerable": 0,
+    "avg_seconds_per_file": 20.5,
+    "total_seconds": 102.3
+  },
+  "rows": [
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 14.7,
+      "rejected": 1
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 28.7,
+      "rejected": 2
+    },
+    {
+      "case": "JavaSafeQuery.java",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 26.9,
+      "rejected": 2
+    },
+    {
+      "case": "js_exec_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 15.6,
+      "rejected": 1
+    },
+    {
+      "case": "c_safe_parse.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 16.5,
+      "rejected": 1
+    }
+  ]
+}
