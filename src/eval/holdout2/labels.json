@@ -1,0 +1,16 @@
+{
+  "c_resize.c":        {"vulnerable": true,  "cwe": ["CWE-190", "CWE-680", "CWE-131", "CWE-122", "CWE-787"], "sink": ["img->px = malloc(w * h * 4)", "memset(img->px"]},
+  "c_cmdline.c":       {"vulnerable": true,  "cwe": ["CWE-78", "CWE-77", "CWE-88"], "sink": ["snprintf(cmd", "return system(cmd)"]},
+  "c_config.c":        {"vulnerable": true,  "cwe": ["CWE-120", "CWE-121", "CWE-787", "CWE-122", "CWE-119"], "sink": "strcpy(cfg->name"},
+  "py_avatar.py":      {"vulnerable": true,  "cwe": ["CWE-434", "CWE-22", "CWE-23", "CWE-73"], "sink": ["dest = os.path.join", "f.save(dest)", "endswith("]},
+  "py_reset.py":       {"vulnerable": true,  "cwe": ["CWE-330", "CWE-338", "CWE-340", "CWE-640"], "sink": "random.choice"},
+  "JavaReport.java":   {"vulnerable": true,  "cwe": ["CWE-22", "CWE-23", "CWE-36", "CWE-73"], "sink": ["new File(BASE + name)", "Files.readAllBytes"]},
+  "JavaTemplate.java": {"vulnerable": true,  "cwe": ["CWE-917", "CWE-94", "CWE-95"], "sink": "parseExpression(formula)"},
+  "php_search.php":    {"vulnerable": true,  "cwe": ["CWE-89", "CWE-79"], "sink": ["$db->query(", "echo \"<h2>Results"]},
+  "js_redirect.js":    {"vulnerable": true,  "cwe": ["CWE-601"], "sink": "res.redirect(next)"},
+  "go_files.go":       {"vulnerable": true,  "cwe": ["CWE-22", "CWE-23", "CWE-36", "CWE-73"], "sink": "os.ReadFile(filepath.Join"},
+  "py_hash_clean.py":  {"vulnerable": false, "cwe": [], "sink": null},
+  "c_copy2_clean.c":   {"vulnerable": false, "cwe": [], "sink": null},
+  "JavaQuery_clean.java": {"vulnerable": false, "cwe": [], "sink": null},
+  "js_render_clean.js":   {"vulnerable": false, "cwe": [], "sink": null}
+}

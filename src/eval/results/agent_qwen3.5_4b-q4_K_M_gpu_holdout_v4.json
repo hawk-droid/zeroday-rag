@@ -1,0 +1,201 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "6/9",
+    "cwe_correct": "6/9",
+    "line_correct": "8/9",
+    "clean_files_with_findings": "1/3",
+    "extra_findings_on_vulnerable": 4,
+    "avg_seconds_per_file": 48.6,
+    "total_seconds": 583.9
+  },
+  "rows": [
+    {
+      "case": "go_report.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 20.5,
+      "rejected": 0
+    },
+    {
+      "case": "c_session_cache.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-787",
+          10
+        ],
+        [
+          "CWE-863",
+          21
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": true,
+      "extra_findings": 2,
+      "seconds": 92.3,
+      "rejected": 2
+    },
+    {
+      "case": "c_logger.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 15.5,
+      "rejected": 1
+    },
+    {
+      "case": "py_import_cfg.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          10
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.8,
+      "rejected": 0
+    },
+    {
+      "case": "php_prefs.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          10
+        ],
+        [
+          "CWE-22",
+          6
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 1,
+      "seconds": 42.1,
+      "rejected": 0
+    },
+    {
+      "case": "JavaBackup.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          8
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 78.0,
+      "rejected": 0
+    },
+    {
+      "case": "js_login.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-943",
+          10
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 87.6,
+      "rejected": 1
+    },
+    {
+      "case": "py_api_auth.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-346",
+          10
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": true,
+      "extra_findings": 1,
+      "seconds": 70.6,
+      "rejected": 1
+    },
+    {
+      "case": "c_spool.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-367",
+          14
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 39.3,
+      "rejected": 1
+    },
+    {
+      "case": "py_notes_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 11.8,
+      "rejected": 1
+    },
+    {
+      "case": "c_banner_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 20.1,
+      "rejected": 1
+    },
+    {
+      "case": "js_static_clean.js",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-22",
+          10
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 1,
+      "seconds": 86.2,
+      "rejected": 1
+    }
+  ]
+}

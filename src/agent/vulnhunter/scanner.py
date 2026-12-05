@@ -208,17 +208,65 @@ def _strip_comment(line: str, lang: str) -> str:
     return line
 
 
+# C/C++ functions declared printf-style: name(const char *fmt, ...)
+_VARIADIC_FMT = re.compile(r"\b(\w+)\s*\([^()]*\bchar\s*\*\s*\w+\s*,\s*\.\.\.\s*\)")
+_FREE = re.compile(r"\bfree\s*\(\s*([\w.>\-]+)\s*\)")
+
+
+def _c_interprocedural(lines: list[str]) -> list[Signal]:
+    """Cheap cross-function heuristics for C/C++.
+
+    * custom printf-like wrappers (`void log_line(const char *fmt, ...)`) called with a
+      non-literal format argument -> CWE-134 (the wu-ftpd pattern);
+    * `free(p)` without clearing `p` afterwards -> dangling pointer, possible CWE-416/415.
+    """
+    out: list[Signal] = []
+    code = "\n".join(lines)
+    wrappers = {m.group(1) for m in _VARIADIC_FMT.finditer(code)} - {"printf", "fprintf", "sprintf", "snprintf"}
+    for name in wrappers:
+        # format argument = last argument before ')' that is not a string literal, for 1- or 2-arg calls
+        call = re.compile(rf"\b{re.escape(name)}\s*\(\s*(?:[^,()\"]+,\s*)?([A-Za-z_][\w.>\-\[\]]*)\s*\)")
+        for i, ln in enumerate(lines, 1):
+            if _VARIADIC_FMT.search(ln):
+                continue  # the definition itself
+            if call.search(ln):
+                out.append(Signal(i, ln.strip()[:160], f"non-literal format passed to printf-style wrapper {name}()",
+                                  ["CWE-134"]))
+    for i, ln in enumerate(lines, 1):
+        m = _FREE.search(ln)
+        if not m:
+            continue
+        ptr = re.escape(m.group(1))
+        after = "\n".join(lines[i:i + 3])
+        if not re.search(rf"{ptr}\s*=\s*(NULL|0|nullptr)\b", after):
+            out.append(Signal(i, ln.strip()[:160], "pointer freed but not cleared; other references may dangle",
+                              ["CWE-416", "CWE-415"]))
+    return out
+
+
 def scan(code: str, lang: str) -> list[Signal]:
     rules = _COMPILED.get(lang, _COMPILED_GENERIC)
+    lines = code.splitlines()
     out = []
-    for i, line in enumerate(code.splitlines(), 1):
+    for i, line in enumerate(lines, 1):
         text = _strip_comment(line, lang)
         if not text.strip():
             continue
         for rx, cwes, label in rules:
             if rx.search(text):
                 out.append(Signal(i, line.strip()[:160], label, cwes))
+    if lang in ("c", "cpp"):
+        out.extend(_c_interprocedural(lines))
+        out.sort(key=lambda s: s.line)
     return out
+
+
+def hints_near(signals: list[Signal], line: int, radius: int = 2) -> str:
+    """Scanner hints around one line, for the analysis prompt."""
+    near = [s for s in signals if s.is_sink and abs(s.line - line) <= radius]
+    if not near:
+        return "none"
+    return "; ".join(f"line {s.line}: {s.label} (possible {', '.join(s.cwes)})" for s in near)
 
 
 def summarize(signals: list[Signal], limit: int = 25) -> str:

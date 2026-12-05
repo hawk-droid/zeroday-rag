@@ -1,0 +1,14 @@
+{
+  "go_report.go":        {"vulnerable": true,  "cwe": ["CWE-89"], "sink": ["q := fmt.Sprintf", "db.Query(q)"]},
+  "c_session_cache.c":   {"vulnerable": true,  "cwe": ["CWE-416", "CWE-825"], "sink": ["free(s);", "strcmp(s->token"]},
+  "c_logger.c":          {"vulnerable": true,  "cwe": ["CWE-134"], "sink": ["log_line(msg);", "vfprintf(logf, fmt, ap);"]},
+  "py_import_cfg.py":    {"vulnerable": true,  "cwe": ["CWE-502"], "sink": "yaml.load(data"},
+  "php_prefs.php":       {"vulnerable": true,  "cwe": ["CWE-502"], "sink": "unserialize("},
+  "JavaBackup.java":     {"vulnerable": true,  "cwe": ["CWE-78", "CWE-77"], "sink": ["String[] cmd", "Runtime.getRuntime().exec"]},
+  "js_login.js":         {"vulnerable": true,  "cwe": ["CWE-943", "CWE-89", "CWE-287"], "sink": "users.findOne"},
+  "py_api_auth.py":      {"vulnerable": true,  "cwe": ["CWE-347", "CWE-287", "CWE-345"], "sink": ["jwt.decode(", "role\") != \"admin\""]},
+  "c_spool.c":           {"vulnerable": true,  "cwe": ["CWE-367", "CWE-59"], "sink": ["access(path, W_OK)", "int fd = open("]},
+  "py_notes_clean.py":   {"vulnerable": false, "cwe": [], "sink": null},
+  "c_banner_clean.c":    {"vulnerable": false, "cwe": [], "sink": null},
+  "js_static_clean.js":  {"vulnerable": false, "cwe": [], "sink": null}
+}
