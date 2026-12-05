@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  package-and-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Unpack rag.zip and check its layout
+        run: |
+          unzip -q rag.zip -d /tmp/pkg
+          cd /tmp/pkg/rag
+          for p in TUTORIAL.md LICENSE DATA_SOURCES.md kb/method/methodology.md kb_openwebui index/meta.json \
+                   index/chunks.jsonl index/embeddings.f32 agent/vulnhunter/cli.py agent/Dockerfile \
+                   openwebui/setup_openwebui.py ollama/Modelfile examples; do
+            test -e "$p" || { echo "missing $p"; exit 1; }
+          done
+          python - <<'PY'
+          import json, os
+          m = json.load(open("index/meta.json"))
+          n = sum(1 for _ in open("index/chunks.jsonl", encoding="utf-8"))
+          size = os.path.getsize("index/embeddings.f32")
+          assert n == m["chunks"], (n, m["chunks"])
+          assert size == n * m["dim"] * 4, (size, n, m["dim"])
+          print("index ok:", m)
+          PY
+
+      - name: Agent works with plain Python (no packages), keyword retrieval only
+        working-directory: /tmp/pkg/rag
+        run: |
+          PYTHONPATH=agent python -m vulnhunter search --mode bm25 "pickle.loads cookie deserialization" -k 3 | tee out.txt
+          grep -q "CWE-502" out.txt
+
+      - name: Build agent Docker image
+        working-directory: /tmp/pkg/rag
+        run: docker build -t vulnhunter -f agent/Dockerfile .
+
+      - name: Offline smoke test (container without network)
+        run: |
+          docker run --rm --network none vulnhunter search --mode bm25 "strcpy into fixed size stack buffer" -k 3 | tee out.txt
+          grep -q "CWE-12[01]\|c-cpp" out.txt
+          docker run --rm --network none vulnhunter search --mode bm25 "memcpy length field heartbeat" -k 3 | tee out2.txt
+          grep -q "CVE-2014-0160\|CWE-125" out2.txt

@@ -142,6 +142,8 @@ _JS = [
     (r"\b(fetch|axios\.\w+|axios|http\.get|https\.get|request|got)\s*\(\s*(req\.|\w*[Uu]rl)", ["CWE-918"], "outbound request"),
     (r"res\.redirect\s*\(", ["CWE-601"], "redirect"),
     (r"new\s+RegExp\s*\(", ["CWE-1333"], "regex built from string"),
+    (r"\b[A-Z_][A-Z0-9_]*\.test\s*\(|\.(match|matchAll|replace|search)\s*\(\s*[A-Z_][A-Z0-9_]*\b", ["CWE-1333"],
+     "regex applied to input"),
     (NESTED_QUANTIFIER, ["CWE-1333", "CWE-400"], "nested quantifier in regex (ReDoS?)"),
     (r"jwt\.decode\s*\(|jwt\.verify\s*\(", ["CWE-347"], "JWT"),
     (r"addEventListener\s*\(\s*[\"']message", ["CWE-346"], "postMessage handler"),

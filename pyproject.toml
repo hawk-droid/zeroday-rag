@@ -4,7 +4,10 @@ version = "0.1.0"
 description = "Offline agentic zero-day vulnerability detection with Ollama + RAG"
 requires-python = ">=3.10"
 license = "MIT"
-dependencies = ["numpy>=1.26"]
+dependencies = []  # stdlib only; numpy is an optional speed-up
+
+[project.optional-dependencies]
+fast = ["numpy>=1.26"]
 
 [project.scripts]
 vulnhunter = "vulnhunter.cli:main"

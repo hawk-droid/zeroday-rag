@@ -353,7 +353,7 @@ def dedupe(findings: list[dict]) -> list[dict]:
 
     def same_root(a: dict, b: dict) -> bool:
         la, lb = int(a.get("line") or 0), int(b.get("line") or 0)
-        if la == lb:                      # one sink line = one root cause; other CWEs become "related"
+        if abs(la - lb) <= 1:             # one sink (line) = one root cause; other CWEs become "related"
             return True
         if a["cwe"] != b["cwe"]:
             return False

@@ -158,7 +158,10 @@
       "CWE-400",
       "CWE-185"
     ],
-    "sink": "const EMAIL ="
+    "sink": [
+      "const EMAIL =",
+      "EMAIL.test(email)"
+    ]
   },
   "php_login.php": {
     "vulnerable": true,

@@ -2,7 +2,7 @@
 
 Index layout (directory):
     chunks.jsonl     one JSON object per chunk: id, doc, kind, title, section, text
-    embeddings.npy   float32 [n_chunks, dim], L2-normalized
+    embeddings.f32   little-endian float32 [n_chunks, dim], L2-normalized
     meta.json        embedding model, prefixes, dim, chunk count, KB fingerprint
 """
 
@@ -12,12 +12,17 @@ import hashlib
 import json
 import math
 import re
+import sys
 import time
+from array import array
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
+try:  # optional acceleration; everything works without numpy
+    import numpy as np
+except ImportError:  # pragma: no cover
+    np = None
 
 from .ollama import Ollama
 
@@ -102,18 +107,27 @@ def kb_fingerprint(kb_root: Path) -> str:
     return h.hexdigest()[:16]
 
 
+def _normalize(v: list[float]) -> list[float]:
+    n = math.sqrt(sum(x * x for x in v)) + 1e-12
+    return [x / n for x in v]
+
+
 def build_index(kb_root: Path, out_dir: Path, client: Ollama, model: str = EMBED_MODEL) -> dict:
     chunks = load_kb(kb_root)
     t0 = time.time()
-    vecs = np.asarray(client.embed(model, [DOC_PREFIX + c["text"] for c in chunks]), dtype=np.float32)
-    vecs /= np.linalg.norm(vecs, axis=1, keepdims=True) + 1e-12
+    vecs = [_normalize(v) for v in client.embed(model, [DOC_PREFIX + c["text"] for c in chunks])]
     out_dir.mkdir(parents=True, exist_ok=True)
     with (out_dir / "chunks.jsonl").open("w", encoding="utf-8", newline="\n") as f:
         for c in chunks:
             f.write(json.dumps(c, ensure_ascii=False) + "\n")
-    np.save(out_dir / "embeddings.npy", vecs)
+    # raw little-endian float32, row-major [chunks x dim]; readable with or without numpy
+    flat = array("f", (x for v in vecs for x in v))
+    if sys.byteorder != "little":
+        flat.byteswap()
+    (out_dir / "embeddings.f32").write_bytes(flat.tobytes())
     meta = {"embed_model": model, "doc_prefix": DOC_PREFIX, "query_prefix": QUERY_PREFIX,
-            "dim": int(vecs.shape[1]), "chunks": len(chunks), "docs": len({c["doc"] for c in chunks}),
+            "dim": len(vecs[0]), "chunks": len(chunks), "docs": len({c["doc"] for c in chunks}),
+            "format": "embeddings.f32 = little-endian float32 [chunks x dim], L2-normalized",
             "kb_fingerprint": kb_fingerprint(kb_root), "build_seconds": round(time.time() - t0, 1)}
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
     return meta
@@ -128,24 +142,35 @@ class BM25:
     def __init__(self, docs: list[list[str]], k1: float = 1.2, b: float = 0.75):
         self.k1, self.b = k1, b
         self.tf = [Counter(d) for d in docs]
-        self.len = np.array([len(d) for d in docs], dtype=np.float32)
-        self.avg = float(self.len.mean()) if len(docs) else 1.0
+        lens = [len(d) for d in docs]
+        avg = (sum(lens) / len(lens)) if lens else 1.0
+        self.norm = [k1 * (1 - b + b * n / avg) for n in lens]
         df = Counter(t for d in docs for t in set(d))
         n = len(docs)
         self.idf = {t: math.log(1 + (n - f + 0.5) / (f + 0.5)) for t, f in df.items()}
+        self.postings: dict[str, list[int]] = {}
+        for i, tf in enumerate(self.tf):
+            for t in tf:
+                self.postings.setdefault(t, []).append(i)
 
-    def scores(self, query: list[str]) -> np.ndarray:
-        s = np.zeros(len(self.tf), dtype=np.float32)
-        norm = self.k1 * (1 - self.b + self.b * self.len / self.avg)
+    def scores(self, query: list[str]) -> list[float]:
+        s = [0.0] * len(self.tf)
         for t in set(query):
             idf = self.idf.get(t)
             if idf is None:
                 continue
-            for i, tf in enumerate(self.tf):
-                f = tf.get(t)
-                if f:
-                    s[i] += idf * f * (self.k1 + 1) / (f + norm[i])
+            for i in self.postings[t]:
+                f = self.tf[i][t]
+                s[i] += idf * f * (self.k1 + 1) / (f + self.norm[i])
         return s
+
+
+def _ranks(scores) -> list[int]:
+    order = sorted(range(len(scores)), key=lambda i: -scores[i])
+    rank = [0] * len(scores)
+    for r, i in enumerate(order):
+        rank[i] = r
+    return rank
 
 
 @dataclass
@@ -157,22 +182,39 @@ class Hit:
 
 
 class Index:
+    """Hybrid retriever. Uses numpy when installed; otherwise pure Python (no dependencies)."""
+
     def __init__(self, index_dir: Path, client: Ollama):
         self.dir = Path(index_dir)
         self.client = client
         self.meta = json.loads((self.dir / "meta.json").read_text(encoding="utf-8"))
         with (self.dir / "chunks.jsonl").open(encoding="utf-8") as f:
             self.chunks = [json.loads(line) for line in f]
-        self.vecs = np.load(self.dir / "embeddings.npy")
+        dim = self.meta["dim"]
+        raw = (self.dir / "embeddings.f32").read_bytes()
+        if np is not None:
+            self.vecs = np.frombuffer(raw, dtype="<f4").reshape(-1, dim)
+        else:
+            flat = array("f")
+            flat.frombytes(raw)
+            if sys.byteorder != "little":
+                flat.byteswap()
+            self.vecs = [flat[i * dim:(i + 1) * dim] for i in range(len(flat) // dim)]
+        if len(self.vecs) != len(self.chunks):
+            raise ValueError(f"index mismatch: {len(self.vecs)} vectors for {len(self.chunks)} chunks; "
+                             "rebuild with 'vulnhunter index'")
         self.bm25 = BM25([tokenize(c["text"]) for c in self.chunks])
         self.by_doc: dict[str, list[int]] = {}
         for i, c in enumerate(self.chunks):
             self.by_doc.setdefault(c["doc"], []).append(i)
 
-    def embed_query(self, text: str) -> np.ndarray:
-        v = np.asarray(self.client.embed(self.meta["embed_model"], [self.meta["query_prefix"] + text])[0],
-                       dtype=np.float32)
-        return v / (np.linalg.norm(v) + 1e-12)
+    def embed_query(self, text: str) -> list[float]:
+        return _normalize(self.client.embed(self.meta["embed_model"], [self.meta["query_prefix"] + text])[0])
+
+    def dense_scores(self, qv: list[float]):
+        if np is not None:
+            return (self.vecs @ np.asarray(qv, dtype=np.float32)).tolist()
+        return [sum(a * b for a, b in zip(v, qv)) for v in self.vecs]
 
     def search(self, query: str, k: int = 5, mode: str = "hybrid", kinds: set[str] | None = None,
                bm25_query: str | None = None, per_doc: int = 2) -> list[Hit]:
@@ -183,28 +225,23 @@ class Index:
         """
         n = len(self.chunks)
         dense_rank = bm25_rank = None
-        fused = np.zeros(n, dtype=np.float32)
+        fused = [0.0] * n
         if mode in ("hybrid", "dense"):
-            d = self.vecs @ self.embed_query(query)
-            dense_rank = np.empty(n, dtype=np.int32)
-            dense_rank[np.argsort(-d)] = np.arange(n)
-            fused += 1.0 / (RRF_K + dense_rank)
+            dense_rank = _ranks(self.dense_scores(self.embed_query(query)))
+            fused = [f + 1.0 / (RRF_K + r) for f, r in zip(fused, dense_rank)]
         if mode in ("hybrid", "bm25"):
-            s = self.bm25.scores(tokenize(bm25_query or query))
-            bm25_rank = np.empty(n, dtype=np.int32)
-            bm25_rank[np.argsort(-s)] = np.arange(n)
-            fused += 1.0 / (RRF_K + bm25_rank)
+            bm25_rank = _ranks(self.bm25.scores(tokenize(bm25_query or query)))
+            fused = [f + 1.0 / (RRF_K + r) for f, r in zip(fused, bm25_rank)]
         hits, seen = [], Counter()
-        for i in np.argsort(-fused):
+        for i in sorted(range(n), key=lambda j: -fused[j]):
             c = self.chunks[i]
             if kinds and c["kind"] not in kinds:
                 continue
             if seen[c["doc"]] >= per_doc:
                 continue
             seen[c["doc"]] += 1
-            hits.append(Hit(c, float(fused[i]),
-                            int(dense_rank[i]) if dense_rank is not None else None,
-                            int(bm25_rank[i]) if bm25_rank is not None else None))
+            hits.append(Hit(c, fused[i], dense_rank[i] if dense_rank else None,
+                            bm25_rank[i] if bm25_rank else None))
             if len(hits) >= k:
                 break
         return hits

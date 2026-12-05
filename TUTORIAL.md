@@ -1,0 +1,238 @@
+# VulnHunter RAG — How to implement (Ollama + RAG, fully offline)
+
+VulnHunter finds security vulnerabilities, including previously unknown (zero-day) ones, in source code. It uses
+**only local components**: a small open model served by **Ollama** and the **VulnHunter RAG knowledge base**
+contained in this `rag.zip`. No commercial API and no internet connection are used at analysis time.
+
+There are two ways to use it. Both use the same knowledge base and the same Ollama models:
+
+| | Path A — Open WebUI (chat) | Path B — `vulnhunter` agent (multi-step, agentic) |
+|---|---|---|
+| How | Paste code into a chat with the "VulnHunter (RAG)" model | `vulnhunter scan <file or folder>` |
+| RAG | Open WebUI Knowledge (embedded by Ollama `nomic-embed-text`) | Prebuilt hybrid index in `index/` (same Ollama embedding model) |
+| Steps | 1 LLM call with retrieved context | scan → hypothesize → retrieve → analyze → verify (5 steps per candidate) |
+| Needs | Ollama + Open WebUI | Ollama + Python 3.10+ (standard library only) **or** Docker |
+
+**Part 1 (online, once)** downloads the models and installs the RAG. **Part 2 (offline)** is the test: after Part 1
+you can disconnect the network; nothing is downloaded anymore.
+
+---
+
+## 0. What is inside `rag.zip`
+
+```text
+rag/
+├── TUTORIAL.md          this file
+├── kb/                  knowledge base, 207 Markdown files (one topic per file)
+│   ├── cwe/             176 CWE weakness cards (MITRE CWE v5.0): description, vulnerable/fixed code, mitigations, real CVEs
+│   ├── cve/             24 CVE case studies: the code pattern behind famous bugs (Heartbleed, Log4Shell, ...)
+│   ├── lang/            source→sink guides for C/C++, Python, Java, PHP, JavaScript/Node, Go
+│   └── method/          the audit methodology (checklist, severity rating, report format)
+├── kb_openwebui/        the same knowledge base merged into 16 files (fast upload to Open WebUI Knowledge)
+├── index/               prebuilt vector + keyword index for the agent (Ollama nomic-embed-text, 1494 chunks)
+├── agent/               vulnhunter agent (pure Python, no packages needed) + Dockerfile + vulnhunter.cmd
+├── openwebui/           setup_openwebui.py (one-command setup), system_prompt.md, rag_template.md
+├── ollama/Modelfile     optional: the model with the system prompt baked in (`ollama create vulnhunter`)
+├── examples/            vulnerable sample programs and the real outputs of the system
+└── DATA_SOURCES.md      data sources, licenses and attributions
+```
+
+How the RAG was built ("RAG training", no fine-tuning): documents were collected and written (MITRE CWE XML →
+CWE cards, original language guides and CVE case studies) → split into self-contained chunks at `##` headings →
+embedded with **Ollama `nomic-embed-text`** (with `search_document:` / `search_query:` prefixes) → stored as a
+vector index plus a BM25 keyword index; retrieval fuses both (hybrid search).
+
+---
+
+## Part 1 — Setup (online, do once)
+
+All commands are for **Windows PowerShell** (Windows 10/11). Open PowerShell: Start menu → type `PowerShell` → Enter.
+
+### 1.1 Unpack
+
+Unzip `rag.zip`, e.g. to `C:\rag`, and go there:
+
+```powershell
+Expand-Archive -Path .\rag.zip -DestinationPath C:\ -Force
+cd C:\rag
+```
+
+### 1.2 Download the models with Ollama
+
+Ollama must be installed and running (tray icon). Then:
+
+```powershell
+ollama pull qwen3.5:4b-q4_K_M      # LLM, Qwen family, 4B parameters, Q4 quantized (3.3 GB)
+ollama pull nomic-embed-text       # embedding model used by the RAG (274 MB)
+ollama list                        # both must be listed
+```
+
+| Role | Model | Why |
+|---|---|---|
+| LLM | `qwen3.5:4b-q4_K_M` (Qwen) | best accuracy in our evaluation with zero false positives on clean code; runs on CPU |
+| Embedding | `nomic-embed-text` | most accurate and fastest on CPU among 4 candidates (recall@1 0.95 on our retrieval test) |
+
+If `ollama pull qwen3.5:4b-q4_K_M` fails with "unknown model architecture", update Ollama
+(https://ollama.com/download), or use the fallback `qwen3:4b-instruct-2507-q4_K_M` (Qwen) and write that name
+wherever `qwen3.5:4b-q4_K_M` appears below (`--base-model` / `--model` options).
+
+Optional — the model with the VulnHunter system prompt built in (usable from any Ollama client):
+
+```powershell
+ollama create vulnhunter -f .\ollama\Modelfile
+```
+
+### 1.3 Path A — connect the RAG to Open WebUI
+
+Open WebUI runs in Docker and reaches the Ollama of the host at `http://host.docker.internal:11434`. Below we assume
+Open WebUI is at **http://localhost:3000** (the usual `docker run -p 3000:8080 ...`); change the URL if yours differs.
+
+**Option A1 — one command (recommended).** Uses the Open WebUI API with an admin account. It sets the embedding
+engine to Ollama, configures retrieval, creates the Knowledge base "VulnHunter KB" from `kb_openwebui/` (16 files,
+about 5 minutes because every chunk is embedded by Ollama) and creates the model "VulnHunter (RAG)":
+
+```powershell
+cd C:\rag
+python .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
+```
+
+Expected output:
+
+```text
+[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150
+      uploaded 16/16 files (292s)
+[2/3] knowledge 'VulnHunter KB' created with 16 files
+[3/3] model preset 'VulnHunter (RAG)' created (base qwen3.5:4b-q4_K_M)
+Done. In Open WebUI choose the model 'VulnHunter (RAG)' and paste code to analyze.
+```
+
+No Python on the host? Run the same script with Docker (it only talks to Open WebUI):
+
+```powershell
+docker run --rm -v "C:\rag:/rag" python:3.12-slim python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
+```
+
+**Option A2 — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.13):
+
+1. *Admin Panel → Settings → Documents*
+   - Embedding Model Engine: **Ollama**; URL: `http://host.docker.internal:11434`; Embedding Model: **`nomic-embed-text`**
+     (if the version shows *Query Prefix* / *Content Prefix*, set `search_query: ` and `search_document: `)
+   - **Hybrid Search: On**; Reranking Model: **leave empty** (an empty reranker needs no download — offline safe)
+   - Top K: **6**; Relevance threshold: **0**
+   - Text splitter: Character, **Markdown Header Text Splitter: On**, Chunk Size **1600**, Chunk Overlap **150**
+   - RAG Template: paste the content of `openwebui/rag_template.md` → **Save**
+2. *Workspace → Knowledge → +* — name `VulnHunter KB` → upload **all 16 files of `kb_openwebui/`** (drag and drop) and wait
+   until all are processed.
+3. *Workspace → Models → +*
+   - Name `VulnHunter (RAG)`; Base model **`qwen3.5:4b-q4_K_M`**
+   - System Prompt: paste the content of `openwebui/system_prompt.md`
+   - Knowledge: select **VulnHunter KB**
+   - Advanced Params: **Function Calling = Legacy** (named *Default* in older versions; it makes Open WebUI search
+     the knowledge for every message), Temperature **0.1**, Context Length (num_ctx) **8192**, Max Tokens
+     (num_predict) **2048**, Think/Reasoning **Off** → **Save**
+
+### 1.4 Path B — the agent
+
+The agent needs nothing but Python 3.10+ (standard library) and Ollama; the index in `index/` is already built.
+
+```powershell
+cd C:\rag
+.\agent\vulnhunter.cmd search "user input as printf format string"
+```
+
+You should see three knowledge-base hits (e.g. `cwe/CWE-134.md`). If Python is not installed, build the Docker image
+instead (online, once): `docker build -t vulnhunter -f agent/Dockerfile .`
+
+---
+
+## Part 2 — Test (offline)
+
+From here on the network can be disconnected. Analysis uses only `localhost` (Ollama, Open WebUI).
+
+### 2.1 Path A — Open WebUI
+
+Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → paste the code with a short request, e.g.
+"Find the security vulnerabilities in this code:" followed by the code. The answer lists each finding with CWE,
+severity, line, source → sink, root cause, attack scenario, similar known CVE pattern and fix, and cites the
+knowledge-base chunks it used.
+
+### 2.2 Path B — the agent
+
+```powershell
+cd C:\rag
+.\agent\vulnhunter.cmd scan .\examples\sensor_gateway.c -v                    # one file, with progress
+.\agent\vulnhunter.cmd scan C:\path\to\project --out .\report                # folder -> report\report.md + report.json
+.\agent\vulnhunter.cmd --cpu scan .\examples                                 # force CPU (no GPU)
+```
+
+With Docker instead of Python:
+
+```powershell
+docker run --rm -v "C:\path\to\code:/code:ro" vulnhunter scan /code
+```
+
+What the agent does for every file (fixed plan; the small model is never trusted to drive tools on its own):
+
+1. **Scan** — detects the language and runs a pattern scanner that flags dangerous sinks (e.g. `memcpy`, `system`,
+   `pickle.loads`, `executeQuery`, `include $...`, `__proto__`) and attacker-controlled sources.
+2. **Hypothesize** — the LLM reads the numbered code + scanner hints and proposes up to 4 candidate
+   vulnerabilities with a CWE hypothesis.
+3. **Retrieve** — for each candidate: the CWE card by ID + hybrid (vector + BM25) search over CWE cards, CVE patterns
+   and language guides, using both the description and the exact code line.
+4. **Analyze** — the LLM judges the candidate with the retrieved knowledge and writes a structured finding
+   (JSON schema): CWE, line, source/sink, root cause, attack scenario, similar CVE, severity, fix, confidence.
+5. **Verify** — a skeptical second pass rejects false positives (input not attacker-controlled, or properly
+   validated); duplicates and vague CWEs are merged. The report is written as Markdown and JSON.
+
+---
+
+## 3. Example runs
+
+{{EXAMPLES}}
+
+---
+
+## 4. Measured quality and speed
+
+{{RESULTS}}
+
+---
+
+## 5. Rebuilding the RAG (how the knowledge is embedded with Ollama)
+
+Everything in `index/` and `kb_openwebui/` can be regenerated from `kb/` with Ollama:
+
+```powershell
+cd C:\rag
+.\agent\vulnhunter.cmd index          # chunks kb/*.md, embeds every chunk with Ollama nomic-embed-text -> index/
+```
+
+The index format is simple and portable: `index/chunks.jsonl` (one chunk per line: id, document, section, text),
+`index/embeddings.f32` (float32 vectors, one row per chunk) and `index/meta.json` (model, prefixes, dimensions).
+To add knowledge, add or edit a Markdown file in `kb/` (one topic per file; start every `##` section with the
+CWE/CVE ID so chunks stay self-contained), rebuild the index, and upload the file to the Open WebUI Knowledge.
+
+---
+
+## 6. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Open WebUI cannot reach Ollama / no models listed | In Open WebUI use `http://host.docker.internal:11434`. If it still fails, make Ollama listen on all interfaces: `setx OLLAMA_HOST 0.0.0.0` in PowerShell, then quit Ollama from the tray icon and start it again. |
+| Docker container started with `--network=host` | then use `http://127.0.0.1:11434` instead of `host.docker.internal` |
+| Agent: `cannot reach Ollama at http://127.0.0.1:11434` | start Ollama; or point to another address: `$env:OLLAMA_HOST_URL="http://HOST:11434"` |
+| Agent in Docker on Linux | add `--add-host=host.docker.internal:host-gateway` to `docker run` |
+| `python` opens the Microsoft Store | use `py -3` (the launcher in `vulnhunter.cmd` does this automatically) or install Python from python.org |
+| Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy/Default |
+| Slow on CPU | expected: a 4B model on CPU needs roughly 1–2 minutes per chat answer and several minutes per file for the agent; close other heavy programs |
+| `unknown model architecture` | update Ollama or use the fallback model `qwen3:4b-instruct-2507-q4_K_M` (see 1.2) |
+
+---
+
+## 7. Notes
+
+- **Offline by design:** at runtime the code only calls Ollama (`/api/embed`, `/api/chat`) and Open WebUI on the
+  local machine. No telemetry, no web search, no reranker download.
+- **Scope:** the example programs in `examples/` are deliberately vulnerable and only meant to be *analyzed*; never
+  deploy them. Attack scenarios in reports are described at a high level, without working exploits.
+- **Licenses:** code is MIT; CWE content © MITRE under the CWE Terms of Use; see `DATA_SOURCES.md`.
