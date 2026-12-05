@@ -27,3 +27,4 @@ Thumbs.db
 .idea/
 # downloaded at build time
 data/
+.webui_secret_key

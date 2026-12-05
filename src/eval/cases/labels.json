@@ -1,11 +1,190 @@
 {
-  "c_logname.c":        {"vulnerable": true,  "cwe": ["CWE-121", "CWE-120", "CWE-787", "CWE-119"], "sink": "strcpy(s->user"},
-  "c_audit_log.c":      {"vulnerable": true,  "cwe": ["CWE-134"], "sink": "syslog(LOG_INFO, client_msg)"},
-  "py_ping.py":         {"vulnerable": true,  "cwe": ["CWE-78", "CWE-77"], "sink": "subprocess.check_output"},
-  "py_session.py":      {"vulnerable": true,  "cwe": ["CWE-502"], "sink": "pickle.loads"},
-  "JavaOrderDao.java":  {"vulnerable": true,  "cwe": ["CWE-89"], "sink": "String q ="},
-  "php_theme.php":      {"vulnerable": true,  "cwe": ["CWE-22", "CWE-98", "CWE-23"], "sink": "include $page"},
-  "js_settings.js":     {"vulnerable": true,  "cwe": ["CWE-1321", "CWE-915"], "sink": "target[key] = source[key]"},
-  "py_files_clean.py":  {"vulnerable": false, "cwe": [], "sink": null},
-  "c_copy_clean.c":     {"vulnerable": false, "cwe": [], "sink": null}
+  "c_logname.c": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-121",
+      "CWE-120",
+      "CWE-787",
+      "CWE-119"
+    ],
+    "sink": "strcpy(s->user"
+  },
+  "c_audit_log.c": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-134"
+    ],
+    "sink": "syslog(LOG_INFO, client_msg)"
+  },
+  "py_ping.py": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-78",
+      "CWE-77"
+    ],
+    "sink": "subprocess.check_output"
+  },
+  "py_session.py": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-502"
+    ],
+    "sink": "pickle.loads"
+  },
+  "JavaOrderDao.java": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-89"
+    ],
+    "sink": [
+      "String q =",
+      "executeQuery(q)"
+    ]
+  },
+  "php_theme.php": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-22",
+      "CWE-98",
+      "CWE-23"
+    ],
+    "sink": "include $page"
+  },
+  "js_settings.js": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-1321",
+      "CWE-915"
+    ],
+    "sink": [
+      "target[key] = source[key]",
+      "merge({}, req.body)"
+    ]
+  },
+  "py_files_clean.py": {
+    "vulnerable": false,
+    "cwe": [],
+    "sink": null
+  },
+  "c_copy_clean.c": {
+    "vulnerable": false,
+    "cwe": [],
+    "sink": null
+  },
+  "c_tlv_parser.c": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-125",
+      "CWE-787",
+      "CWE-121",
+      "CWE-120",
+      "CWE-130",
+      "CWE-805"
+    ],
+    "sink": "memcpy(reply + 1, msg + 3, label_len)"
+  },
+  "c_unescape.c": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-122",
+      "CWE-787",
+      "CWE-193",
+      "CWE-125",
+      "CWE-120"
+    ],
+    "sink": "*to++ = *from++"
+  },
+  "c_records.c": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-190",
+      "CWE-680",
+      "CWE-122",
+      "CWE-787",
+      "CWE-131"
+    ],
+    "sink": "malloc(count * sizeof(struct record))"
+  },
+  "py_download.py": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-22",
+      "CWE-23",
+      "CWE-36",
+      "CWE-73"
+    ],
+    "sink": "send_file(os.path.join"
+  },
+  "py_invoices.py": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-639",
+      "CWE-862",
+      "CWE-863",
+      "CWE-284",
+      "CWE-285"
+    ],
+    "sink": "Invoice.query.get(invoice_id)"
+  },
+  "py_preview.py": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-918"
+    ],
+    "sink": "requests.get(url"
+  },
+  "JavaImport.java": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-611",
+      "CWE-776"
+    ],
+    "sink": "db.parse(request.getInputStream())"
+  },
+  "JavaUserUpdate.java": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-915",
+      "CWE-639",
+      "CWE-862",
+      "CWE-284"
+    ],
+    "sink": "users.save(incoming)"
+  },
+  "js_validate.js": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-1333",
+      "CWE-400",
+      "CWE-185"
+    ],
+    "sink": "const EMAIL ="
+  },
+  "php_login.php": {
+    "vulnerable": true,
+    "cwe": [
+      "CWE-287",
+      "CWE-697",
+      "CWE-1287",
+      "CWE-1024",
+      "CWE-843",
+      "CWE-20"
+    ],
+    "sink": "strcmp($_POST['token']"
+  },
+  "JavaSafeQuery.java": {
+    "vulnerable": false,
+    "cwe": [],
+    "sink": null
+  },
+  "js_exec_clean.js": {
+    "vulnerable": false,
+    "cwe": [],
+    "sink": null
+  },
+  "c_safe_parse.c": {
+    "vulnerable": false,
+    "cwe": [],
+    "sink": null
+  }
 }
