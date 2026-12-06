@@ -203,38 +203,90 @@ What the agent does for every file (fixed plan; the small model is never trusted
 
 ## 3. Example runs
 
-{{EXAMPLES}}
+The three programs in `examples/` are small original services with a vulnerability of a famous kind: a sensor
+gateway whose packet parser trusts a length field (the Heartbleed pattern), a backup-restore endpoint (archive
+extraction + shell command) and an invoice preview that builds an EJS template from user input. Command and real
+output (CPU only, `--cpu`; the complete reports are `examples/output/report.md` and `report.json`):
+
+```text
+PS C:\rag> .\agent\vulnhunter.cmd --cpu scan .\examples --out .\examples\output
+examples\backup_restore.py: 2 finding(s) CWE-22@25, CWE-78@27  [220.4s]
+examples\invoice_render.js: 1 finding(s) CWE-79@14  [111.0s]
+examples\sensor_gateway.c: 1 finding(s) CWE-787@31  [246.5s]
+report written to examples\output\report.md
+```
+
+One finding from the report, exactly as written by the system:
+
+```markdown
+### Finding 1: Heartbleed-like Buffer Overflow in Sensor Gateway
+- **CWE:** CWE-787 Out-of-bounds Write (related: CWE-125)
+- **Severity:** High  —  **Confidence:** High
+- **Location:** `parse_frame`, line 31
+- **Source → Sink:** frame (via len field) → memcpy(r.payload, frame + 3, payload_len);
+- **Root cause:** The code calculates `payload_len` based on the `len` field in the untrusted frame header without
+  verifying that `payload_len` fits within the fixed-size `r.payload` buffer.
+- **Attack scenario:** An attacker sends a UDP packet with a valid frame length but claims a payload size larger
+  than MAX_READING (256 bytes). The parser copies this oversized data into the local buffer, overwriting adjacent
+  memory or causing a crash.
+- **Similar known pattern:** CVE-2014-0160
+- **Fix:** Validate that `payload_len` does not exceed `sizeof(r.payload)` before calling memcpy.
+- _Knowledge used: CWE-787, CVE-2014-0160, CWE-805, CWE-121, c-cpp, CWE-252, CVE-2016-5195_
+```
+
+The last line lists the knowledge-base documents that were retrieved for the finding: the CWE card, the
+Heartbleed case study (CVE-2014-0160) and the C/C++ guide. The recognized CVE pattern comes from the RAG, not from
+the model's memory. For `invoice_render.js` the agent reported CWE-79 (XSS); the more precise class is CWE-1336
+(server-side template injection), which it lists in the knowledge used. Its root cause and fix are correct.
+
+The same file pasted into Open WebUI (Path A) produces a "Candidates reviewed" list followed by findings in the same
+format, with `[n]` links to the knowledge chunks used.
 
 ---
 
 ## 4. Measured quality and speed
 
-We measured the agent (Path B, `qwen3.5:4b-q4_K_M`, verification on) on three labeled test sets of **original**
-programs written for this project. Each re-creates the *pattern* of a real vulnerability class in new code, so the
-bug is not in any database: the same situation as a zero-day test. Clean files (correct, safe code that looks
-similar) measure false positives. A detection counts only if **both the CWE and the line** are right.
+All test programs were written for this project (`src/eval/` in the repository). Each re-creates the *pattern* of a
+real vulnerability class in new code, so the bug is in no database, which is the same situation as a zero-day test.
+Clean programs (correct code that looks similar) measure false alarms. A detection counts only if the reported CWE
+is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted.
 
-| Test set | Languages | Vulnerable files: CWE + line found | Clean files with a false alarm |
+**Blind test (sets frozen before the final version, run once):**
+
+| Set | Files | Path B agent | Path A chat (simulated¹) |
 |---|---|---|---|
-| Development set | C, Python, Java, PHP, JS | 14 / 17 | 0 / 5 |
-| Hold-out set 1 (never used for tuning) | C, Python, Java, PHP, JS, Go | 8 / 9 | 0 / 3 |
-| Hold-out set 2 (never used for tuning) | C, Python, Java, PHP, JS, Go | 10 / 10 | 0 / 4 |
-| **Total** | | **32 / 36 (89 %)** | **0 / 12** |
+| Hold-out 3: short programs, 6 languages | 12 vulnerable + 4 clean | **9/12** found, false alarm on 1/4 clean | 7/12 found, false alarm on 3/4 clean |
+| Exam 2: realistic programs of 60–330 lines | 6 vulnerable² + 1 clean | 0/6 found, 0/1 false alarm | 2/6 found, 1/1 false alarm |
 
-For comparison, in our model-selection benchmark the 4B models **without** the RAG usually spotted the bug but
-named the right CWE in only 2–3 of 7 files; **with** the RAG they named it in 7 / 7. The knowledge-base retrieval itself reaches recall@5 = 1.0 on
-65 test queries (58 text + 7 code queries).
+**Development sets (used while tuning, so optimistic):** agent 39/47 found with a false alarm on 1/16 clean files
+(four sets of 9–17 programs); Path A 22–23/30 found on three of them.
 
-Speed per source file (20–60 lines of code, 1–3 candidates each):
+¹ Path A was measured with `src/eval/sim_patha.py`, which sends exactly what Open WebUI sends (system prompt, RAG
+template, six retrieved knowledge chunks, same parameters) straight to Ollama; on the 15-file exam set it gave the
+same score as the real Open WebUI (9/11 found). ² One of the six (`ShareServlet.java`, a `contains("../")` check)
+turned out not to be exploitable on Linux, so 5 is the fair denominator.
 
-| Hardware | Agent (Path B) | Chat answer (Path A) |
+What this means in practice:
+- Both paths reliably find classic source-to-sink bugs in focused code: SQL/LDAP/OS-command injection, unsafe
+  deserialization, XXE, SSRF, path traversal, unrestricted upload, JWT signature bypass, Heartbleed-style length
+  trust, off-by-one copies, prototype pollution.
+- They struggle with bugs that need several functions or long files to understand (use-after-free through a helper,
+  a negative array index far from the input, missing ownership checks, second-order template injection). For long
+  files, analyse one file at a time and, in the chat, paste the suspicious function together with its callers.
+- Path B (agent) verifies every finding in a second step, so it raises few false alarms; Path A (chat) is faster to
+  use but reports more doubtful findings. Its "Candidates reviewed" list shows why each spot was kept or rejected.
+- The RAG is what makes the small model useful: in our model-selection benchmark the 4B models without the RAG
+  usually spotted the bug but named the right CWE in only 2–3 of 7 files; with the RAG they named it in 7/7.
+  Retrieval itself finds the right knowledge-base document in the top 5 for 58/58 text questions; for raw code
+  pasted as the query the right CWE card is in the top 5 for 13/17 files (the language guide and similar CVE case
+  usually are), which is why Path A first turns the code into search queries (`openwebui/query_template.md`).
+
+Speed per source file:
+
+| Hardware | Path B agent | Path A chat answer |
 |---|---|---|
-| GPU (GTX 1660 Ti, 6 GB) | ~25 s | 30–60 s |
-| CPU only (i7-9750H, 6 cores) | {{CPU_AGENT}} | 1–2 min |
-
-The misses are mostly bugs that span several functions (e.g. a use-after-free whose `free` and use are in different
-functions), which a 4B model cannot follow reliably. Use the findings as a strong starting point for a review, not
-as a proof that code is safe.
+| GPU (GTX 1660 Ti, 6 GB) | 20–55 s (longer files up to ~2 min) | 15–55 s |
+| CPU only (i7-9750H, 6 cores, `--cpu`) | 2–4 min (measured on `examples/`) | ~2–4 min (estimated from measured CPU token rates: prompt ~60 tok/s, generation ~9 tok/s) |
 
 ---
 
