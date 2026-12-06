@@ -1,0 +1,18 @@
+{
+  "c_ringlog.c":          {"vulnerable": true,  "cwe": ["CWE-193", "CWE-787", "CWE-121", "CWE-122", "CWE-120", "CWE-119"], "sink": "slot[i] = (i == len)"},
+  "c_frame.c":            {"vulnerable": true,  "cwe": ["CWE-195", "CWE-194", "CWE-787", "CWE-120", "CWE-122", "CWE-121", "CWE-1284", "CWE-839"], "sink": ["memcpy(f->payload", "if (len > MAX_PAYLOAD)"]},
+  "c_sessions.c":         {"vulnerable": true,  "cwe": ["CWE-416"], "sink": ["for (struct session *s = sessions; s; s = s->next)", "free(s)"]},
+  "py_greeting.py":       {"vulnerable": true,  "cwe": ["CWE-1336", "CWE-94", "CWE-95", "CWE-917"], "sink": ["page = Template(", "return page.render"]},
+  "py_products.py":       {"vulnerable": true,  "cwe": ["CWE-89"], "sink": ["f\"SELECT id, name, price", "rows = db.execute("]},
+  "JavaDirectory.java":   {"vulnerable": true,  "cwe": ["CWE-90"], "sink": ["String filter =", "return ctx.search("]},
+  "JavaSessionRestore.java": {"vulnerable": true, "cwe": ["CWE-502"], "sink": ["Object state = in.readObject()", "new ObjectInputStream(body)"]},
+  "php_attach.php":       {"vulnerable": true,  "cwe": ["CWE-434"], "sink": "move_uploaded_file("},
+  "php_preview.php":      {"vulnerable": true,  "cwe": ["CWE-918"], "sink": "$html = file_get_contents($url)"},
+  "js_prefs.js":          {"vulnerable": true,  "cwe": ["CWE-1321", "CWE-915"], "sink": ["deepAssign(target[key], src[key])", "target[key] = src[key]", "if (!target[key]) target[key] = {}"]},
+  "js_thumb.js":          {"vulnerable": true,  "cwe": ["CWE-78", "CWE-77", "CWE-88"], "sink": "exec(`convert"},
+  "go_admin.go":          {"vulnerable": true,  "cwe": ["CWE-862", "CWE-285", "CWE-863", "CWE-639", "CWE-284"], "sink": ["db.Exec(\"DELETE FROM users", "id := r.URL.Query()"]},
+  "c_name_clean.c":       {"vulnerable": false, "cwe": [], "sink": null},
+  "py_orders_clean.py":   {"vulnerable": false, "cwe": [], "sink": null},
+  "js_archive_clean.js":  {"vulnerable": false, "cwe": [], "sink": null},
+  "php_page_clean.php":   {"vulnerable": false, "cwe": [], "sink": null}
+}

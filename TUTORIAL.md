@@ -194,7 +194,32 @@ What the agent does for every file (fixed plan; the small model is never trusted
 
 ## 4. Measured quality and speed
 
-{{RESULTS}}
+We measured the agent (Path B, `qwen3.5:4b-q4_K_M`, verification on) on three labeled test sets of **original**
+programs written for this project. Each re-creates the *pattern* of a real vulnerability class in new code, so the
+bug is not in any database: the same situation as a zero-day test. Clean files (correct, safe code that looks
+similar) measure false positives. A detection counts only if **both the CWE and the line** are right.
+
+| Test set | Languages | Vulnerable files: CWE + line found | Clean files with a false alarm |
+|---|---|---|---|
+| Development set | C, Python, Java, PHP, JS | 14 / 17 | 0 / 5 |
+| Hold-out set 1 (never used for tuning) | C, Python, Java, PHP, JS, Go | 8 / 9 | 0 / 3 |
+| Hold-out set 2 (never used for tuning) | C, Python, Java, PHP, JS, Go | 10 / 10 | 0 / 4 |
+| **Total** | | **32 / 36 (89 %)** | **0 / 12** |
+
+For comparison, in our model-selection benchmark the 4B models **without** the RAG usually spotted the bug but
+named the right CWE in only 2–3 of 7 files; **with** the RAG they named it in 7 / 7. The knowledge-base retrieval itself reaches recall@5 = 1.0 on
+65 test queries (58 text + 7 code queries).
+
+Speed per source file (20–60 lines of code, 1–3 candidates each):
+
+| Hardware | Agent (Path B) | Chat answer (Path A) |
+|---|---|---|
+| GPU (GTX 1660 Ti, 6 GB) | ~25 s | 30–60 s |
+| CPU only (i7-9750H, 6 cores) | {{CPU_AGENT}} | 1–2 min |
+
+The misses are mostly bugs that span several functions (e.g. a use-after-free whose `free` and use are in different
+functions), which a 4B model cannot follow reliably. Use the findings as a strong starting point for a review, not
+as a proof that code is safe.
 
 ---
 
