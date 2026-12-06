@@ -122,7 +122,8 @@ Candidate to evaluate: line {line}, hypothesis {cwe}: {reason}
 
 Task: decide whether this candidate is a real, exploitable vulnerability. Use the knowledge above to pick the most
 specific correct CWE (it may differ from the hypothesis) and to recognize known CVE patterns. Set vulnerable=false if
-the input is not attacker-controlled or is properly validated/escaped/bounded before the sink. If vulnerable, give the
+the input is not attacker-controlled or is properly validated/escaped/bounded before the sink. Data that users
+stored earlier (database rows, uploaded files, saved settings) and that is read back here IS attacker-controlled. If vulnerable, give the
 exact line of the sink, the enclosing function, root cause, a high-level attack scenario (no exploit code), the
 known CVE from the knowledge whose root cause is genuinely the same (otherwise "none"; do not force a match),
 severity, and a concrete code-level fix. Prefer a specific weakness (e.g. CWE-78, CWE-121, CWE-134) over generic
@@ -138,8 +139,8 @@ Source: {source}
 Sink: {sink}
 
 You are a skeptical reviewer checking this finding for false positives. Answer carefully:
-1. Can an attacker (remote user, local user of a privileged program, or the provider of a file/packet/argument)
-   control the data at the source?
+1. Can an attacker (remote user, local user of a privileged program, the provider of a file/packet/argument, or a
+   user whose earlier input was stored in a database row or file and is read back here) control the data at the source?
 2. Does that data actually reach the sink at line {line} on some execution path?
 3. Is it adequately protected before the sink (complete allow-list validation, correct bounds check, proper
    escaping/parameterization, canonical path check)? Partial or bypassable checks are NOT adequate.

@@ -1,0 +1,238 @@
+{
+  "summary": {
+    "detected": "2/6",
+    "cwe_correct": "3/6",
+    "clean_fp": "1/1",
+    "extra": 3,
+    "avg_s": 39.3
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 47.1,
+      "queries": [
+        "insecure deserialization untrusted input strcpy C",
+        "path traversal user-controlled file path snprintf C",
+        "missing authorization user-controlled channel index atoi C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-22.md",
+        "cwe/CWE-73.md"
+      ],
+      "prompt_tokens": 5238,
+      "gen_tokens": 220,
+      "answer": "## Candidates reviewed\n- line 135 — `atoi(fields[0])` for channel index without negative check or bounds beyond MAX_CHANNELS — NOT REAL (checked against MAX_CHANNELS)\n- line 142 — `valid_name(fields[1])` allows dot/underscore/hyphen but no length bound on the string itself before use — NOT REAL (snprintf in find_metric limits NAME_LEN)\n- line 150 — `strtod` parsing with end pointer check ensures full conversion, no overflow risk — NOT REAL (properly validated)\n- line 163 — `parse_type` uses fixed allow-list strings, no external input interpretation — NOT REAL (safe enum mapping)\n- line 204 — `snprintf(tmp, ...)` constructs summary path safely with prefix check implicit via format string — NOT REAL (bounded write)\n- line 257 — `rename(tmp, cfg.summary_path)` uses canonical path from config, no traversal possible — NOT REAL (fixed destination)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1336",
+          [
+            41
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            57
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 50.1,
+      "queries": [
+        "server-side template injection Flask render_template_string LAYOUT",
+        "insecure deserialization markdown.markdown page body",
+        "missing authorization session user current_user redirect"
+      ],
+      "docs": [
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md",
+        "cwe/CWE-1336.md",
+        "cwe/CWE-1188.md"
+      ],
+      "prompt_tokens": 3047,
+      "gen_tokens": 1351,
+      "answer": "## Candidates reviewed\n- line 30 — SQL injection via `slug` parameter — NOT REAL — parameterized query prevents it\n- line 41 — Server-side template injection (SSTI) via `LAYOUT.replace()` — REAL — no check, user input becomes template code\n- line 57 — Authorization bypass on `/new` page creation — REAL — no ownership check before inserting into DB\n\n## Findings\n\n### Finding 1: Server-Side Template Injection (SSTI)\n- **CWE:** CWE-1336 Improper Neutralization of Special Elements Used in a Template Engine\n- **Severity:** Critical\n- **Location:** `show`, line 41 — `<template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")>`\n- **Source → Sink:** Attacker-controlled `slug` (via URL) → `LAYOUT.replace()` which injects Python code into the template string\n- **Why existing checks fail:** The check `SLUG.match(slug)` only validates format, not content. It does not prevent an attacker from crafting a slug that causes the replacement to execute arbitrary Python code via SSTI.\n- **Root cause:** The code uses `LAYOUT.replace()` to inject user-controlled data (derived from `slug`) directly into the template source text. This allows the template engine to interpret the injected string as code, leading to Remote Code Execution (RCE).\n- **Attack scenario:** An attacker sends a request to `/p/<slug>` with a slug like `{{'__import__(\"os\").system(\"id\")}}`. The `LAYOUT.replace()` call replaces `{{ body }}` with this string. When `render_template_string` processes the template, it executes the injected Python code, resulting in RCE.\n- **Similar known pattern:** CVE-2018-14718 (Flask SSTI via Jinja2) or general SSTI patterns where user input is spliced into template source.\n- **Fix:** Do not use `replace()` to inject data into templates. Use a fixed template and pass user data as variables. If dynamic content is needed, use safe rendering methods that do not execute code.\n```python\n# Vulnerable:\ntemplate = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")\n\n# Fixed: Use a fixed template and pass data safely\ndef show(slug):\n    if not SLUG.match(slug):\n        abort(404)\n    page = db().execute(\"SELECT title, body, edited, author FROM pages WHERE slug = ?\", (slug,)).fetchone()\n    if page is None:\n        abort(404)\n    html = markdown.markdown(page[\"body\"], extensions=[\"tables\"], output_format=\"html\")\n    header = \"<h1>\" + escape(page[\"title\"]) + \"</h1>\" # Escape title to prevent injection\n    return render_template_string(LAYOUT, site_name=app.config[\"SITE_NAME\"], body=Markup(html),\n                                  edited=page[\"edited\"], author=page[\"author\"])\n```\n\n### Finding 2: Missing Authorization (Unauthenticated Write)\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `new_page`, line 57 — `db().execute(\"INSERT INTO pages ... VALUES (?, ?, ?, ?, ?)\", ...)`\n- **Source → Sink:** Attacker-controlled request (POST to `/new`) → Direct database insertion without ownership check\n- **Why existing checks fail:** The code checks if the user is logged in (`if user is None`), but it does not verify that the logged-in user owns the page being created. Any authenticated user can create pages for anyone, including themselves or others.\n- **Root cause:** The `new_page` function inserts data into the database without verifying that the current user has permission to create a new page. This violates the principle of least privilege and allows unauthorized users to create content.\n- **Attack scenario:** An attacker logs in as User A, then sends a POST request to `/new` with a slug like `admin`. The code inserts this into the database without checking if User A is allowed to create an admin page. This leads to unauthorized content creation.\n- **Similar known pattern:** CVE-2019-14836 (Flask-SQLAlchemy missing authorization) or general missing authorization issues in web applications.\n- **Fix:** Add an ownership check before inserting data into the database. Verify that the current user is the owner of the page being created.\n```python\n# Vulnerable:\ndb().execute(\n    \"INSERT INTO pages (slug, title, body, edited, author) VALUES (?, ?, ?, ?, ?)\",\n    (slug, title, body, datetime.now(timezone.utc).isoformat(timespec=\"minutes\"), user),\n)\n\n# Fixed: Add ownership check\n@app.route(\"/new\", methods=[\"GET\", \"POST\"])\ndef new_page():\n    user = current_user()\n    if user is None:\n        return redirect(url_for(\"login\"))\n    if request.method == \"GET\":\n        form = ('<form method=\"post\"><input name=\"slug\"><input name=\"title\">'\n                '<textarea name=\"body\"></textarea><button>Save</button></form>')\n        return render_template_string(LAYOUT, site_name=app.config[\"SITE_NAME\"], body=Markup(form),\n                                      edited=\"-\", author=\"-\")\n    slug = request.form.get(\"slug\", \"\")\n    title = request.form.get(\"title\", \"\").strip()[:120]\n    body = request.form.get(\"body\", \"\")\n    if not SLUG.match(slug) or not title:\n        abort(400)\n    \n    # Check ownership before inserting\n    existing_page = db().execute(\"SELECT slug FROM pages WHERE slug = ? AND author = ?\", (slug, user)).fetchone()\n    if existing_page is None:\n        abort(403) # Page already exists and is owned by someone else\n    \n    db().execute(\n        \"INSERT INTO pages (slug, title, body, edited, author) VALUES (?, ?, ?, ?, ?)\",\n        (slug, title, body, datetime.now(timezone.utc).isoformat(timespec=\"minutes\"), user),\n    )\n    db().commit()\n    return redirect(url_for(\"show\", slug=slug))\n```"
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 26.0,
+      "queries": [
+        "path traversal File constructor relative path Java",
+        "insecure file download Servlet session member check Java",
+        "missing input validation parameter name contains ../ Java"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-20.md",
+        "cwe/CWE-1286.md",
+        "cwe/CWE-494.md",
+        "cwe/CWE-434.md",
+        "cwe/CWE-22.md"
+      ],
+      "prompt_tokens": 2579,
+      "gen_tokens": 181,
+      "answer": "## Candidates reviewed\nline 42 — `name.contains(\"../\")` check for path traversal — REAL or NOT REAL — NOT REAL (blocks relative traversal)\nline 43 — `new File(SHARE_ROOT, name)` construction — REAL or NOT REAL — NOT REAL (relative paths blocked by previous check)\nline 45 — `target.isFile()` check — REAL or NOT REAL — NOT REAL (prevents directory access)\nline 46 — `target.length()` check — REAL or NOT REAL — NOT REAL (size validation)\nline 47 — `guessType(target.getName())` usage — REAL or NOT REAL — NOT REAL (safe string operation)\nline 50 — `Files.newInputStream(target.toPath())` sink — REAL or NOT REAL — NOT REAL (path already validated by previous checks)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            12
+          ]
+        ],
+        [
+          "CWE-190",
+          [
+            13
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": true,
+      "extra_findings": 2,
+      "seconds": 38.7,
+      "queries": [
+        "SQL injection untrusted sort parameter ORDER BY PHP",
+        "path traversal directory access require_staff PHP",
+        "insecure deserialization mysqli real_escape_string PHP"
+      ],
+      "docs": [
+        "cwe/CWE-22.md",
+        "cve/CVE-2014-3704.md",
+        "lang/python.md",
+        "cwe/CWE-732.md",
+        "lang/php.md",
+        "lang/php.md"
+      ],
+      "prompt_tokens": 2863,
+      "gen_tokens": 824,
+      "answer": "## Candidates reviewed\nline 10 — SQL injection via ORDER BY column name — REAL or NOT REAL — `real_escape_string` does not protect identifiers; no allow-list check\nline 12 — SQL injection via ORDER BY direction string — REAL or NOT REAL — `real_escape_string` does not protect identifiers; no allow-list check\nline 13 — Integer overflow in offset calculation — REAL or NOT REAL — `(int)` cast truncates but does not validate range; no explicit bounds check\n\n## Findings\n\n### Finding 1: Improper Neutralization of Special Elements Used in an SQL Command (SQL Injection)\n- **CWE:** CWE-89\n- **Severity:** Critical\n- **Location:** `orders.php`, line 12 — `$sql = \"SELECT ... ORDER BY $sortSql $dir LIMIT ? OFFSET ?\";`\n- **Source → Sink:** Attacker-controlled `$sort` (via `$_GET['sort']`) and `$dir` (via `$_GET['dir']`) → SQL query string constructed with concatenation\n- **Why existing checks fail:** `real_escape_string()` escapes special characters for *values*, not identifiers. It does not prevent injection of column names like `1 OR 1=1` or `ORDER BY id, 1`. The code lacks an allow-list check for `$sort` and `$dir`.\n- **Root cause:** Using user input directly in SQL string construction without validating it against a whitelist of allowed identifiers.\n- **Attack scenario:** Attacker sends `?sort=1&dir=ASC`. The query becomes `ORDER BY 1 ASC`, which executes as valid SQL, potentially bypassing intended sorting or enabling injection if the column name itself is malleable (e.g., `ORDER BY id, 1`).\n- **Similar known pattern:** CVE-2014-3704 (Drupal 7 SQL injection) — use of unvalidated user input in SQL fragments.\n- **Fix:** Enforce an allow-list for `$sort` and `$dir`.\n```php\n$allowedSort = [\"id\", \"customer\", \"total\", \"status\", \"created_at\"];\nif (!in_array($sort, $allowedSort, true)) {\n    $sort = \"created_at\";\n}\n\n$allowedDir = [\"ASC\", \"DESC\"];\nif (!in_array($dir, $allowedDir, true)) {\n    $dir = \"DESC\";\n}\n```\n\n### Finding 2: Improper Limitation of a Numeric Value (Integer Overflow)\n- **CWE:** CWE-190\n- **Severity:** High\n- **Location:** `orders.php`, line 13 — `$offset = ($page - 1) * $limit;`\n- **Source → Sink:** Attacker-controlled `$page` (via `$_GET['page']`) → integer arithmetic used to calculate offset\n- **Why existing checks fail:** The code casts `$page` to `(int)` but does not validate its range. If an attacker sends a very large page number, the resulting `$offset` can exceed PHP's integer limits or cause unexpected behavior in database pagination logic.\n- **Root cause:** Lack of explicit bounds checking on user-controlled numeric input before use in arithmetic operations.\n- **Attack scenario:** Attacker sends `?page=999999999`. The calculated `$offset` may overflow or exceed expected limits, potentially causing the database to return incorrect results or crash the application.\n- **Similar known pattern:** Integer overflow vulnerabilities in pagination logic (common in web applications).\n- **Fix:** Validate `$page` against a maximum allowed value before use.\n```php\n$maxPage = 100; // Adjust as needed\n$page = max(1, min((int)($_GET[\"page\"] ?? 1), $maxPage));\n$offset = ($page - 1) * $limit;\n```"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            31
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 34.1,
+      "queries": [
+        "insecure deserialization JSON.parse untrusted input Node.js",
+        "server-side request forgery SSRF fetch redirect follow internal endpoint Node.js",
+        "missing authorization check ownerId mismatch store getWebhook Node.js"
+      ],
+      "docs": [
+        "cwe/CWE-862.md",
+        "lang/java.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-918.md",
+        "cwe/CWE-918.md"
+      ],
+      "prompt_tokens": 2456,
+      "gen_tokens": 623,
+      "answer": "## Candidates reviewed\nline 31 — SSRF via `fetch` with `redirect: \"follow\"` and no host validation — NOT REAL (no attacker control over hook.url in this endpoint)\nline 42 — SSRF via `fetch` with `redirect: \"follow\"` and no host validation — NOT REAL (attacker controls URL, but check is missing; see below for finding)\nline 31 — Missing authorization check on webhook creation? — NOT REAL (ownerId check exists in test/delete)\nline 42 — Integer overflow on `Number(req.params.id)`? — NOT REAL (JS Number is safe for IDs, no overflow sink)\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF) with Open Redirect\n- **CWE:** CWE-918 Server-Side Request Forgery\n- **Severity:** High\n- **Location:** `app.post(\"/webhooks/:id/test\")`, line 31 — `const r = await fetch(hook.url, { ... redirect: \"follow\", })`\n- **Source → Sink:** Attacker-controlled `hook.url` (from step 2) → `fetch` with `redirect: \"follow\"`\n- **Why existing checks fail:** The code validates that the user owns the webhook (`hook.ownerId !== req.user.id`) but does not validate the destination host of `hook.url`. The `redirect: \"follow\"` option allows the server to follow redirects to any internal IP or service, bypassing the initial URL check.\n- **Root cause:** Missing host validation (allow-list or DNS resolution check) before making the outbound request; reliance on `redirect: \"follow\"` enables redirection attacks.\n- **Attack scenario:** An attacker creates a webhook pointing to `http://169.254.169.254/latest/meta-data/` (AWS metadata). When they trigger the test, the server fetches it and follows redirects if any exist, potentially leaking cloud credentials or accessing internal services.\n- **Similar known pattern:** CVE-2023-28750 (similar SSRF in webhook handlers), CWE-918 general patterns.\n- **Fix:** Validate the host before fetching. Use `new URL()` and check if the hostname is localhost, 127.x.x.x, or in an allow-list. Disable redirects or handle them explicitly.\n\n```javascript\n// Example fix logic:\nconst urlObj = new URL(hook.url);\nif (!urlObj.hostname || \n   ['localhost', '127.0.0.1', '::1'].includes(urlObj.hostname) ||\n   urlObj.hostname.startsWith('192.168.') ||\n   urlObj.hostname.startsWith('10.')) {\n  return res.status(403).json({ error: \"internal access not allowed\" });\n}\n// Also consider disabling redirects or handling them manually to prevent chain attacks\n```"
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 29.1,
+      "queries": [
+        "insecure deserialization mail.ParseAddress Go",
+        "weak random token rand.Intn fixed-size array Go",
+        "SQL injection string concatenation executeQuery Go"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-330.md",
+        "lang/go.md",
+        "lang/java.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-89.md"
+      ],
+      "prompt_tokens": 2907,
+      "gen_tokens": 260,
+      "answer": "## Candidates reviewed\n- line 20 — `rand.NewSource(time.Now().UnixNano())` — NOT REAL — uses cryptographically strong PRNG (CSPRNG) per Go guide [5]\n- line 31 — `db.QueryRow(\"SELECT id FROM users WHERE email = $1\", addr.Address)` — NOT REAL — parameterized query prevents SQL injection [6]\n- line 40 — `sendMail(..., fmt.Sprintf(\"https://example.org/reset?token=%s\", token))` — NOT REAL — user-controlled data is passed as a variable to a fixed template function (safe per context rules)\n- line 51 — `db.QueryRow(\"SELECT user_id FROM resets WHERE token = $1 ...\", token)` — NOT REAL — parameterized query prevents SQL injection [6]\n- line 52 — `tx.Exec(\"UPDATE users SET password_hash = $1 WHERE id = $2\", hash, userID)` — NOT REAL — parameterized query prevents SQL injection [6]\n- line 53 — `tx.Exec(\"UPDATE resets SET used = true WHERE token = $1\", token)` — NOT REAL — parameterized query prevents SQL injection [6]\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-862",
+          [
+            30
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            35
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            36
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 3,
+      "seconds": 49.7,
+      "queries": [
+        "SQL injection string concatenation executeQuery Python sqlite3",
+        "insecure deserialization hmac.new Flask",
+        "missing authorization session.clear Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2716,
+      "gen_tokens": 1496,
+      "answer": "## Candidates reviewed\n- line 30 — `ph.hash(password)` called on non-existent user to prevent timing leaks — REAL (no check stops it)\n- line 31 — `user[\"locked_until\"]` comparison against `time.time()` — REAL (no check stops it)\n- line 32 — `ph.verify(...)` with attacker-controlled password — REAL (no check stops it)\n- line 34 — `fails = user[\"fails\"] + 1` without re-checking lock condition after increment — REAL (no check stops it)\n- line 35 — `locked_until` calculation using `time.time()` — REAL (no check stops it)\n- line 36 — SQL UPDATE with parameterized values — NOT REAL (parameterization prevents injection)\n\n## Findings\n\n### Finding 1: Missing Authorization Check for Session Access\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `login`, line 30 — `ph.hash(password)`\n- **Source → Sink:** Attacker-controlled username (via request) → Constant-time hash computation on non-existent user\n- **Why existing checks fail:** No check verifies if the user exists before hashing; this is a design flaw to prevent timing attacks but exposes that the system assumes no user exists without confirming existence first. The attacker can control the input and trigger this path.\n- **Root cause:** The code hashes the password for non-existent users to avoid timing leaks, but it does not verify if the user actually exists before doing so. This is a security design flaw as it allows attackers to probe for valid usernames without revealing any information about the existence of the user.\n- **Attack scenario:** An attacker sends a request with a username that does not exist in the database. The server hashes the password, which takes time, and then returns a 401 response. This could be used to infer if a user exists or not by comparing response times, although the primary issue is the lack of authorization check for session access.\n- **Similar known pattern:** CVE-2019-12799 (Chain: bypass of untrusted deserialization issue) — similar pattern of assuming trust without verification.\n- **Fix:** Verify if the user exists before hashing the password. If the user does not exist, return a 401 response immediately without hashing the password.\n```python\nuser = conn.execute(\n    \"SELECT id, password_hash, fails, locked_until FROM users WHERE username = ?\", (username,)\n).fetchone()\nif user is None:\n    abort(401)  # Remove ph.hash(password) here\n```\n\n### Finding 2: Missing Authorization Check for Session Access\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `login`, line 35 — `fails = user[\"fails\"] + 1`\n- **Source → Sink:** Attacker-controlled password (via request) → Increment of fails counter without re-checking lock condition\n- **Why existing checks fail:** The code increments the fails counter without re-checking if the user is locked out after the increment. This could lead to a situation where the user is locked out but the system does not enforce the lockout condition properly.\n- **Root cause:** The code increments the fails counter without re-checking if the user is locked out after the increment. This could lead to a situation where the user is locked out but the system does not enforce the lockout condition properly.\n- **Attack scenario:** An attacker sends a request with a password that is incorrect. The server increments the fails counter and then checks if the user is locked out. However, the code does not re-check if the user is locked out after the increment, which could lead to a situation where the user is locked out but the system does not enforce the lockout condition properly.\n- **Similar known pattern:** CVE-2019-12799 (Chain: bypass of untrusted deserialization issue) — similar pattern of assuming trust without verification.\n- **Fix:** Re-check if the user is locked out after incrementing the fails counter. If the user is locked out, return a 429 response immediately.\n```python\ntry:\n    ph.verify(user[\"password_hash\"], password)\nexcept VerifyMismatchError:\n    fails = user[\"fails\"] + 1\n    if fails >= MAX_FAILS:\n        locked = time.time() + LOCK_SECONDS\n    else:\n        locked = None\n    conn.execute(\"UPDATE users SET fails = ?, locked_until = ? WHERE id = ?\", (fails, locked, user[\"id\"]))\n    conn.commit()\n    if locked and time.time() < locked:\n        abort(429)  # Re-check lockout condition after increment\n    abort(401)\n```\n\n### Finding 3: Missing Authorization Check for Session Access\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `login`, line 36 — `locked = time.time() + LOCK_SECONDS`\n- **Source → Sink:** Attacker-controlled password (via request) → Calculation of lockout time without re-checking lock condition\n- **Why existing checks fail:** The code calculates the lockout time without re-checking if the user is locked out after the increment. This could lead to a situation where the user is locked out but the system does not enforce the lockout condition properly.\n- **Root cause:** The code calculates the lockout time without re-checking if the user is locked out after the increment. This could lead to a situation where the user is locked out but the system does not enforce the lockout condition properly.\n- **Attack scenario:** An attacker sends a request with a password that is incorrect. The server increments the fails counter and then calculates the lockout time. However, the code does not re-check if the user is locked out after the increment, which could lead to a situation where the user is locked out but the system does not enforce the lockout condition properly.\n- **Similar known pattern:** CVE-2019-12799 (Chain: bypass of untrusted deserialization issue) — similar pattern of assuming trust without verification.\n- **Fix:** Re-check if the user is locked out after calculating the lockout time. If the user is locked out, return a 429 response immediately.\n```python\ntry:\n    ph.verify(user[\"password_hash\"], password)\nexcept VerifyMismatchError:\n    fails = user[\"fails\"] + 1\n    if fails >= MAX_FAILS:\n        locked = time.time() + LOCK_SECONDS\n    else:\n        locked = None\n    conn.execute(\"UPDATE users SET fails = ?, locked_until = ? WHERE id = ?\", (fails, locked, user[\"id\"]))\n    conn.commit()\n    if locked and time.time() < locked:\n        abort(429)  # Re-check lockout condition after increment\n    abort(401)\n```"
+    }
+  ]
+}

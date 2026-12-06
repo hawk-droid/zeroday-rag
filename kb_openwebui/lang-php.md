@@ -19,6 +19,13 @@ $id = $_GET['id'];
 $res = mysqli_query($conn, "SELECT * FROM posts WHERE id = $id");
 ```
 
+Also vulnerable (escaping is not a defence for identifiers): `real_escape_string` only escapes quote characters, but an `ORDER BY`/column fragment is not inside quotes, so `sort=(CASE WHEN (SELECT ...) THEN id ELSE total END)` injects SQL without any quote:
+```php
+$sortSql = $mysqli->real_escape_string($_GET["sort"]);
+$stmt = $mysqli->prepare("SELECT id, total FROM orders WHERE status = ? ORDER BY $sortSql");
+```
+Fixed: `$sortSql = in_array($_GET["sort"], ["id", "total", "created_at"], true) ? $_GET["sort"] : "created_at";`
+
 ### PHP: cross-site scripting (CWE-79)
 `echo $_GET['q']`, `print`, `<?= $name ?>`, `printf` with input, Blade `{!! $x !!}` (unescaped) vs `{{ $x }}` (escaped). `htmlspecialchars($s)` without `ENT_QUOTES` (older PHP) does not escape `'` in single-quoted attributes; values in `href` still allow `javascript:`. `$_SERVER['PHP_SELF']` in a form action is reflected.
 

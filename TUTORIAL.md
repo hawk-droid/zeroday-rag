@@ -29,9 +29,9 @@ rag/
 │   ├── lang/            source→sink guides for C/C++, Python, Java, PHP, JavaScript/Node, Go
 │   └── method/          the audit methodology (checklist, severity rating, report format)
 ├── kb_openwebui/        the same knowledge base merged into 16 files (fast upload to Open WebUI Knowledge)
-├── index/               prebuilt vector + keyword index for the agent (Ollama nomic-embed-text, 1494 chunks)
+├── index/               prebuilt vector + keyword index for the agent (Ollama nomic-embed-text, 1495 chunks)
 ├── agent/               vulnhunter agent (pure Python, no packages needed) + Dockerfile + vulnhunter.cmd
-├── openwebui/           setup_openwebui.py (one-command setup), system_prompt.md, rag_template.md
+├── openwebui/           setup_openwebui.py (one-command setup), system_prompt.md, rag_template.md, query_template.md
 ├── ollama/Modelfile     optional: the model with the system prompt baked in (`ollama create vulnhunter`)
 ├── examples/            vulnerable sample programs and the real outputs of the system
 └── DATA_SOURCES.md      data sources, licenses and attributions
@@ -100,6 +100,7 @@ Expected output:
 
 ```text
 [1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150
+[1b] background tasks: title/tags/follow-ups off; retrieval query generation: security
       uploaded 16/16 files (292s)
 [2/3] knowledge 'VulnHunter KB' created with 16 files
 [3/3] model preset 'VulnHunter (RAG)' created (base qwen3.5:4b-q4_K_M)
@@ -121,9 +122,15 @@ docker run --rm -v "C:\rag:/rag" python:3.12-slim python /rag/openwebui/setup_op
    - Top K: **6**; Relevance threshold: **0**
    - Text splitter: Character, **Markdown Header Text Splitter: On**, Chunk Size **1600**, Chunk Overlap **150**
    - RAG Template: paste the content of `openwebui/rag_template.md` → **Save**
-2. *Workspace → Knowledge → +* — name `VulnHunter KB` → upload **all 16 files of `kb_openwebui/`** (drag and drop) and wait
+2. *Admin Panel → Settings → Interface* (these are global settings of your Open WebUI)
+   - **Retrieval Query Generation: On**; Query Generation Prompt: paste the content of `openwebui/query_template.md`
+     (it turns the pasted code into security search queries such as "SQL injection string concatenation Java";
+     the default template is written for web search and finds less relevant knowledge)
+   - **Title Generation, Tags Generation, Follow-Up Generation: Off** (each would run one more LLM call after every
+     answer; on a CPU that keeps Ollama busy for about a minute) → **Save**
+3. *Workspace → Knowledge → +* — name `VulnHunter KB` → upload **all 16 files of `kb_openwebui/`** (drag and drop) and wait
    until all are processed.
-3. *Workspace → Models → +*
+4. *Workspace → Models → +*
    - Name `VulnHunter (RAG)`; Base model **`qwen3.5:4b-q4_K_M`**
    - System Prompt: paste the content of `openwebui/system_prompt.md`
    - Knowledge: select **VulnHunter KB**
@@ -152,9 +159,17 @@ From here on the network can be disconnected. Analysis uses only `localhost` (Ol
 ### 2.1 Path A — Open WebUI
 
 Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → paste the code with a short request, e.g.
-"Find the security vulnerabilities in this code:" followed by the code. The answer lists each finding with CWE,
-severity, line, source → sink, root cause, attack scenario, similar known CVE pattern and fix, and cites the
-knowledge-base chunks it used.
+"Find the security vulnerabilities in this code:" followed by the code (one file per message works best).
+
+The answer has two parts:
+1. **Candidates reviewed** — every suspicious spot the model looked at, each marked `VULNERABLE` or `SAFE` with the
+   check that does or does not stop the attack (this self-review step removes most false alarms of a single pass);
+2. **Findings** — for each vulnerable spot: CWE, severity, line, source → sink, why the existing checks fail, root
+   cause, attack scenario, similar known CVE pattern, fix and confidence, with `[n]` citations of the knowledge-base
+   chunks it used (click them to see the retrieved CWE card / CVE case / language guide).
+
+Line numbers in chat answers are counted by the model and can be off by a few lines; the quoted code line is exact.
+The agent (Path B) numbers the lines itself and is exact.
 
 ### 2.2 Path B — the agent
 

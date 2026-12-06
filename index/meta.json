@@ -6,6 +6,6 @@
   "chunks": 1495,
   "docs": 207,
   "format": "embeddings.f32 = little-endian float32 [chunks x dim], L2-normalized",
-  "kb_fingerprint": "42f3bd6e7702b781",
-  "build_seconds": 269.2
+  "kb_fingerprint": "e451449d69081b60",
+  "build_seconds": 253.7
 }

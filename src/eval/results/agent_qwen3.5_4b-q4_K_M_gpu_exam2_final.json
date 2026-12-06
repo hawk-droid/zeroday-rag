@@ -1,0 +1,403 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "0/6",
+    "cwe_correct": "0/6",
+    "line_correct": "0/6",
+    "clean_files_with_findings": "0/1",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 53.0,
+    "total_seconds": 371.2
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          200
+        ],
+        [
+          "CWE-73",
+          220
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 2,
+      "seconds": 127.1,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-120",
+            "line": 200,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker can control the length of data received via recv, and the code blindly writes a null terminator at an index determined by that unvalidated length without checking against buffer bounds."
+            }
+          },
+          {
+            "cwe": "CWE-73",
+            "line": 220,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "An attacker can supply arbitrary content in the configuration file which is read directly into cfg.summary_path and concatenated without validation or sanitization to construct a path for fopen."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 108,
+            "reason": "The input `val` is read from a configuration file and stored in `channels[idx].label`, but this data is never exposed to an untrusted web page or rendered as HTML content.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 4379,
+            "prompt_s": 15.89,
+            "gen_tok": 346,
+            "gen_s": 6.12
+          },
+          "analyze": {
+            "calls": 3,
+            "prompt_tok": 16971,
+            "prompt_s": 63.04,
+            "gen_tok": 935,
+            "gen_s": 17.98
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 8435,
+            "prompt_s": 19.35,
+            "gen_tok": 167,
+            "gen_s": 3.52
+          }
+        }
+      }
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 87.2,
+      "rejected": 4,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 73,
+            "reason": "User input from the form is passed directly to a parameterized SQL query.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 75,
+            "reason": "The user-controlled markdown content is properly parameterized in the SQL INSERT statement using placeholders (?), preventing SQL injection.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-20",
+            "line": 90,
+            "reason": "The regex pattern `[a-zA-Z0-9_.]` permits dots in usernames, which is a valid character for the application's authentication logic.",
+            "verification": null
+          },
+          {
+            "stage": "verify",
+            "cwe": "CWE-434",
+            "line": 56,
+            "reason": "The source data is retrieved from the database where it was previously inserted by a validated user input, and no remote attacker can directly control the content of `page[\"body\"]` at line 56.",
+            "verification": {
+              "input_attacker_controlled": false,
+              "reaches_sink": true,
+              "adequately_protected": true,
+              "verdict": "rejected",
+              "reason": "The source data is retrieved from the database where it was previously inserted by a validated user input, and no remote attacker can directly control the content of `page[\"body\"]` at line 56."
+            }
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 2204,
+            "prompt_s": 7.79,
+            "gen_tok": 238,
+            "gen_s": 4.16
+          },
+          "analyze": {
+            "calls": 4,
+            "prompt_tok": 13322,
+            "prompt_s": 47.65,
+            "gen_tok": 947,
+            "gen_s": 18.34
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1769,
+            "prompt_s": 6.22,
+            "gen_tok": 91,
+            "gen_s": 1.82
+          }
+        }
+      }
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 37.5,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 34,
+            "reason": "The code checks for the literal string '../' but fails to prevent other path traversal techniques like '..\\' or encoded sequences.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-611",
+            "line": 44,
+            "reason": "The code explicitly checks for the presence of '../' in the input at line 30 and rejects requests containing it.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1368,
+            "prompt_s": 4.93,
+            "gen_tok": 189,
+            "gen_s": 3.2
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5274,
+            "prompt_s": 18.81,
+            "gen_tok": 524,
+            "gen_s": 9.91
+          }
+        }
+      }
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 20.9,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 21,
+            "reason": "The code uses `mysqli_real_escape_string` to sanitize the user input before interpolating it into the SQL query string.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1207,
+            "prompt_s": 4.28,
+            "gen_tok": 118,
+            "gen_s": 2.02
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2661,
+            "prompt_s": 9.49,
+            "gen_tok": 251,
+            "gen_s": 4.76
+          }
+        }
+      }
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 23.3,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-20",
+            "line": 34,
+            "reason": "The URL is validated for scheme and length before being stored in the database.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1142,
+            "prompt_s": 4.07,
+            "gen_tok": 306,
+            "gen_s": 5.13
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2765,
+            "prompt_s": 9.89,
+            "gen_tok": 194,
+            "gen_s": 3.91
+          }
+        }
+      }
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-345",
+          47
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 1,
+      "seconds": 42.5,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-345",
+            "line": 47,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The token is directly extracted from untrusted user input without any cryptographic signature verification or other integrity checks before being used in the database query."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-829",
+            "line": 54,
+            "reason": "The code does not check for replay attacks via timestamp because the database schema includes an `expires` column and the query explicitly checks `expires > now()`.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1371,
+            "prompt_s": 4.94,
+            "gen_tok": 162,
+            "gen_s": 2.75
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5318,
+            "prompt_s": 19.18,
+            "gen_tok": 434,
+            "gen_s": 8.47
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1367,
+            "prompt_s": 4.9,
+            "gen_tok": 78,
+            "gen_s": 1.64
+          }
+        }
+      }
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 32.8,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 26,
+            "reason": "The code explicitly truncates the input to 64 bytes before database usage.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-207",
+            "line": 38,
+            "reason": "The code uses Argon2 for password verification, which is designed to be constant-time and resistant to timing attacks.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 974,
+            "prompt_s": 3.57,
+            "gen_tok": 202,
+            "gen_s": 3.41
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5045,
+            "prompt_s": 17.98,
+            "gen_tok": 364,
+            "gen_s": 7.28
+          }
+        }
+      }
+    }
+  ]
+}
