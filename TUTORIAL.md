@@ -89,23 +89,37 @@ Open WebUI is at **http://localhost:3000** (the usual `docker run -p 3000:8080 .
 
 **Option A1 — one command (recommended).** Uses the Open WebUI API with an admin account. It sets the embedding
 engine to Ollama, configures retrieval, creates the Knowledge base "VulnHunter KB" from `kb_openwebui/` (16 files,
-about 5 minutes because every chunk is embedded by Ollama) and creates the model "VulnHunter (RAG)":
+about 5 minutes with a GPU and **about 10 minutes on a CPU**, because every chunk is embedded by Ollama) and creates
+the model "VulnHunter (RAG)". Tested on fresh installs of Open WebUI 0.6.43, 0.9.6 and 0.13.5:
 
 ```powershell
 cd C:\rag
-python .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
+py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
 ```
 
-Expected output:
+`ADMIN_EMAIL` / `ADMIN_PASSWORD` are those of the Open WebUI **admin** account (the first account created in it).
+The script needs only Python 3.8+ (no packages). If `py` is not found, write `python` instead; if neither works
+(or `python` opens the Microsoft Store), use the Docker variant below.
+
+Expected output (it first checks that Open WebUI sees Ollama and both models, before changing anything):
 
 ```text
+[0/3] Open WebUI 0.13.5 at http://localhost:3000
+      Ollama at http://host.docker.internal:11434: qwen3.5:4b-q4_K_M and nomic-embed-text found
 [1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150
 [1b] background tasks: title/tags/follow-ups off; retrieval query generation: security
-      uploaded 16/16 files (292s)
-[2/3] knowledge 'VulnHunter KB' created with 16 files
+      uploading 16 files; Ollama embeds every chunk (about 5 min with a GPU, 10 min on a CPU)
+      uploaded 1/16: cve-case-studies.md (12s)
+      ...
+      uploaded 16/16: method-methodology.md (292s)
+[2/3] knowledge 'VulnHunter KB' ready with 16 files
 [3/3] model preset 'VulnHunter (RAG)' created (base qwen3.5:4b-q4_K_M)
 Done. In Open WebUI choose the model 'VulnHunter (RAG)' and paste code to analyze.
 ```
+
+If anything stops it (network, timeout, a closed window), **run the same command again**: settings are re-applied,
+files already in the knowledge base are kept and only the missing ones are uploaded. If it prints an `ERROR`, the
+message says what to do; the common cases are also in section 6.
 
 No Python on the host? Run the same script with Docker (it only talks to Open WebUI):
 
@@ -168,6 +182,13 @@ The answer has two parts:
    cause, attack scenario, similar known CVE pattern, fix and confidence, with `[n]` citations of the knowledge-base
    chunks it used (click them to see the retrieved CWE card / CVE case / language guide).
 
+**How long it takes on a CPU** (measured without GPU, Open WebUI 0.13.5, files of 20–50 lines): the first words
+appear after **about 1.5 minutes** (Ollama loads the model, Open WebUI searches the knowledge base, the model reads
+code and knowledge) and the complete answer after **2.5–3.5 minutes**. A file of about 300 lines needs up to
+**8 minutes**. While the answer is being prepared Open WebUI only shows a loading indicator: please wait, do not
+press *Regenerate* or send the message again (a second request waits behind the first and doubles the time).
+With a GPU the same answers take 30–60 seconds.
+
 Line numbers in chat answers are counted by the model and can be off by a few lines; the quoted code line is exact.
 The agent (Path B) numbers the lines itself and is exact.
 
@@ -205,8 +226,57 @@ What the agent does for every file (fixed plan; the small model is never trusted
 
 The three programs in `examples/` are small original services with a vulnerability of a famous kind: a sensor
 gateway whose packet parser trusts a length field (the Heartbleed pattern), a backup-restore endpoint (archive
-extraction + shell command) and an invoice preview that builds an EJS template from user input. Command and real
-output (CPU only, `--cpu`, final agent version; the complete reports are `examples/output/report.md` and
+extraction + shell command) and an invoice preview that builds an EJS template from user input. All outputs below
+are real and were produced **on the CPU only** (no GPU).
+
+### 3.1 Path A — Open WebUI chat
+
+Fresh Open WebUI 0.13.5 set up with section 1.3 (A1), model **VulnHunter (RAG)**, each file pasted as
+"Find the security vulnerabilities in this code (backup_restore.py):" followed by the code. All three answers,
+unedited, are in `examples/output/openwebui_cpu_answers.md`.
+
+| File | Bug in the code | What the chat answer reported | First text / full answer |
+|---|---|---|---|
+| `backup_restore.py` | `tar.extractall` (line 25), `shell=True` with `label` (line 27) | CWE-22 at the `extractall` line and CWE-78 at the `du -sh ... + label` line (both found; line numbers 1 too low) | 89 s / 187 s |
+| `invoice_render.js` | user greeting concatenated into the EJS template (line 13) | CWE-1336 / CWE-94 server-side template injection, quoting line 13 (reported as line 14) | 89 s / 143 s |
+| `sensor_gateway.c` | `memcpy` with a length taken from the packet (line 31) | CWE-191 at `len - 4` and CWE-125 at the `memcpy` (the bug class is right, but it calls it an over-read instead of an overflow of `r.payload`, and part of its explanation goes in circles) | 98 s / 206 s |
+
+The answer for `backup_restore.py` (shortened; the full text is in the file above):
+
+```markdown
+## Candidates reviewed
+...
+line 26 — Shell command injection (CWE-78) — REAL or NOT REAL — `shell=True` with concatenated string
+line 27 — Path traversal (CWE-22) — REAL or NOT REAL — `SITE_ROOT` is hardcoded, but `extractall` may extract outside if not restricted
+...
+
+## Findings
+
+### Finding 1: Shell Command Injection
+- **CWE:** CWE-78 (Improper Neutralization of Special Elements used in an OS Command)
+- **Severity:** Critical
+- **Location:** `restore`, line 26 — `"du -sh " + SITE_ROOT + " && echo restored " + label`
+- **Source → Sink:** Attacker-controlled `label` parameter → `shell=True` command execution
+- **Why existing checks fail:** No validation or sanitization of `label`; string concatenation directly feeds user input into a shell command with `shell=True`.
+- **Root cause:** The code uses `shell=True` and concatenates user input (`label`) into the command string, allowing arbitrary command execution.
+- **Fix:** Use subprocess with a list argument and avoid shell=True; or use safe APIs.
+
+### Finding 2: Path Traversal / Arbitrary File Extraction
+- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Directory)
+- **Severity:** High
+- **Location:** `restore`, line 24 — `tar.extractall(SITE_ROOT)`
+- **Source → Sink:** Attacker-controlled archive contents → `extractall` without path restriction
+- **Why existing checks fail:** `tarfile.open(...).extractall(SITE_ROOT)` does not prevent extraction of files outside `SITE_ROOT` if the archive contains paths like `../../etc/passwd`.
+- **Fix:** Use `tarfile.extractall` with a custom filter or use `os.path.abspath` to canonicalize paths before extraction.
+```
+
+On the CPU the model sometimes copies the words "REAL or NOT REAL" from its instructions instead of choosing one;
+the **Findings** part is what counts. In Open WebUI each finding also has `[n]` citations: click one to see the
+knowledge-base chunk (CWE card, CVE case study, language guide) it came from.
+
+### 3.2 Path B — the agent
+
+Command and real output (`--cpu`, final agent version; the complete reports are `examples/output/report.md` and
 `report.json`):
 
 ```text
@@ -241,9 +311,6 @@ the model's memory. For `invoice_render.js` the agent reported CWE-79 (XSS); the
 (server-side template injection), which it lists in the knowledge used. Its root cause and fix are correct. In `backup_restore.py` both bugs are
 found: the archive extraction (path traversal, CWE-22) and the shell command built from the request's `label`
 (command injection, CWE-78).
-
-The same file pasted into Open WebUI (Path A) produces a "Candidates reviewed" list followed by findings in the same
-format, with `[n]` links to the knowledge chunks used.
 
 ---
 
@@ -323,12 +390,17 @@ CWE/CVE ID so chunks stay self-contained), rebuild the index, and upload the fil
 | Problem | Fix |
 |---|---|
 | Open WebUI cannot reach Ollama / no models listed | In Open WebUI use `http://host.docker.internal:11434`. If it still fails, make Ollama listen on all interfaces: `setx OLLAMA_HOST 0.0.0.0` in PowerShell, then quit Ollama from the tray icon and start it again. |
+| Setup: `does not see: qwen3.5:4b-q4_K_M` (or `nomic-embed-text`) | run `ollama pull <that model>` on the same computer, then run the setup command again. If the list of models it sees is empty, Open WebUI cannot reach Ollama: see the row above. |
+| Setup: `Open WebUI rejected the login` / `did not accept the login or API key` | use the email and password of the Open WebUI **admin** account, or create an API key in *Settings → Account* and pass `--token KEY` instead of `--email`/`--password` |
+| Setup: `cannot reach Open WebUI at ...` | open the address in the browser; give the one that works with `--url` (often `http://localhost:3000`, sometimes `http://localhost:8080`) |
+| Setup: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get embeddings from Ollama, or the computer was busy. Check the first row, then run the same command again; it continues where it stopped. |
+| Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the four options of *Option A2, step 2* by hand |
 | Docker container started with `--network=host` | then use `http://127.0.0.1:11434` instead of `host.docker.internal` |
 | Agent: `cannot reach Ollama at http://127.0.0.1:11434` | start Ollama; or point to another address: `$env:OLLAMA_HOST_URL="http://HOST:11434"` |
 | Agent in Docker on Linux | add `--add-host=host.docker.internal:host-gateway` to `docker run` |
-| `python` opens the Microsoft Store | use `py -3` (the launcher in `vulnhunter.cmd` does this automatically) or install Python from python.org |
+| `python` opens the Microsoft Store | use `py` (the launcher in `vulnhunter.cmd` does this automatically), install Python from python.org, or use the Docker variant of the setup command |
 | Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy/Default |
-| Slow on CPU | expected: a 4B model on CPU needs about 1.5–3 minutes per chat answer (several minutes for files of 300+ lines) and 2–4.5 minutes per file for the agent; close other heavy programs |
+| Slow on CPU | expected: on a CPU the first words of a chat answer appear after about 1.5 minutes and the answer is complete after 2.5–3.5 minutes (up to 8 minutes for files of 300+ lines); do not press Regenerate meanwhile. The agent needs 2–4.5 minutes per file; close other heavy programs |
 | Ollama's memory keeps growing (`llama-server` several GB in Task Manager) | seen with Ollama 0.40 + qwen3.5 when the model stays loaded for many requests. The agent unloads the model after every file and the Open WebUI preset sets `keep_alive` 0 (the model is unloaded after each answer, reloading takes a few seconds). If you created the model by hand, set *Advanced Params → Keep Alive* to `0`, or run `ollama stop qwen3.5:4b-q4_K_M` now and then. |
 | `unknown model architecture` | update Ollama or use the fallback model `qwen3:4b-instruct-2507-q4_K_M` (see 1.2) |
 

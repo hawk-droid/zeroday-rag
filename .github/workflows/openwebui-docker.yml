@@ -1,0 +1,72 @@
+# Manual end-to-end check of TUTORIAL.md Path A with the real Open WebUI Docker image:
+# Ollama (Docker) + Open WebUI (Docker, reaching Ollama through host.docker.internal like on Windows)
+# + the setup script run from rag.zip in a python:3.12-slim container (the "no Python on the host" variant).
+# Started by hand (Actions tab -> openwebui-docker -> Run workflow) because it downloads ~5 GB and runs
+# the 4B model on the runner's CPU.
+name: openwebui-docker
+
+on:
+  workflow_dispatch:
+    inputs:
+      openwebui_tag:
+        description: "Open WebUI image tag"
+        default: "main"
+
+jobs:
+  path-a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack rag.zip
+        run: unzip -q rag.zip -d /tmp/pkg
+
+      - name: Start Ollama and pull the models of TUTORIAL.md section 1.2
+        run: |
+          docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          docker exec ollama ollama pull qwen3.5:4b-q4_K_M
+          docker exec ollama ollama pull nomic-embed-text
+
+      - name: Start Open WebUI (Docker, as on the instructor's machine)
+        run: |
+          docker run -d --name open-webui -p 3000:8080 --add-host=host.docker.internal:host-gateway \
+            -e WEBUI_SECRET_KEY=ci-only -v open-webui:/app/backend/data \
+            ghcr.io/open-webui/open-webui:${{ inputs.openwebui_tag }}
+          for i in $(seq 1 120); do curl -sf http://localhost:3000/api/version && break; sleep 5; done
+          curl -s http://localhost:3000/api/version
+          curl -sf -X POST http://localhost:3000/api/v1/auths/signup -H 'Content-Type: application/json' \
+            -d '{"name":"CI","email":"ci@example.com","password":"ci-password-only"}' > /dev/null
+
+      - name: Setup script, Docker variant of TUTORIAL.md section 1.3 (run twice to check resume)
+        run: |
+          for run in 1 2; do
+            docker run --rm --add-host=host.docker.internal:host-gateway -v /tmp/pkg/rag:/rag python:3.12-slim \
+              python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 \
+              --email ci@example.com --password ci-password-only | tee setup_$run.txt
+          done
+          grep -q "ready with 16 files" setup_1.txt
+          grep -q "16/16 files present" setup_2.txt
+
+      - name: Ask the model about examples/sensor_gateway.c through the chat API
+        run: |
+          python - <<'PY'
+          import json, time, urllib.request
+          U = "http://localhost:3000"
+          def call(path, body, tok=None):
+              h = {"Content-Type": "application/json"}
+              if tok: h["Authorization"] = "Bearer " + tok
+              r = urllib.request.Request(U + path, json.dumps(body).encode(), h)
+              return json.loads(urllib.request.urlopen(r, timeout=3600).read())
+          tok = call("/api/v1/auths/signin", {"email": "ci@example.com", "password": "ci-password-only"})["token"]
+          code = open("/tmp/pkg/rag/examples/sensor_gateway.c", encoding="utf-8").read()
+          t = time.time()
+          r = call("/api/chat/completions", {"model": "vulnhunter-rag", "stream": False, "messages": [
+              {"role": "user", "content": "Find the security vulnerabilities in this code:\n\n```c\n" + code + "\n```"}]}, tok)
+          ans = r["choices"][0]["message"]["content"]
+          print(ans)
+          print(f"--- {time.time() - t:.0f}s, sources: {len(r.get('sources') or [])}")
+          assert "## Findings" in ans, "answer is not in the VulnHunter format"
+          assert "CWE-787" in ans or "CWE-120" in ans or "CWE-125" in ans, "the memcpy overflow was not reported"
+          PY
