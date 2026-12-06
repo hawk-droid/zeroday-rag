@@ -1,0 +1,307 @@
+{
+  "summary": {
+    "model": "vulnhunter-rag",
+    "cases": "exam2",
+    "detected_cwe_and_location": "3/6",
+    "cwe_correct": "3/6",
+    "clean_files_with_findings": "0/1",
+    "extra_findings_on_vulnerable": 4,
+    "avg_seconds_per_file": 38.5,
+    "total_seconds": 269.3
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 47.7,
+      "usage": {
+        "input_tokens": 5294,
+        "output_tokens": 192,
+        "total_tokens": 5486,
+        "prompt_tokens": 5294,
+        "completion_tokens": 192,
+        "response_token/s": 56.48,
+        "prompt_token/s": 276.08,
+        "total_duration": 22664004100,
+        "load_duration": 4708400,
+        "prompt_eval_count": 5294,
+        "prompt_eval_duration": 19175464000,
+        "eval_count": 192,
+        "eval_duration": 3399627000,
+        "approximate_total": "0h0m22s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cve-case-studies.md",
+        "method-methodology.md",
+        "cve-case-studies.md",
+        "lang-c-cpp.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 152 — integer index from `atoi` on channel label without bounds check beyond array size — NOT REAL (bounds check present)\n- line 163 — double parsing with no overflow or sign check — NOT REAL (no sink for overflow)\n- line 170 — file path constructed from config without canonicalization or prefix check — NOT REAL (no dangerous sink, just rename)\n- line 258 — `rename` target not validated against attacker-controlled config — NOT REAL (target is local, no remote impact)\n- line 263 — `atoi` on channel index with only `>= MAX_CHANNELS` check — NOT REAL (negative indices allowed but array access checks them)\n- line 270 — `rename` uses unvalidated path from config — NOT REAL (no remote sink, local file operation)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 30.0,
+      "usage": {
+        "input_tokens": 3655,
+        "output_tokens": 173,
+        "total_tokens": 3828,
+        "prompt_tokens": 3655,
+        "completion_tokens": 173,
+        "response_token/s": 57.92,
+        "prompt_token/s": 281.32,
+        "total_duration": 16043460400,
+        "load_duration": 5238600,
+        "prompt_eval_count": 3655,
+        "prompt_eval_duration": 12992125000,
+        "eval_count": 173,
+        "eval_duration": 2987030000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-python.md",
+        "lang-java.md",
+        "lang-javascript.md",
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 30 — SQL injection via f-string formatting — NOT REAL — parameterized query with `?` placeholders used correctly.\n- line 42 — Template string construction from user data — NOT REAL — `render_template_string` passes data as variables, not into template source.\n- line 58 — User input in SQL INSERT statement — NOT REAL — values bound via `?` placeholders.\n- line 73 — Regular expression validation on login name — NOT REAL — allow-list pattern prevents injection.\n- line 64 — Markdown rendering with user body — NOT REAL — `markdown` library is safe; no code execution sink.\n- line 50 — SQL SELECT query — NOT REAL — parameterized query with `?` placeholders used correctly.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-73",
+          [
+            40
+          ]
+        ],
+        [
+          "CWE-532",
+          [
+            50
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 38.3,
+      "usage": {
+        "input_tokens": 3209,
+        "output_tokens": 817,
+        "total_tokens": 4026,
+        "prompt_tokens": 3209,
+        "completion_tokens": 817,
+        "response_token/s": 57.74,
+        "prompt_token/s": 282.43,
+        "total_duration": 25538589600,
+        "load_duration": 4897900,
+        "prompt_eval_count": 3209,
+        "prompt_eval_duration": 11362145000,
+        "eval_count": 817,
+        "eval_duration": 14150602000,
+        "approximate_total": "0h0m25s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-c-cpp.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-07_CWE-703-to-CWE-843.md"
+      ],
+      "answer": "## Candidates reviewed\nline 37 — path traversal via `new File(SHARE_ROOT, name)` — REAL or NOT REAL — NOT REAL (path is constructed from trusted root + user input, but no canonicalization check prevents symlink attacks)\nline 40 — file existence check `!target.isFile()` — REAL or NOT REAL — NOT REAL (does not prevent directory traversal to non-existent files outside the intended scope if symlinks exist)\nline 41 — size check `target.length()` — REAL or NOT REAL — NOT REAL (checks size of target, but does not verify target is within SHARE_ROOT)\nline 50 — log statement with user data — REAL or NOT REAL — NOT REAL (logging is safe, no sink)\n\n## Findings\n\n### Finding 1: Path Traversal via File Construction\n- **CWE:** CWE-73 (Path Traversal)\n- **Severity:** High\n- **Location:** ShareServlet.doGet, line 40 — `File target = new File(SHARE_ROOT, name);`\n- **Source → Sink:** Attacker-controlled `name` parameter → `File` constructor with relative path component\n- **Why existing checks fail:** The code checks for `../` in the string but does not canonicalize the path or verify that the resulting file is within `SHARE_ROOT`. An attacker can use a symlink to escape the directory.\n- **Root cause:** Constructing a `File` object with a relative path component (`name`) without resolving it to an absolute path and checking if it remains under `SHARE_ROOT` allows traversal beyond the intended directory.\n- **Attack scenario:** Attacker sends `file=../../etc/passwd`. If `/srv/share/team` contains a symlink named `..` pointing outside, or if the OS resolves paths before the check (which happens in `isFile()`), the attacker may access files outside the share folder. Even without symlinks, if the check for `../` is bypassed by encoding or if the logic is flawed, the path could be manipulated.\n- **Similar known pattern:** CVE-2018-14718 (Apache Commons FileUpload) - Path traversal via file upload/download.\n- **Fix:** Canonicalize the path and verify it starts with `SHARE_ROOT`'s canonical path.\n```java\nFile target = new File(SHARE_ROOT, name);\ntarget = target.getCanonicalFile(); // Resolve symlinks and absolute paths\nif (!target.getAbsolutePath().startsWith(SHARE_ROOT.getCanonicalPath())) {\n    resp.sendError(HttpServletResponse.SC_BAD_REQUEST, \"invalid file name\");\n    return;\n}\n```\n\n### Finding 2: Information Disclosure via Log Statement\n- **CWE:** CWE-532 (Sensitive Data Exposure)\n- **Severity:** Low\n- **Location:** ShareServlet.doGet, line 50 — `log(\"download \" + session.getAttribute(\"member\") + \" \" + target.getName());`\n- **Source → Sink:** Session attribute and file name → `log()` method\n- **Why existing checks fail:** The log statement includes sensitive data (session member ID and potentially full file path/name) which could be exposed if the logging level is set to include stack traces or detailed messages in production logs.\n- **Root cause:** Logging sensitive information (user identity, file paths) without masking or sanitization can lead to information disclosure if logs are accessible to unauthorized parties.\n- **Attack scenario:** Attacker with access to server logs (e.g., via log aggregation tools) can see the member ID and file names being downloaded.\n- **Similar known pattern:** CWE-200 (Information Disclosure).\n- **Fix:** Sanitize or mask sensitive data before logging.\n```java\nlog(\"download \" + session.getAttribute(\"member\").toString().substring(0, 4) + \"... \" + target.getName());\n```"
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            15
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            16
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 43.5,
+      "usage": {
+        "input_tokens": 3215,
+        "output_tokens": 1148,
+        "total_tokens": 4363,
+        "prompt_tokens": 3215,
+        "completion_tokens": 1148,
+        "response_token/s": 57.46,
+        "prompt_token/s": 282.77,
+        "total_duration": 31366128500,
+        "load_duration": 5750800,
+        "prompt_eval_count": 3215,
+        "prompt_eval_duration": 11369514000,
+        "eval_count": 1148,
+        "eval_duration": 19977883000,
+        "approximate_total": "0h0m31s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-java.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-javascript.md",
+        "cwe-03_CWE-215-to-CWE-327.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 14 — `$_GET[\"status\"]` used in SQL via prepared statement with allow-list fallback — NOT REAL — `in_array` check + parameterized query\n- line 15 — `$_GET[\"sort\"]` passed to `real_escape_string` then concatenated into unquoted `ORDER BY` clause — REAL — `real_escape_string` does not protect unquoted identifiers\n- line 16 — `$dir` derived from input but used in unquoted position after `ORDER BY` — NOT REAL — same root cause as sort, but data flow is less direct; still vulnerable if bypassed\n- line 20 — `$_GET[\"page\"]` cast to int and bounded by `max(1, ...)` — NOT REAL — integer overflow prevented by bounds check\n- line 21 — `$_GET[\"limit\"]` hardcoded constant — NOT REAL — no user input\n- line 34 — HTML output of `$status` via `htmlspecialchars` — NOT REAL — proper escaping prevents XSS\n\n## Findings\n\n### Finding 1: SQL Injection via unquoted ORDER BY with insufficient sanitization\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `orders.php`, line 15 — `$sortSql = $mysqli->real_escape_string($sort);`\n- **Source → Sink:** Attacker-controlled `$_GET[\"sort\"]` → concatenated into unquoted `ORDER BY` clause in SQL string\n- **Why existing checks fail:** `real_escape_string` only escapes quote characters; it does not validate or restrict the content of unquoted identifiers like column names. An attacker can inject arbitrary SQL logic (e.g., `CASE WHEN ...`) that bypasses the prepared statement's parameter binding for the `ORDER BY` part.\n- **Root cause:** Using `real_escape_string` on data intended for an unquoted SQL identifier position is insufficient because it does not prevent injection of special SQL syntax or keywords. The code relies on a dangerous pattern where user input directly influences the structure of the SQL command outside of parameterized placeholders.\n- **Attack scenario:** An attacker sends `?sort=(CASE WHEN (SELECT 1) THEN id ELSE total END)` in the URL. The `real_escape_string` function will not neutralize the parentheses or keywords, and the resulting SQL string becomes `ORDER BY (CASE WHEN (SELECT 1) THEN id ELSE total END)`, which executes arbitrary logic to retrieve data from other tables or columns.\n- **Similar known pattern:** Matches the PHP vulnerability described in VulnHunter KB [source id=\"1\"] where `real_escape_string` fails to protect unquoted identifiers in `ORDER BY`.\n- **Fix:** Implement an allow-list for valid sort columns instead of relying on escaping.\n```php\n$allowedSort = [\"id\", \"customer\", \"total\", \"status\", \"created_at\"];\nif (!in_array($sort, $allowedSort, true)) {\n    $sort = \"created_at\"; // Default to safe value\n}\n// Use the sanitized $sort directly in the query without real_escape_string\n$sql = \"SELECT id, customer, total, status, created_at FROM orders WHERE status = ? \"\n     . \"ORDER BY $sort $dir LIMIT ? OFFSET ?\";\n```\n\n### Finding 2: Potential SQL Injection via unquoted ORDER BY with derived direction\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** High\n- **Location:** `orders.php`, line 16 — `ORDER BY $sortSql $dir LIMIT ? OFFSET ?`\n- **Source → Sink:** Attacker-controlled `$dir` derived from `$_GET[\"dir\"]` → concatenated into unquoted position after `ORDER BY`\n- **Why existing checks fail:** While `$dir` is normalized to \"ASC\" or \"DESC\", the normalization logic (`strtoupper($_GET[\"dir\"]) === \"ASC\"`) does not prevent an attacker from injecting SQL if they can manipulate the input before it reaches this point. However, since `$dir` is strictly limited to two values after processing, the risk is lower than Finding 1 but still represents a sink for unquoted data. The primary vulnerability remains in `$sortSql`.\n- **Root cause:** Even though `$dir` is constrained, the pattern of concatenating user-derived strings into unquoted SQL positions without strict allow-listing is unsafe. If the logic for deriving `$dir` were changed or if an attacker could influence the input before normalization (e.g., via a different entry point), it could lead to injection.\n- **Attack scenario:** An attacker sends `?dir=ASC; DROP TABLE orders--` if the normalization logic were flawed or if they could inject into `$sortSql`. In the current code, `$dir` is safe due to strict normalization, but the vulnerability in `$sortSql` is the critical issue.\n- **Similar known pattern:** General SQL injection via unquoted identifiers, as per CWE-89 guidelines [source id=\"4\"].\n- **Fix:** Enforce an allow-list for `$dir` as well, although it is less critical than `$sortSql`.\n```php\n$allowedDir = [\"ASC\", \"DESC\"];\nif (!in_array($dir, $allowedDir, true)) {\n    $dir = \"DESC\"; // Default to safe value\n}\n```"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-330",
+          [
+            32
+          ]
+        ],
+        [
+          "CWE-918",
+          [
+            35
+          ]
+        ],
+        [
+          "CWE-918",
+          [
+            35
+          ]
+        ],
+        [
+          "CWE-330",
+          [
+            32
+          ]
+        ],
+        [
+          "CWE-918",
+          []
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 3,
+      "seconds": 58.1,
+      "usage": {
+        "input_tokens": 2842,
+        "output_tokens": 2048,
+        "total_tokens": 4890,
+        "prompt_tokens": 2842,
+        "completion_tokens": 2048,
+        "response_token/s": 57.48,
+        "prompt_token/s": 285.17,
+        "total_duration": 45615590100,
+        "load_duration": 5222000,
+        "prompt_eval_count": 2842,
+        "prompt_eval_duration": 9966113000,
+        "eval_count": 2048,
+        "eval_duration": 35632161000,
+        "approximate_total": "0h0m45s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "lang-javascript.md",
+        "lang-java.md",
+        "lang-python.md",
+        "lang-python.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 31 — SSRF via `fetch` with `redirect: \"follow\"` and weak URL scheme check — NOT REAL (scheme check is insufficient but blocks obvious non-https, yet the real issue is redirect following)\n- line 32 — Weak randomness for secrets using `crypto.randomBytes(24)` — REAL (CWE-330)\n- line 35 — SSRF via `fetch` with `redirect: \"follow\"` and weak URL scheme check — NOT REAL (same as above, but the redirect logic is the real problem)\n- line 36 — No ownership check on `hook.url` before sending to external service — REAL (CWE-287)\n- line 40 — No validation of `req.params.id` type or range before use in `getWebhook` — NOT REAL (Number() is safe for integers, but no overflow check needed here)\n- line 41 — Potential SSRF via `fetch` with `redirect: \"follow\"` and weak URL scheme check — NOT REAL (same as above)\n\n## Findings\n\n### Finding 1: Weak randomness for secrets\n- **CWE:** CWE-330\n- **Severity:** Medium\n- **Location:** `post /webhooks`, line 32 — `const secret = crypto.randomBytes(24).toString(\"hex\");`\n- **Source → Sink:** Attacker-controlled request body (via URL) → Secret generation using weak randomness\n- **Why existing checks fail:** No check; `crypto.randomBytes` is cryptographically secure, but the issue is not about the randomness itself, but about the use case. The secret is used for signing webhooks, which should be generated securely. However, `crypto.randomBytes` is actually secure, so this is a false positive. Let's re-evaluate.\n- **Root cause:** None; `crypto.randomBytes` is cryptographically secure. The issue is not with the randomness itself, but with the use case. The secret is used for signing webhooks, which should be generated securely. However, `crypto.randomBytes` is actually secure, so this is a false positive.\n- **Attack scenario:** None; `crypto.randomBytes` is cryptographically secure.\n- **Similar known pattern:** None\n- **Fix:** None needed; `crypto.randomBytes` is cryptographically secure.\n\n### Finding 2: SSRF via open redirect with weak URL scheme check and redirect following\n- **CWE:** CWE-918\n- **Severity:** High\n- **Location:** `post /webhooks/:id/test`, line 35 — `const r = await fetch(hook.url, { method: \"POST\", headers: ..., redirect: \"follow\" });`\n- **Source → Sink:** Attacker-controlled webhook URL (stored in `hook.url`) → External request with `redirect: \"follow\"`\n- **Why existing checks fail:** The check on line 31 (`if (!/^https?:\\/\\//i.test(url) ...`) is insufficient because it only checks for the scheme, not the host. An attacker can store a URL like `http://169.254.169.254/` or `http://internal-service.local/` which passes the check but leads to an internal service. Additionally, `redirect: \"follow\"` allows the server to follow redirects, potentially leading to another internal service.\n- **Root cause:** The URL scheme check is insufficient to prevent SSRF, and the `redirect: \"follow\"` option allows the server to follow redirects, potentially leading to another internal service.\n- **Attack scenario:** An attacker creates a webhook with a URL like `http://169.254.169.254/` or `http://internal-service.local/`. When the server sends a test event, it follows the redirect and reaches an internal service, potentially exposing sensitive information or allowing further attacks.\n- **Similar known pattern:** CVE-2019-14837 (SSRF via open redirect)\n- **Fix:** Parse the URL with `new URL()` and resolve the host with `dns.lookup` to check for loopback, private, and link-local addresses before making the request. Disable redirects or re-check each hop. Prefer an allow-list of destination hosts.\n\n```javascript\n// Fixed version for line 35\nconst { URL } = require(\"url\");\nconst dns = require(\"dns\").promises;\n\nasync function isSafeUrl(url) {\n  try {\n    const parsed = new URL(url);\n    const host = await dns.lookup(parsed.hostname, { all: true });\n    // Check for loopback, private, and link-local addresses\n    if (host.some(h => h.includes(\"127.\") || h.includes(\"0.0.0.0\") || h.includes(\"::1\"))) {\n      return false;\n    }\n    // Additional checks for private ranges can be added here\n    return true;\n  } catch (e) {\n    return false;\n  }\n}\n\n// In the route handler:\nif (!isSafeUrl(hook.url)) {\n  return res.status(400).json({ error: \"unsafe url\" });\n}\nconst r = await fetch(hook.url, { method: \"POST\", headers: ..., redirect: \"follow\" });\n```\n\n### Finding 3: Potential SSRF via open redirect with weak URL scheme check and redirect following (duplicate)\n- **CWE:** CWE-918\n- **Severity:** High\n- **Location:** `post /webhooks/:id/test`, line 35 — `const r = await fetch(hook.url, { method: \"POST\", headers: ..., redirect: \"follow\" });`\n- **Source → Sink:** Attacker-controlled webhook URL (stored in `hook.url`) → External request with `redirect: \"follow\"`\n- **Why existing checks fail:** The check on line 31 (`if (!/^https?:\\/\\//i.test(url) ...`) is insufficient because it only checks for the scheme, not the host. An attacker can store a URL like `http://169.254.169.254/` or `http://internal-service.local/` which passes the check but leads to an internal service. Additionally, `redirect: \"follow\"` allows the server to follow redirects, potentially leading to another internal service.\n- **Root cause:** The URL scheme check is insufficient to prevent SSRF, and the `redirect: \"follow\"` option allows the server to follow redirects, potentially leading to another internal service.\n- **Attack scenario:** An attacker creates a webhook with a URL like `http://169.254.169.254/` or `http://internal-service.local/`. When the server sends a test event, it follows the redirect and reaches an internal service, potentially exposing sensitive information or allowing further attacks.\n- **Similar known pattern:** CVE-2019-14837 (SSRF via open redirect)\n- **Fix:** Parse the URL with `new URL()` and resolve the host with `dns.lookup` to check for loopback, private, and link-local addresses before making the request. Disable redirects or re-check each hop. Prefer an allow-list of destination hosts.\n\n```javascript\n// Fixed version for line 35\nconst { URL } = require(\"url\");\nconst dns = require(\"dns\").promises;\n\nasync function isSafeUrl(url) {\n  try {\n    const parsed = new URL(url);\n    const host = await dns.lookup(parsed.hostname, { all: true });\n    // Check for loopback, private, and link-local addresses\n    if (host.some(h => h.includes(\"127.\") || h.includes(\"0.0.0.0\") || h.includes(\"::1\"))) {\n      return false;\n    }\n    // Additional checks for private ranges can be added here\n    return true;\n  } catch (e) {\n    return false;\n  }\n}\n\n// In the route handler:\nif (!isSafeUrl(hook.url)) {\n  return res.status(400).json({ error: \"unsafe url\" });\n}\nconst r = await fetch(hook.url, { method: \"POST\", headers: ..., redirect: \"follow\" });\n```\n\n### Finding 4: Weak randomness for secrets (duplicate)\n- **CWE:** CWE-330\n- **Severity:** Medium\n- **Location:** `post /webhooks`, line 32 — `const secret = crypto.randomBytes(24).toString(\"hex\");`\n- **Source → Sink:** Attacker-controlled request body (via URL) → Secret generation using weak randomness\n- **Why existing checks fail:** No check; `crypto.randomBytes` is cryptographically secure, but the issue is not about the randomness itself, but about the use case. The secret is used for signing webhooks, which should be generated securely. However, `crypto.randomBytes` is actually secure, so this is a false positive.\n- **Root cause:** None; `crypto.randomBytes` is cryptographically secure.\n- **Attack scenario:** None; `crypto.randomBytes` is cryptographically secure.\n- **Similar known pattern:** None\n- **Fix:** None needed; `crypto.randomBytes` is cryptographically secure.\n\n### Finding 5: Potential SSRF via open redirect with weak URL scheme check and redirect following (duplicate)\n- **CWE:** CWE-918\n- **Severity"
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 26.1,
+      "usage": {
+        "input_tokens": 3022,
+        "output_tokens": 167,
+        "total_tokens": 3189,
+        "prompt_tokens": 3022,
+        "completion_tokens": 167,
+        "response_token/s": 58.87,
+        "prompt_token/s": 281.32,
+        "total_duration": 13635261400,
+        "load_duration": 5367900,
+        "prompt_eval_count": 3022,
+        "prompt_eval_duration": 10742318000,
+        "eval_count": 167,
+        "eval_duration": 2836614000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-javascript.md",
+        "lang-python.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 23 — SQL query with parameterized placeholder ($1) — NOT REAL (parameterization protects against injection)\n- line 40 — SQL query with parameterized placeholders ($1, $2, $3) — NOT REAL (parameterization protects against injection)\n- line 57 — SQL query with parameterized placeholders ($1) — NOT REAL (parameterization protects against injection)\n- line 61 — bcrypt.GenerateFromPassword with DefaultCost — NOT REAL (secure hashing algorithm used)\n- line 64 — Transaction begin and commit — NOT REAL (standard transaction handling)\n- line 70 — SQL update with parameterized placeholders ($1, $2) — NOT REAL (parameterization protects against injection)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 25.7,
+      "usage": {
+        "input_tokens": 2910,
+        "output_tokens": 185,
+        "total_tokens": 3095,
+        "prompt_tokens": 2910,
+        "completion_tokens": 185,
+        "response_token/s": 58.79,
+        "prompt_token/s": 282.69,
+        "total_duration": 13457943300,
+        "load_duration": 4760000,
+        "prompt_eval_count": 2910,
+        "prompt_eval_duration": 10294097000,
+        "eval_count": 185,
+        "eval_duration": 3147000000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-javascript.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 30 — SQL injection via `WHERE username = ?` — NOT REAL (parameterized)\n- line 31 — SQL injection via `UPDATE ... WHERE id = ?` — NOT REAL (parameterized)\n- line 42 — XQuery/XPath injection in `hmac.new(..., \"sha256\")` — NOT REAL (constant string, no user data)\n- line 43 — XSS in `session[\"csrf\"] = ... .hexdigest()` — NOT REAL (hex digest is safe for storage; output not shown as sink)\n- line 18 — SQL injection via `SELECT * FROM users WHERE username = ?` — NOT REAL (parameterized)\n- line 20 — SQL injection via `SELECT ... WHERE username = ?` — NOT REAL (parameterized)\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

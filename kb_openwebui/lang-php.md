@@ -60,3 +60,7 @@ Loose comparison `==`: `"0e123" == "0e456"` is true (magic hashes), `0 == "abc"`
 
 ### PHP: sessions, CSRF and randomness (CWE-352, CWE-384, CWE-330)
 State-changing actions without CSRF tokens; `session_regenerate_id()` not called after login (session fixation); `rand()`, `mt_rand()`, `uniqid()`, `md5(time())` used for tokens or password reset links (use `random_bytes`/`bin2hex`, `random_int`).
+
+### PHP: authorization, IDOR and open redirect (CWE-639, CWE-862, CWE-601)
+A session check (`if (!isset($_SESSION['user_id'])) exit;`) proves who the user is, not that the requested record is theirs: `SELECT * FROM invoices WHERE id = ?` with `$_GET['id']` lets any user read any invoice (IDOR). Fix: `WHERE id = ? AND user_id = ?` with `$_SESSION['user_id']`, or load the record and compare the owner. Admin pages need a role check on the server, not only a hidden menu link.
+Open redirect: `header("Location: " . $_GET['return'])`; `strpos($url, "/") === 0` still allows `//evil.example`. Fix: accept only paths matching `#^/(?!/)[^\\]*$#` or redirect to a fixed map of targets.

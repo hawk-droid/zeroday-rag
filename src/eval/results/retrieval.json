@@ -1,32 +1,32 @@
 {
   "hybrid/text": {
-    "recall@1": 0.828,
+    "recall@1": 0.81,
     "recall@5": 1.0,
-    "mrr": 0.908,
+    "mrr": 0.892,
     "n": 58
   },
   "hybrid/code": {
     "recall@1": 0.059,
     "recall@5": 0.765,
-    "mrr": 0.322,
+    "mrr": 0.307,
     "n": 17
   },
   "dense/text": {
-    "recall@1": 0.81,
+    "recall@1": 0.793,
     "recall@5": 1.0,
-    "mrr": 0.897,
+    "mrr": 0.882,
     "n": 58
   },
   "dense/code": {
     "recall@1": 0.0,
     "recall@5": 0.529,
-    "mrr": 0.196,
+    "mrr": 0.191,
     "n": 17
   },
   "bm25/text": {
     "recall@1": 0.741,
     "recall@5": 1.0,
-    "mrr": 0.851,
+    "mrr": 0.846,
     "n": 58
   },
   "bm25/code": {

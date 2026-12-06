@@ -3,9 +3,9 @@
   "doc_prefix": "search_document: ",
   "query_prefix": "search_query: ",
   "dim": 768,
-  "chunks": 1499,
+  "chunks": 1503,
   "docs": 207,
   "format": "embeddings.f32 = little-endian float32 [chunks x dim], L2-normalized",
-  "kb_fingerprint": "9f89085f6e1617d4",
-  "build_seconds": 117.4
+  "kb_fingerprint": "d6776954a4b4fc75",
+  "build_seconds": 116.2
 }

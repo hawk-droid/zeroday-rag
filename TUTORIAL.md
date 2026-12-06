@@ -162,7 +162,7 @@ Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → p
 "Find the security vulnerabilities in this code:" followed by the code (one file per message works best).
 
 The answer has two parts:
-1. **Candidates reviewed** — every suspicious spot the model looked at, each marked `VULNERABLE` or `SAFE` with the
+1. **Candidates reviewed** — every suspicious spot the model looked at, each marked `REAL` or `NOT REAL` with the
    check that does or does not stop the attack (this self-review step removes most false alarms of a single pass);
 2. **Findings** — for each vulnerable spot: CWE, severity, line, source → sink, why the existing checks fail, root
    cause, attack scenario, similar known CVE pattern, fix and confidence, with `[n]` citations of the knowledge-base

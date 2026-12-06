@@ -214,6 +214,43 @@ def merge_candidates(cands: list[dict]) -> list[dict]:
     return kept
 
 
+# Sink classes where the scanner is precise enough that a sink the triage overlooked deserves one analysis call.
+BACKFILL_ORDER = ["CWE-502", "CWE-78", "CWE-89", "CWE-1336", "CWE-917", "CWE-94", "CWE-611", "CWE-918",
+                  "CWE-338", "CWE-601"]
+MAX_BACKFILL = 1
+_DECL = re.compile(r"\s*(import|from\s+\S+\s+import|#\s*include|package|using|require\s*\(|const\s+\w+\s*=\s*require)\b")
+_CONST_ARG = re.compile(r"\(\s*([A-Z][A-Z0-9_]{2,}\b|[\"'`][^\"'`$]*[\"'`]\s*[,)])")
+
+
+def backfill(cands: list[dict], signals: list[Signal]) -> list[dict]:
+    """The small model sometimes spends its triage slots on safe code and skips a strong scanner sink
+    (e.g. render_template_string on a string built from page data). Add the strongest uncovered one."""
+    covered = {_int(c.get("line")) for c in cands}
+    covered_cwes = {norm_cwe(c.get("cwe", "")) for c in cands}
+    best = []
+    for s in signals:
+        if not s.is_sink or any(abs(s.line - ln) <= 2 for ln in covered):
+            continue
+        ranks = [BACKFILL_ORDER.index(c) for c in s.cwes if c in BACKFILL_ORDER]
+        if not ranks or s.cwes[0] in covered_cwes or _DECL.match(s.text):
+            continue
+        if _CONST_ARG.search(s.text):   # first argument is a constant (LAYOUT, "literal"): no input there
+            continue
+        best.append((min(ranks), s.line, s))
+    out, used = [], set()
+    for _, _, s in sorted(best, key=lambda x: (x[0], x[1])):
+        if s.line in used:
+            continue
+        used.add(s.line)
+        out.append({"line": s.line, "cwe": BACKFILL_ORDER[min(BACKFILL_ORDER.index(c) for c in s.cwes
+                                                           if c in BACKFILL_ORDER)],
+                    "sink": s.text, "source": "trace it in the code",
+                    "reason": f"scanner flagged {s.label}; check whether attacker data reaches it"})
+        if len(out) >= MAX_BACKFILL:
+            break
+    return out
+
+
 _STEP: dict[int, str] = {}
 
 
@@ -269,7 +306,15 @@ def build_knowledge(index: Index, cand: dict, code_line: str, lang: str, budget:
     if cve_hits and sum(len(p) for p in parts) < budget + 1000:
         parts.append(cve_hits[0].chunk["text"][:1000])
         used.append(cve_hits[0].chunk["doc"])
-    return "\n\n---\n\n".join(parts)[: budget + 1200], used
+    # checks that look protective but do not fit the sink are the most common reason a real bug is dismissed
+    for hit in index.search(f"incomplete defence {query}", k=3, bm25_query=f"incomplete defences {bm25_q}",
+                            kinds={"method"}, per_doc=3):
+        if "incomplete defences" in hit.chunk["text"][:200]:
+            parts.append(hit.chunk["text"][:1200])
+            if hit.chunk["doc"] not in used:
+                used.append(hit.chunk["doc"])
+            break
+    return "\n\n---\n\n".join(parts)[: budget + 2400], used
 
 
 _STEP.update({id(TRIAGE_SCHEMA): "triage", id(FINDING_SCHEMA): "analyze", id(VERIFY_SCHEMA): "verify"})
@@ -317,6 +362,7 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
         if specific:
             sink_lines = {s.line for s in win_signals if s.is_sink and any(x not in GENERIC_CWES for x in s.cwes)}
             cands = [c for c in cands if c in specific or _int(c.get("line")) in sink_lines]
+        cands += backfill(cands, win_signals)
         log(f"[triage] lines {a}-{b}: " + "; ".join(f"{c.get('cwe')}@{c.get('line')}" for c in cands), verbose)
 
         for cand in cands:

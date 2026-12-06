@@ -83,6 +83,9 @@ return render_template_string("<h1>Hello {{ name }}</h1>", name=request.args["na
 ## Python: server-side request forgery (CWE-918)
 Sink: `requests.get/post(url)`, `urllib.request.urlopen`, `httpx`, `aiohttp`, PDF/image renderers fetching URLs, webhooks, "import from URL" features, where `url` (or its host) comes from the user. Attackers reach `http://127.0.0.1`, internal services and cloud metadata (`169.254.169.254`). Prefix checks like `url.startswith("https://example.com")` are bypassed with `https://example.com.evil.net` or `https://example.com@evil.net`. Fix: parse the URL, allow-list scheme and host, resolve DNS and reject private/loopback/link-local addresses, disable redirects or re-validate each hop.
 
+## Python: open redirect (CWE-601)
+Sinks: `redirect(request.args.get("next"))` (Flask), `HttpResponseRedirect(request.GET["next"])` (Django), `RedirectResponse(url)` (FastAPI). Checks that do not work: `next.startswith("/")` (`//evil.example` is absolute), `"example.com" in next` (`https://example.com.evil.net`), `urlparse(next).netloc == ""` without rejecting `\` and leading `//`. Fix: Django `url_has_allowed_host_and_scheme(next, allowed_hosts={request.get_host()})`; otherwise accept only relative paths that start with a single `/` and contain no `\`, or map a short key to a fixed URL.
+
 ## Python: cross-site scripting (CWE-79)
 Jinja2 autoescapes `.html` templates in Flask, but these bypass it: `Markup(user)`, the `|safe` filter, `{% autoescape false %}`, `render_template_string` with concatenation, returning `f"<p>{name}</p>"` directly from a view, Django `mark_safe`, `format_html` misuse. Values placed in `href`/`src` attributes need scheme validation (`javascript:` URLs) even when escaped.
 

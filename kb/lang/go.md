@@ -21,3 +21,18 @@
 
 ## Go: concurrency and integer issues (CWE-362, CWE-190, CWE-400)
 Data races on maps or shared counters accessed from multiple goroutines without `sync.Mutex` (concurrent map writes crash the process); check-then-act on balances. Converting `int64` from `strconv.ParseInt` to `int32`/`int` or using it as a slice length/`make` size without bounds (huge allocation, panic). `io.ReadAll(r.Body)` without `http.MaxBytesReader` (memory exhaustion). `math/rand` for tokens instead of `crypto/rand`.
+
+## Go: weak randomness and crypto (CWE-338, CWE-330, CWE-327, CWE-295)
+`math/rand` (`rand.Intn`, `rand.Int63`, `rand.New(rand.NewSource(time.Now().UnixNano()))`, `rand.Seed`) is a predictable PRNG: an attacker who knows the approximate time or a few outputs can reproduce password-reset tokens, session ids, API keys, invite codes or nonces. Tokens need `crypto/rand` (`rand.Read(b)` then `hex.EncodeToString`/`base64.RawURLEncoding`). Also: `md5`/`sha1` for passwords (use `bcrypt`/`argon2`), `InsecureSkipVerify: true`, hard-coded keys.
+
+Vulnerable:
+```go
+import "math/rand"
+r := rand.New(rand.NewSource(time.Now().UnixNano()))
+for i := range b { b[i] = tokenChars[r.Intn(len(tokenChars))] }   // reset token
+```
+Fixed: `import "crypto/rand"`; `buf := make([]byte, 32); if _, err := rand.Read(buf); err != nil { ... }; token := hex.EncodeToString(buf)`.
+
+## Go: open redirect, authorization and sessions (CWE-601, CWE-639, CWE-862, CWE-347)
+`http.Redirect(w, r, r.FormValue("next"), 302)` sends users to any site. A check such as `strings.HasPrefix(next, "/")` is not enough: `//evil.example/` and `/\evil.example` are treated as absolute URLs by browsers. Fix: `u, err := url.Parse(next); if err != nil || u.IsAbs() || u.Host != "" || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") { next = "/" }`.
+Handlers that load an object by id from the URL (`id := chi.URLParam(r, "id")`, `mux.Vars(r)["id"]`, `c.Param("id")`) must check that it belongs to the logged-in user (`WHERE id = $1 AND owner_id = $2`); authentication middleware alone does not (IDOR, CWE-639). JWT: `jwt.Parse` with a key function that does not check `token.Method` accepts `alg` confusion; `ParseUnverified` does not verify at all (CWE-347).
