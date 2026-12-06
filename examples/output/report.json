@@ -9,58 +9,26 @@
       "findings": [
         {
           "vulnerable": true,
-          "cwe": "CWE-78",
-          "cwe_name": "Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)",
-          "title": "OS Command Injection via Unsanitized Form Input",
-          "line": 27,
-          "function": "restore",
-          "source": "label (line 19)",
-          "sink": "subprocess.check_output(\"du -sh \" + SITE_ROOT + \" && echo restored \" + label, shell=True)",
-          "root_cause": "The 'label' variable obtained from user-controlled form input is concatenated directly into a shell command string without any sanitization or validation. The use of `shell=True` allows the shell to interpret special characters (such as semicolons, pipes, backticks, or parentheses) in the 'label' string, enabling the execution of arbitrary system commands.",
-          "attack_scenario": "An attacker submits a form with a 'label' value containing a command separator and an executable, such as '; rm -rf /'. When the server processes this request, the shell interprets the semicolon to execute the `rm` command after the intended `du` command, leading to potential system compromise or data destruction.",
-          "similar_cve": "CVE-2014-6271",
-          "severity": "Critical",
-          "fix": "Replace the shell-based command execution with a safe subprocess call using a list of arguments and `shell=False`. Additionally, validate the 'label' input to ensure it contains only alphanumeric characters and basic punctuation if it must be displayed in the output.",
-          "confidence": "High",
-          "knowledge_used": [
-            "CWE-78",
-            "python",
-            "CVE-2014-6271",
-            "go",
-            "CWE-88",
-            "java",
-            "CVE-2016-3714"
-          ],
-          "verification": {
-            "input_attacker_controlled": true,
-            "reaches_sink": true,
-            "adequately_protected": false,
-            "verdict": "confirmed",
-            "reason": "The 'label' variable is sourced directly from `request.form.get()` (line 19), which allows remote attackers to control the input. This data is concatenated directly into a shell command string at line 27 without any sanitization, validation, or parameterization. The use of `shell=True` combined with string concatenation creates a direct path for OS command injection, as special characters in 'label' will be interpreted by the shell."
-          }
-        },
-        {
-          "vulnerable": true,
-          "cwe": "CWE-434",
-          "cwe_name": "Unrestricted Upload of File with Dangerous Type",
-          "title": "Unrestricted Archive Extraction Leading to Arbitrary Code Execution",
+          "cwe": "CWE-22",
+          "cwe_name": "Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)",
+          "title": "Tarfile Extractall Path Traversal into Web Root",
           "line": 25,
           "function": "restore",
           "source": "upload (line 18)",
           "sink": "tar.extractall(SITE_ROOT) (line 25)",
-          "root_cause": "The code accepts any file uploaded via `request.files` without validating its extension or content type before extracting it. It blindly calls `tarfile.open()` and `extractall()`, which can process malicious archives containing executable scripts or symlinks pointing to sensitive locations.",
-          "attack_scenario": "An attacker uploads a file named 'backup.tar.gz' that is actually a crafted archive containing an executable script (e.g., a Python shell or bash script) with the shebang `#!/usr/bin/env python` and code to read `/etc/passwd` or execute system commands. When `tar.extractall()` runs, it executes this script within the context of the application server, leading to arbitrary code execution.",
-          "similar_cve": "CVE-2017-18342",
-          "severity": "Critical",
-          "fix": "Validate the uploaded file extension strictly against an allowlist (e.g., only '.tar.gz') and verify the content type before extraction. Additionally, sanitize member names within the archive to prevent path traversal (Zip Slip) by resolving paths relative to the target directory.",
+          "root_cause": "The code extracts archive members directly into the web root without validating that their paths remain within the target directory.",
+          "attack_scenario": "An attacker uploads a malicious tar.gz containing a file named '../../etc/shadow' or an absolute path, which gets extracted outside the intended site directory.",
+          "similar_cve": "CVE-2007-4559",
+          "severity": "High",
+          "fix": "Resolve both the target directory and each archive member's final path using `Path.resolve()` and verify the member is relative to the resolved base before extraction.",
           "confidence": "High",
           "knowledge_used": [
-            "CWE-434",
-            "CVE-2007-4559",
             "python",
-            "CWE-22",
+            "CVE-2007-4559",
             "go",
+            "CWE-22",
             "CWE-552",
+            "CWE-284",
             "CVE-2017-18342"
           ],
           "verification": {
@@ -68,15 +36,44 @@
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The attacker controls the file via `request.files` (line 18) without any extension or content-type validation. The data flows directly to `tar.extractall(SITE_ROOT)` (line 25) with no canonical path checks or allow-list filtering. This constitutes an unrestricted upload vulnerability."
-          },
-          "related_cwes": [
-            "CWE-22"
-          ]
+            "reason": "The attacker can control the archive contents via the uploaded file, and tar.extractall extracts them directly into SITE_ROOT without any path validation or canonicalization checks."
+          }
+        },
+        {
+          "vulnerable": true,
+          "cwe": "CWE-78",
+          "cwe_name": "Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)",
+          "title": "Shell Injection via User-Controlled Label",
+          "line": 27,
+          "function": "restore",
+          "source": "label",
+          "sink": "subprocess.check_output(..., shell=True)",
+          "root_cause": "The code concatenates the user-controlled `label` variable directly into a shell command string without validation or sanitization.",
+          "attack_scenario": "An attacker can supply a malicious label containing shell metacharacters (e.g., `'; rm -rf /; #`) to execute arbitrary commands on the server when the script runs.",
+          "similar_cve": "CVE-2014-6271",
+          "severity": "High",
+          "fix": "Replace string concatenation with a list argument and set `shell=False`, ensuring the label is passed as a separate argument rather than part of the command string.",
+          "confidence": "High",
+          "knowledge_used": [
+            "CWE-78",
+            "python",
+            "CWE-88",
+            "go",
+            "java",
+            "CWE-250",
+            "CVE-2014-6271"
+          ],
+          "verification": {
+            "input_attacker_controlled": true,
+            "reaches_sink": true,
+            "adequately_protected": false,
+            "verdict": "confirmed",
+            "reason": "The attacker-controlled `label` variable is directly concatenated into a shell command without any validation or sanitization before being executed by `subprocess.check_output` with `shell=True`, creating a clear OS command injection vulnerability."
+          }
         }
       ],
       "rejected": [],
-      "seconds": 484.7,
+      "seconds": 220.4,
       "error": null
     },
     {
@@ -89,52 +86,37 @@
           "vulnerable": true,
           "cwe": "CWE-79",
           "cwe_name": "Improper Neutralization of Input During Web Page Generation (Cross-site Scripting)",
-          "title": "Server-Side Template Injection via EJS and String Concatenation",
-          "line": 13,
+          "title": "Reflected XSS via EJS Template Injection",
+          "line": 14,
           "function": "app.post(\"/invoices/:id/preview\", ...)",
           "source": "req.body.greeting",
-          "sink": "template.replace(\"{{GREETING}}\", \"<p>\" + greeting + \"</p>\")",
-          "root_cause": "The code concatenates user-controlled input (`greeting`) directly into a string that is then passed to `ejs.render()`. While EJS generally escapes output, the manual string replacement bypasses this escaping mechanism by inserting raw HTML/JavaScript tags (e.g., `<script>`, `</script>`) into the template structure before rendering.",
-          "attack_scenario": "An attacker sends a POST request with a `greeting` parameter containing malicious JavaScript code wrapped in script tags, such as `<script>alert('XSS')</script>`. The server replaces `{{GREETING}}` with this raw string. When `ejs.render()` processes the template, it outputs the malicious script tag as part of the HTML response. If a user views this invoice page, their browser executes the injected script.",
-          "similar_cve": "CVE-2017-5638",
+          "sink": "ejs.render(template, { id: req.params.id, total: req.body.total || 0 })",
+          "root_cause": "The greeting string from `req.body` is directly concatenated into the EJS template string at line 13 without any sanitization or escaping.",
+          "attack_scenario": "An attacker can supply a malicious greeting containing JavaScript code (e.g., `<script>alert(1)</script>`), which will be rendered as executable HTML/JavaScript in the response sent to the client.",
+          "similar_cve": "none",
           "severity": "High",
-          "fix": "Replace the string concatenation with EJS's built-in interpolation syntax which automatically escapes output. Change line 13 to: `const template = LAYOUT.replace(\"{{GREETING}}\", \"<p>{{greeting}}</p>\");`",
+          "fix": "Use EJS's built-in escaping by passing the greeting as a variable instead of concatenating it into the template string, or manually escape the input using `html.escape` before rendering.",
           "confidence": "High",
           "knowledge_used": [
             "CWE-79",
             "CWE-1336",
             "javascript",
-            "CWE-829",
-            "CVE-2022-22965",
             "go",
-            "CVE-2017-5638"
+            "python",
+            "CVE-2019-5418",
+            "CVE-2019-10744"
           ],
           "verification": {
             "input_attacker_controlled": true,
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The source `req.body.greeting` (line 12) is user-controlled input from an HTTP POST request. This data flows directly into the sink at line 13 via string concatenation (`<p>"
-          },
-          "related_cwes": [
-            "CWE-95"
-          ]
+            "reason": "The attacker can control the greeting input via req.body, which is directly concatenated into the template string without sanitization before being passed to ejs.render."
+          }
         }
       ],
-      "rejected": [
-        {
-          "candidate": {
-            "line": 14,
-            "cwe": "CWE-287",
-            "sink": "ejs.render",
-            "source": "req.params.id",
-            "reason": "The ID parameter from the URL path is passed directly to the template engine without verifying it matches a valid invoice identifier or checking user permissions."
-          },
-          "stage": "analyze",
-          "reason": ""
-        }
-      ],
-      "seconds": 551.7,
+      "rejected": [],
+      "seconds": 111.0,
       "error": null
     },
     {
@@ -147,24 +129,24 @@
           "vulnerable": true,
           "cwe": "CWE-787",
           "cwe_name": "Out-of-bounds Write",
-          "title": "Unvalidated Length Parameter in memcpy Leading to Buffer Overflow",
+          "title": "Heartbleed-like Buffer Overflow in Sensor Gateway",
           "line": 31,
           "function": "parse_frame",
-          "source": "frame (from recvfrom)",
+          "source": "frame (via len field)",
           "sink": "memcpy(r.payload, frame + 3, payload_len);",
-          "root_cause": "The code calculates `payload_len` based on the length declared in the network packet header (`len`) without verifying that this value actually fits within the fixed-size buffer `r.payload` (which is limited to MAX_READING=256 bytes). If an attacker sends a frame with a large `len` value, `memcpy` will write past the end of `r.payload`, corrupting adjacent memory.",
-          "attack_scenario": "An attacker crafts a UDP packet with a valid header structure but sets the length field (`len`) to a very large value (e.g., 65000). The parser reads this length, calculates `payload_len` as approximately 65000 bytes, and passes it to `memcpy`. Since `r.payload` is only 256 bytes, the write operation overflows the buffer, potentially overwriting the stack frame pointer or adjacent variables.",
+          "root_cause": "The code calculates `payload_len` based on the `len` field in the untrusted frame header without verifying that `payload_len` fits within the fixed-size `r.payload` buffer.",
+          "attack_scenario": "An attacker sends a UDP packet with a valid frame length but claims a payload size larger than MAX_READING (256 bytes). The parser copies this oversized data into the local buffer, overwriting adjacent memory or causing a crash.",
           "similar_cve": "CVE-2014-0160",
           "severity": "High",
-          "fix": "Validate that `payload_len` does not exceed the size of `r.payload` before copying. Use `snprintf` for string operations or add a bounds check using `sizeof(r.payload)`.",
+          "fix": "Validate that `payload_len` does not exceed `sizeof(r.payload)` before calling memcpy. Use snprintf-style checks to ensure the calculated length is safely bounded by the buffer size.",
           "confidence": "High",
           "knowledge_used": [
             "CWE-787",
             "CVE-2014-0160",
             "CWE-805",
-            "CWE-252",
             "CWE-121",
             "c-cpp",
+            "CWE-252",
             "CVE-2016-5195"
           ],
           "verification": {
@@ -172,47 +154,15 @@
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The attacker controls the `len` field in the network packet header (Source: frame), which is directly used to calculate `payload_len` at line 30. This value is passed to `memcpy` at line 31 without any validation against the fixed buffer size `MAX_READING` (256 bytes). The check at line 28 (`if (len > frame_len)`) only ensures the declared length fits within the received packet, not within the destination buffer. There is no comparison between `payload_len` and `sizeof(r.payload)` before the copy operation."
+            "reason": "The attacker controls the `len` field in the untrusted UDP frame, which directly dictates the copy size at line 31 without any bounds check against the fixed buffer size."
           },
           "related_cwes": [
-            "CWE-125",
-            "CWE-129"
+            "CWE-125"
           ]
-        },
-        {
-          "vulnerable": true,
-          "cwe": "CWE-290",
-          "cwe_name": "Authentication Bypass by Spoofing",
-          "title": "Unauthenticated Access via IP Spoofing",
-          "line": 50,
-          "function": "main",
-          "source": "from.sin_addr.s_addr",
-          "sink": "parse_frame(buf, (size_t)n, ntohl(from.sin_addr.s_addr))",
-          "root_cause": "The code accepts any IP address from the network without verifying if the sender is a trusted source or authenticated. The `sensor_id` derived directly from the attacker-controlled packet header (`from.sin_addr.s_addr`) is used to store readings, allowing an attacker to impersonate any sensor.",
-          "attack_scenario": "An attacker sends a UDP packet with a spoofed source IP address corresponding to a known legitimate sensor ID (e.g., sensor 1). The gateway accepts this packet and stores the payload as if it came from that trusted sensor, potentially exposing sensitive data or allowing injection of false readings into the system.",
-          "similar_cve": "CVE-2014-0160",
-          "severity": "High",
-          "fix": "Implement authentication before processing the frame. Do not trust the source IP address alone. Require a valid cryptographic signature or token in the payload, or maintain an allowlist of trusted sensor IDs and verify the packet's integrity (e.g., via CRC) against expected values for known sensors.",
-          "confidence": "High",
-          "knowledge_used": [
-            "CWE-20",
-            "CWE-350",
-            "CWE-290",
-            "CWE-354",
-            "c-cpp",
-            "CVE-2014-0160"
-          ],
-          "verification": {
-            "input_attacker_controlled": true,
-            "reaches_sink": true,
-            "adequately_protected": false,
-            "verdict": "confirmed",
-            "reason": "The source data `from.sin_addr.s_addr` (line 50) is directly derived from the network packet received by `recvfrom`, which is fully controlled by a remote attacker. This value is passed as an argument to `parse_frame` without any authentication mechanism, IP allow-listing, or signature verification. The function uses this unvalidated identifier to populate `r.sensor_id` (line 34) and subsequently prints it, allowing an attacker to impersonate any sensor ID."
-          }
         }
       ],
       "rejected": [],
-      "seconds": 591.5,
+      "seconds": 246.5,
       "error": null
     }
   ]
