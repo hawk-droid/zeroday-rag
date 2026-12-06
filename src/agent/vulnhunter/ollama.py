@@ -63,6 +63,15 @@ class Ollama:
             payload["format"] = schema
         return self._post("/api/chat", payload)
 
+    def unload(self, model: str) -> None:
+        """Free the model's runner. Ollama 0.40 with qwen3.5 grows the runner's memory by ~1.5 GB per minute
+        of requests (12-13 GB after ~15 files on a 16 GB laptop); reloading between files resets it and
+        costs only a few seconds."""
+        try:
+            self._post("/api/generate", {"model": model, "keep_alive": 0})
+        except OllamaError:
+            pass
+
     def list_models(self) -> list[str]:
         req = urllib.request.Request(self.host + "/api/tags")
         with urllib.request.urlopen(req, timeout=30) as resp:

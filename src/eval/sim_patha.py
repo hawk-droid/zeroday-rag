@@ -85,6 +85,7 @@ def main() -> None:
         r = client.chat(args.model, [{"role": "system", "content": system}, {"role": "user", "content": user}],
                         num_ctx=args.num_ctx, num_predict=2048, temperature=0.1)
         answer = r["message"]["content"]
+        client.unload(args.model)
         secs = round(time.time() - t0, 1)
         findings = parse(answer)
         exp = sink_lines(src, lab["sink"])

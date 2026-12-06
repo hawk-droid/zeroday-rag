@@ -70,6 +70,7 @@ def main() -> None:
             continue
         path = args.cases / name
         rep = analyze_file(path, client, index, args.model, verify=not args.no_verify)
+        client.unload(args.model)   # Ollama runner memory grows across files otherwise
         exp_lines = sink_lines(path.read_text(encoding="utf-8"), lab["sink"])
         near = lambda l: any(abs(l - e) <= 3 for e in exp_lines)  # noqa: E731
         ok_cwes = accepted(lab["cwe"])

@@ -373,14 +373,16 @@ def build_knowledge(index: Index, cand: dict, code_line: str, lang: str, budget:
         parts.append(cve_hits[0].chunk["text"][:1000])
         used.append(cve_hits[0].chunk["doc"])
     # checks that look protective but do not fit the sink are the most common reason a real bug is dismissed
-    for hit in index.search(f"incomplete defence {query}", k=3, bm25_query=f"incomplete defences {bm25_q}",
-                            kinds={"method"}, per_doc=3):
+    no_note = bool(os.environ.get("VH_NO_DEFENCE_NOTE"))   # experiment switch (ablation)
+    for hit in ([] if no_note else index.search(f"incomplete defence {query}", k=3,
+                                                bm25_query=f"incomplete defences {bm25_q}", kinds={"method"},
+                                                per_doc=3)):
         if "incomplete defences" in hit.chunk["text"][:200]:
             parts.append(hit.chunk["text"][:1200])
             if hit.chunk["doc"] not in used:
                 used.append(hit.chunk["doc"])
             break
-    return "\n\n---\n\n".join(parts)[: budget + 2400], used
+    return "\n\n---\n\n".join(parts)[: budget + (1200 if no_note else 2400)], used
 
 
 _STEP.update({id(TRIAGE_SCHEMA): "triage", id(FINDING_SCHEMA): "analyze", id(VERIFY_SCHEMA): "verify"})
@@ -587,11 +589,13 @@ def scan_path(args, client: Ollama, index: Index) -> int:
         print(f"no source files found in {args.target}", file=sys.stderr)
         return 2
     reports = []
-    for p in files:
+    for i, p in enumerate(files):
         try:
             rep = analyze_file(p, client, index, args.model, verify=not args.no_verify, verbose=args.verbose)
         except OllamaError as e:
             rep = FileReport(str(p), "?", 0, 0, error=str(e))
+        if i + 1 < len(files):
+            client.unload(args.model)   # keeps Ollama's memory flat over many files
         reports.append(rep)
         print(f"{p}: {len(rep.findings)} finding(s) "
               + ", ".join(f"{f['cwe']}@{f.get('line')}" for f in rep.findings) + f"  [{rep.seconds}s]",
