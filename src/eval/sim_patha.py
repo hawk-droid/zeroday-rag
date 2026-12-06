@@ -58,7 +58,7 @@ def main() -> None:
     ap.add_argument("--cases", type=Path, required=True)
     ap.add_argument("--query-mode", choices=["off", "security"], default="security")
     ap.add_argument("--system", type=Path, default=OWUI / "system_prompt.md")
-    ap.add_argument("--num-ctx", type=int, default=8192)
+    ap.add_argument("--num-ctx", type=int, default=12288)
     ap.add_argument("--cpu", action="store_true")
     ap.add_argument("--tag", default="")
     ap.add_argument("--only", default="")

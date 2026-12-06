@@ -180,7 +180,7 @@ def ensure_model(api: Api, base_model: str, knowledge: dict) -> None:
         "params": {
             "system": system,
             "temperature": 0.1,
-            "num_ctx": 8192,
+            "num_ctx": 12288,
             "num_predict": 2048,
             "think": False,
             # 'legacy' = always retrieve from the attached knowledge for every message

@@ -128,7 +128,7 @@ docker run --rm -v "C:\rag:/rag" python:3.12-slim python /rag/openwebui/setup_op
    - System Prompt: paste the content of `openwebui/system_prompt.md`
    - Knowledge: select **VulnHunter KB**
    - Advanced Params: **Function Calling = Legacy** (named *Default* in older versions; it makes Open WebUI search
-     the knowledge for every message), Temperature **0.1**, Context Length (num_ctx) **8192**, Max Tokens
+     the knowledge for every message), Temperature **0.1**, Context Length (num_ctx) **12288**, Max Tokens
      (num_predict) **2048**, Think/Reasoning **Off** → **Save**
 
 ### 1.4 Path B — the agent

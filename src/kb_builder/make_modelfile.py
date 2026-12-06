@@ -20,7 +20,7 @@ def main() -> None:
 # Create with:  ollama create vulnhunter -f Modelfile
 FROM {args.base}
 
-PARAMETER num_ctx 8192
+PARAMETER num_ctx 12288
 PARAMETER temperature 0.1
 PARAMETER num_predict 2048
 
