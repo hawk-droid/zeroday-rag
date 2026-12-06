@@ -164,6 +164,8 @@ authorization or ownership checks), not attacker data flowing into a sink. Answe
    decorator only proves who the user is: it is NOT an ownership check.
 verdict = "confirmed" if 1 and 2 are true and 3 is false; otherwise "rejected". Keep the reason to one sentence."""
 
+RANDOM_CWES = {"CWE-330", "CWE-338", "CWE-331", "CWE-335", "CWE-337", "CWE-340"}
+
 # Weakness classes judged by the property prompt above.
 PROPERTY_CWES = {"CWE-330", "CWE-331", "CWE-335", "CWE-336", "CWE-337", "CWE-338", "CWE-340", "CWE-341", "CWE-342",
                  "CWE-343", "CWE-640", "CWE-798", "CWE-321", "CWE-259", "CWE-327", "CWE-328", "CWE-916"}
@@ -450,8 +452,14 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
                 continue
             f["knowledge_used"] = [Path(u).stem for u in used]
             log(f"[analyze] {f['cwe']}@{f.get('line')}: {f.get('severity')} {f.get('title')}", verbose)
-            # 5. verify
-            if verify:
+            # 5. verify (skipped when the scanner independently sees a non-cryptographic RNG on the same line:
+            # the LLM verifier judged these inconsistently from run to run)
+            weak_rng = f["cwe"] in RANDOM_CWES and any(
+                s.is_sink and abs(s.line - (_int(f.get("line")) or ln)) <= 1 and set(s.cwes) & RANDOM_CWES
+                for s in signals)
+            if weak_rng:
+                f["verification"] = {"verdict": "confirmed", "reason": "scanner: non-cryptographic random generator"}
+            if verify and not weak_rng:
                 prompt = VERIFY_PROPERTY_PROMPT if f["cwe"] in PROPERTY_CWES else VERIFY_PROMPT
                 v = chat_json(client, model, prompt.format(
                     lang=LANG_NAME.get(lang, lang), name=path.name, code=win_code, cwe=f["cwe"], cwe_name=f.get("cwe_name", ""),

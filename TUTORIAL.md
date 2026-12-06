@@ -136,7 +136,7 @@ docker run --rm -v "C:\rag:/rag" python:3.12-slim python /rag/openwebui/setup_op
    - Knowledge: select **VulnHunter KB**
    - Advanced Params: **Function Calling = Legacy** (named *Default* in older versions; it makes Open WebUI search
      the knowledge for every message), Temperature **0.1**, Context Length (num_ctx) **12288**, Max Tokens
-     (num_predict) **2048**, Think/Reasoning **Off** → **Save**
+     (num_predict) **2048**, Think/Reasoning **Off**, Keep Alive **0** → **Save**
 
 ### 1.4 Path B — the agent
 
@@ -319,6 +319,7 @@ CWE/CVE ID so chunks stay self-contained), rebuild the index, and upload the fil
 | `python` opens the Microsoft Store | use `py -3` (the launcher in `vulnhunter.cmd` does this automatically) or install Python from python.org |
 | Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy/Default |
 | Slow on CPU | expected: a 4B model on CPU needs roughly 1–2 minutes per chat answer and several minutes per file for the agent; close other heavy programs |
+| Ollama's memory keeps growing (`llama-server` several GB in Task Manager) | seen with Ollama 0.40 + qwen3.5 when the model stays loaded for many requests. The agent unloads the model after every file and the Open WebUI preset sets `keep_alive` 0 (the model is unloaded after each answer, reloading takes a few seconds). If you created the model by hand, set *Advanced Params → Keep Alive* to `0`, or run `ollama stop qwen3.5:4b-q4_K_M` now and then. |
 | `unknown model architecture` | update Ollama or use the fallback model `qwen3:4b-instruct-2507-q4_K_M` (see 1.2) |
 
 ---
