@@ -134,6 +134,8 @@ _JS = [
     (r"\w+\s*\[\s*\w+\s*\]\s*=\s*\w+\s*\[\s*\w+\s*\]", ["CWE-1321"], "dynamic key assignment"),
     (r"\b(exec|execSync|spawn|spawnSync|execFile)\s*\(", ["CWE-78"], "child_process"),
     (r"(?<![\w.])eval\s*\(|new\s+Function\s*\(|vm\.run\w*\s*\(|setTimeout\s*\(\s*[\"'`]", ["CWE-94", "CWE-95"], "dynamic code"),
+    (r"\b(ejs|Handlebars|handlebars|pug|jade|nunjucks|doT|dot|_|lodash|mustache|Mustache)\.(render|compile|template|renderString)\s*\(",
+     ["CWE-1336", "CWE-94"], "template compiled from string (SSTI if built from input)"),
     (r"\.innerHTML\s*=|\.outerHTML\s*=|document\.write|insertAdjacentHTML|dangerouslySetInnerHTML|v-html|\.html\s*\(", ["CWE-79"], "HTML sink"),
     (r"res\.(send|write|end)\s*\([^)]*(req\.|\+|\$\{)", ["CWE-79"], "response with input"),
     (r"\.(query|raw|execute)\s*\(\s*`[^`]*\$\{|\.(query|raw)\s*\(\s*[\"'][^\"']*[\"']\s*\+", ["CWE-89"], "SQL built from string"),

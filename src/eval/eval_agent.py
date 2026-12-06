@@ -55,6 +55,7 @@ def main() -> None:
     ap.add_argument("--cases", type=Path, default=Path(__file__).parent / "cases")
     ap.add_argument("--no-verify", action="store_true")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--only", default="", help="comma-separated case names (debugging)")
     args = ap.parse_args()
 
     client = Ollama(cpu_only=args.cpu)
@@ -63,7 +64,10 @@ def main() -> None:
 
     rows = []
     t_all = time.time()
+    only = {x.strip() for x in args.only.split(",") if x.strip()}
     for name, lab in labels.items():
+        if only and name not in only:
+            continue
         path = args.cases / name
         rep = analyze_file(path, client, index, args.model, verify=not args.no_verify)
         exp_lines = sink_lines(path.read_text(encoding="utf-8"), lab["sink"])
@@ -82,7 +86,13 @@ def main() -> None:
             status = "OK " if not found else "FP "
         rows.append({"case": name, "vulnerable": lab["vulnerable"], "found": found, "full_hit": full_hit,
                      "cwe_hit": cwe_hit, "line_hit": line_hit, "extra_findings": extra, "seconds": rep.seconds,
-                     "rejected": len(rep.rejected)})
+                     "rejected": len(rep.rejected),
+                     "details": {"findings": [{k: f.get(k) for k in ("cwe", "line", "confidence", "verification")}
+                                              for f in rep.findings],
+                                 "rejected": [{"stage": r["stage"], "cwe": r["candidate"].get("cwe"),
+                                               "line": r["candidate"].get("line"), "reason": r.get("reason"),
+                                               "verification": r.get("verification")} for r in rep.rejected],
+                                 "llm": rep.llm}})
         print(f"{status} {name:22s} found={found} expected={lab['cwe'][:2]}@{exp_lines} extra={extra} {rep.seconds}s",
               flush=True)
 

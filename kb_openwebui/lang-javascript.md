@@ -46,6 +46,16 @@ app.get("/convert", (req, res) => {
 });
 ```
 
+### JavaScript: server-side template injection (CWE-1336, CWE-94)
+Template engines compile their template text into JavaScript, so a template that *contains* user input lets the attacker write template code: `<%= process.mainModule.require('child_process').execSync('id') %>` in EJS, `{{#with}}`/constructor tricks in Handlebars, `#{}` in Pug, `${}` in lodash `_.template`. This is remote code execution on the server, not just XSS. Sinks: `ejs.render(str)`, `ejs.compile(str)`, `Handlebars.compile(str)`, `pug.render(str)` / `pug.compile(str)`, `_.template(str)`, `nunjucks.renderString(str)`, `doT.template(str)`, when `str` was built from request data (concatenation, `.replace()`, template literals). Data passed as the *variables* object (`ejs.render(fixedTemplate, {name: req.body.name})`) is safe; only the template text matters. Fix: keep templates as fixed files or constants and pass user data only as variables; never splice input into template source.
+
+Vulnerable:
+```javascript
+const tpl = LAYOUT.replace("{{MSG}}", req.body.message);   // user text becomes template code
+res.send(ejs.render(tpl, { user }));
+```
+Fixed: `res.send(ejs.render(LAYOUT_WITH_MSG_VAR, { user, message: req.body.message }))` with `<%= message %>` in the layout.
+
 ### JavaScript: SQL and NoSQL injection (CWE-89, CWE-943)
 SQL: template literals in queries (`db.query(\`SELECT * FROM u WHERE id = ${id}\`)`), `sequelize.query` with concatenation, `knex.raw`. Use placeholders (`db.query("... WHERE id = ?", [id])`). NoSQL: passing `req.body` fields straight into MongoDB queries, e.g. `User.findOne({user: req.body.user, pass: req.body.pass})` where `pass` is `{"$ne": null}` bypasses login; `$where` with JavaScript strings; `$regex` from input. Fix: cast to strings (`String(x)`), schema validation, `mongo-sanitize`.
 

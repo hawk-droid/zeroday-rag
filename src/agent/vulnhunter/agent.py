@@ -157,6 +157,7 @@ class FileReport:
     rejected: list[dict] = field(default_factory=list)
     seconds: float = 0.0
     error: str | None = None
+    llm: dict = field(default_factory=dict)   # per step: calls, prompt/gen tokens and seconds
 
 
 def numbered(code_lines: list[str], start: int = 1) -> str:
@@ -209,9 +210,18 @@ def merge_candidates(cands: list[dict]) -> list[dict]:
 _STEP: dict[int, str] = {}
 
 
-def chat_json(client: Ollama, model: str, prompt: str, schema: dict, num_predict: int = 1024) -> dict:
+def chat_json(client: Ollama, model: str, prompt: str, schema: dict, num_predict: int = 1024,
+              stats: dict | None = None) -> dict:
     r = client.chat(model, [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}],
                     schema=schema, num_ctx=NUM_CTX, num_predict=num_predict)
+    if stats is not None:
+        st = stats.setdefault(_STEP.get(id(schema), "?"), {"calls": 0, "prompt_tok": 0, "prompt_s": 0.0,
+                                                            "gen_tok": 0, "gen_s": 0.0})
+        st["calls"] += 1
+        st["prompt_tok"] += r.get("prompt_eval_count", 0)
+        st["prompt_s"] = round(st["prompt_s"] + r.get("prompt_eval_duration", 0) / 1e9, 2)
+        st["gen_tok"] += r.get("eval_count", 0)
+        st["gen_s"] = round(st["gen_s"] + r.get("eval_duration", 0) / 1e9, 2)
     if os.environ.get("VH_PROFILE"):
         print(f"    [llm] {_STEP.get(id(schema), '?')}: prompt {r.get('prompt_eval_count', 0)} tok "
               f"{r.get('prompt_eval_duration', 0) / 1e9:.1f}s, gen {r.get('eval_count', 0)} tok "
@@ -282,7 +292,7 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
         # 2. triage
         tri = chat_json(client, model, TRIAGE_PROMPT.format(
             lang=LANG_NAME.get(lang, lang), name=path.name, signals=summarize(win_signals),
-            code=win_code, max_c=MAX_CANDIDATES), TRIAGE_SCHEMA, num_predict=900)
+            code=win_code, max_c=MAX_CANDIDATES), TRIAGE_SCHEMA, num_predict=900, stats=rep.llm)
         cands = [c for c in tri.get("candidates", []) if isinstance(c, dict)][:MAX_CANDIDATES]
         if not cands:  # recall safety net: fall back to the strongest scanner sinks
             seen = set()
@@ -309,7 +319,7 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
             f = chat_json(client, model, ANALYZE_PROMPT.format(
                 knowledge=knowledge, lang=LANG_NAME.get(lang, lang), name=path.name, code=win_code, line=ln,
                 cwe=cand.get("cwe", ""), reason=cand.get("reason", ""), sink=cand.get("sink", ""),
-                source=cand.get("source", "")), FINDING_SCHEMA, num_predict=1200)
+                source=cand.get("source", "")), FINDING_SCHEMA, num_predict=1200, stats=rep.llm)
             if not f or not f.get("vulnerable"):
                 log(f"[analyze] {cand.get('cwe')}@{ln}: not vulnerable", verbose)
                 rep.rejected.append({"candidate": cand, "stage": "analyze", "reason": f.get("root_cause", "")})
@@ -322,11 +332,13 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
                 v = chat_json(client, model, VERIFY_PROMPT.format(
                     lang=LANG_NAME.get(lang, lang), name=path.name, code=win_code, cwe=f["cwe"], cwe_name=f.get("cwe_name", ""),
                     line=f.get("line"), root_cause=f.get("root_cause", ""), source=f.get("source", ""),
-                    sink=f.get("sink", "")), VERIFY_SCHEMA, num_predict=500)
+                    sink=f.get("sink", "")), VERIFY_SCHEMA, num_predict=500, stats=rep.llm)
                 f["verification"] = v
                 if v.get("verdict") == "rejected":
                     log(f"[verify] rejected: {v.get('reason', '')[:120]}", verbose)
-                    rep.rejected.append({"candidate": cand, "stage": "verify", "reason": v.get("reason", "")})
+                    rep.rejected.append({"candidate": cand, "stage": "verify", "reason": v.get("reason", ""),
+                                         "finding": {k: f.get(k) for k in ("cwe", "line", "source", "sink")},
+                                         "verification": v})
                     continue
                 log("[verify] confirmed", verbose)
             rep.findings.append(f)

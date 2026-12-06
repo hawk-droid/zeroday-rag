@@ -1,0 +1,17 @@
+{
+  "http_headers.c": {"vulnerable": true, "cwe": ["CWE-121", "CWE-120", "CWE-787", "CWE-119"], "sink": ["*dst++ = *value++", "copy_header_value(r->host"]},
+  "image_index.c": {"vulnerable": true, "cwe": ["CWE-190", "CWE-680", "CWE-131", "CWE-122", "CWE-787"], "sink": ["uint32_t bytes = count *", "malloc(bytes)", "read_entry(f, &entries[i])"]},
+  "kvcache.c": {"vulnerable": true, "cwe": ["CWE-416", "CWE-415", "CWE-763", "CWE-825"], "sink": ["if (cache_set(new_key, it->value) < 0)"]},
+  "report_service.py": {"vulnerable": true, "cwe": ["CWE-78", "CWE-77", "CWE-88"], "sink": ["cmd = f\"pandoc", "subprocess.run(cmd, shell=True"]},
+  "billing_api.py": {"vulnerable": true, "cwe": ["CWE-639", "CWE-862", "CWE-863", "CWE-285", "CWE-284"], "sink": ["inv = db.execute(\"SELECT id, status FROM invoices", "UPDATE invoices SET card_token", "def update_payment_method"]},
+  "plugin_installer.py": {"vulnerable": true, "cwe": ["CWE-22", "CWE-23", "CWE-73"], "sink": ["dest = os.path.join(target, info.filename)", "open(dest, \"wb\")"]},
+  "ImportController.java": {"vulnerable": true, "cwe": ["CWE-611", "CWE-776"], "sink": ["builder.parse(in)", "DocumentBuilderFactory.newInstance()"]},
+  "CustomerDao.java": {"vulnerable": true, "cwe": ["CWE-89"], "sink": ["String sql = \"SELECT id, name, email, city FROM customers WHERE name LIKE", "st.executeQuery(sql)"]},
+  "account.php": {"vulnerable": true, "cwe": ["CWE-502"], "sink": "unserialize(base64_decode"},
+  "gateway.js": {"vulnerable": true, "cwe": ["CWE-347", "CWE-345", "CWE-287", "CWE-290"], "sink": "jwt.decode(token)"},
+  "inventory.go": {"vulnerable": true, "cwe": ["CWE-89"], "sink": ["query := fmt.Sprintf", "rows, err := db.Query(query)"]},
+  "clean_tlv.c": {"vulnerable": false, "cwe": [], "sink": null},
+  "clean_attachments.py": {"vulnerable": false, "cwe": [], "sink": null},
+  "CleanOrderService.java": {"vulnerable": false, "cwe": [], "sink": null},
+  "clean_webhook.js": {"vulnerable": false, "cwe": [], "sink": null}
+}
