@@ -1,0 +1,677 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "8/9",
+    "cwe_correct": "8/9",
+    "line_correct": "8/9",
+    "clean_files_with_findings": "0/3",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 22.3,
+    "total_seconds": 268.0
+  },
+  "rows": [
+    {
+      "case": "go_report.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.4,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-89",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code directly interpolates unvalidated user input from the URL query string into an SQL query without using parameterized statements or any other sanitization."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 560,
+            "prompt_s": 1.81,
+            "gen_tok": 78,
+            "gen_s": 1.32
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2117,
+            "prompt_s": 7.22,
+            "gen_tok": 260,
+            "gen_s": 4.87
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 633,
+            "prompt_s": 2.19,
+            "gen_tok": 79,
+            "gen_s": 1.63
+          }
+        }
+      }
+    },
+    {
+      "case": "c_session_cache.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-193",
+          10
+        ],
+        [
+          "CWE-1287",
+          12
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 2,
+      "seconds": 38.4,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-193",
+            "line": 10,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The function accepts an unvalidated user-controlled string and copies it into a fixed-size buffer without ensuring null termination if the input is exactly 32 bytes long."
+            }
+          },
+          {
+            "cwe": "CWE-1287",
+            "line": 12,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The integer `uid` is directly controlled by the attacker via the function argument and passed to the sink without any bounds checking or validation against a safe range."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 685,
+            "prompt_s": 2.24,
+            "gen_tok": 105,
+            "gen_s": 1.8
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4538,
+            "prompt_s": 15.56,
+            "gen_tok": 571,
+            "gen_s": 10.45
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1253,
+            "prompt_s": 4.4,
+            "gen_tok": 167,
+            "gen_s": 3.3
+          }
+        }
+      }
+    },
+    {
+      "case": "c_logger.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-134",
+          9
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.0,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-134",
+            "line": 9,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The user-controlled 'username' is directly concatenated into the format string argument passed to vfprintf without any validation or sanitization."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 478,
+            "prompt_s": 1.58,
+            "gen_tok": 94,
+            "gen_s": 1.55
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1959,
+            "prompt_s": 6.71,
+            "gen_tok": 301,
+            "gen_s": 5.54
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 572,
+            "prompt_s": 1.77,
+            "gen_tok": 77,
+            "gen_s": 1.5
+          }
+        }
+      }
+    },
+    {
+      "case": "py_import_cfg.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          10
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.5,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-502",
+            "line": 10,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code deserializes user-controlled YAML input using the unsafe `yaml.Loader` without any validation or allow-listing of tags."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 408,
+            "prompt_s": 1.35,
+            "gen_tok": 59,
+            "gen_s": 1.02
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2089,
+            "prompt_s": 7.22,
+            "gen_tok": 253,
+            "gen_s": 4.54
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 449,
+            "prompt_s": 1.55,
+            "gen_tok": 78,
+            "gen_s": 1.48
+          }
+        }
+      }
+    },
+    {
+      "case": "php_prefs.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          10
+        ],
+        [
+          "CWE-78",
+          6
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 1,
+      "seconds": 34.2,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-502",
+            "line": 10,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code deserializes attacker-controlled data from a cookie without any allow-list validation to restrict instantiable classes."
+            }
+          },
+          {
+            "cwe": "CWE-78",
+            "line": 6,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker can control the serialized data via the cookie, which is untrustedly deserialized and directly written to a world-writable temporary file without any validation or sanitization."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 503,
+            "prompt_s": 1.59,
+            "gen_tok": 175,
+            "gen_s": 2.9
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 3926,
+            "prompt_s": 13.46,
+            "gen_tok": 505,
+            "gen_s": 9.22
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 963,
+            "prompt_s": 3.09,
+            "gen_tok": 159,
+            "gen_s": 3.28
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaBackup.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          8
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.3,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-78",
+            "line": 8,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker can control the 'database' parameter via HTTP request and it is directly concatenated into the command string without any validation or sanitization before execution."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 472,
+            "prompt_s": 1.58,
+            "gen_tok": 114,
+            "gen_s": 1.92
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2056,
+            "prompt_s": 7.22,
+            "gen_tok": 284,
+            "gen_s": 5.04
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 498,
+            "prompt_s": 1.55,
+            "gen_tok": 80,
+            "gen_s": 1.58
+          }
+        }
+      }
+    },
+    {
+      "case": "js_login.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-943",
+          10
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 23.5,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-943",
+            "line": 10,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code directly inserts unvalidated user input into a MongoDB query without any sanitization or schema enforcement, leaving it vulnerable to injection attacks."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 535,
+            "prompt_s": 1.8,
+            "gen_tok": 360,
+            "gen_s": 5.91
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2145,
+            "prompt_s": 7.32,
+            "gen_tok": 262,
+            "gen_s": 4.75
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 567,
+            "prompt_s": 1.77,
+            "gen_tok": 77,
+            "gen_s": 1.56
+          }
+        }
+      }
+    },
+    {
+      "case": "py_api_auth.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-347",
+          10
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 28.6,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-347",
+            "line": 10,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code explicitly disables signature verification for JWT tokens by setting verify_signature to False, allowing any token string to be accepted."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-22",
+            "line": 5,
+            "reason": "The code reads a secret key from a file using `open()` without any input validation or sanitization, which is not path traversal but rather insecure credential handling.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 545,
+            "prompt_s": 1.8,
+            "gen_tok": 104,
+            "gen_s": 1.75
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 3526,
+            "prompt_s": 12.04,
+            "gen_tok": 504,
+            "gen_s": 9.27
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 547,
+            "prompt_s": 1.77,
+            "gen_tok": 74,
+            "gen_s": 1.51
+          }
+        }
+      }
+    },
+    {
+      "case": "c_spool.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-367",
+          14
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 24.0,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-367",
+            "line": 14,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code checks file permissions before opening the file for writing, but these operations are not atomic and can be interrupted by other processes."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 586,
+            "prompt_s": 1.97,
+            "gen_tok": 318,
+            "gen_s": 5.21
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2064,
+            "prompt_s": 7.22,
+            "gen_tok": 318,
+            "gen_s": 5.76
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 610,
+            "prompt_s": 1.95,
+            "gen_tok": 78,
+            "gen_s": 1.48
+          }
+        }
+      }
+    },
+    {
+      "case": "py_notes_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 13.4,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-639",
+            "line": 8,
+            "reason": "The code properly validates the input type using Flask's `<int:...>` converter and includes an ownership check (`owner_id == current_user.id`).",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 481,
+            "prompt_s": 1.58,
+            "gen_tok": 68,
+            "gen_s": 1.16
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1821,
+            "prompt_s": 6.23,
+            "gen_tok": 216,
+            "gen_s": 4.13
+          }
+        }
+      }
+    },
+    {
+      "case": "c_banner_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 14.8,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-120",
+            "line": 6,
+            "reason": "The code uses snprintf with a format specifier that limits the copied string to 40 characters, which is safely within the 80-byte buffer.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 422,
+            "prompt_s": 1.35,
+            "gen_tok": 110,
+            "gen_s": 1.84
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2153,
+            "prompt_s": 7.33,
+            "gen_tok": 210,
+            "gen_s": 4.07
+          }
+        }
+      }
+    },
+    {
+      "case": "js_static_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 15.9,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-22",
+            "line": 10,
+            "reason": "The code properly resolves the path and verifies it starts with the base directory using `path.resolve` and `startsWith`, which neutralizes relative path traversal attempts like `../`. While symlinks could theoretically bypass this if they point outside the base, the primary path traversal risk is mitigated by the logic.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 503,
+            "prompt_s": 1.59,
+            "gen_tok": 90,
+            "gen_s": 1.52
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2098,
+            "prompt_s": 7.24,
+            "gen_tok": 279,
+            "gen_s": 5.25
+          }
+        }
+      }
+    }
+  ]
+}

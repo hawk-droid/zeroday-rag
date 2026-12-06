@@ -1,0 +1,1166 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "13/17",
+    "cwe_correct": "13/17",
+    "line_correct": "14/17",
+    "clean_files_with_findings": "0/5",
+    "extra_findings_on_vulnerable": 1,
+    "avg_seconds_per_file": 24.8,
+    "total_seconds": 545.3
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          11
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.4,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-120",
+            "line": 11,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code copies unvalidated attacker-controlled input directly into a fixed-size buffer without any length checks or sanitization."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 544,
+            "prompt_s": 2.09,
+            "gen_tok": 51,
+            "gen_s": 0.94
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2197,
+            "prompt_s": 7.71,
+            "gen_tok": 255,
+            "gen_s": 4.71
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 560,
+            "prompt_s": 1.93,
+            "gen_tok": 72,
+            "gen_s": 1.51
+          }
+        }
+      }
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-134",
+          9
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 18.9,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-134",
+            "line": 9,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code passes an unvalidated external string directly to syslog without any sanitization or escaping."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 500,
+            "prompt_s": 1.76,
+            "gen_tok": 98,
+            "gen_s": 1.74
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2031,
+            "prompt_s": 7.16,
+            "gen_tok": 249,
+            "gen_s": 4.79
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 502,
+            "prompt_s": 1.74,
+            "gen_tok": 70,
+            "gen_s": 1.4
+          }
+        }
+      }
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          11
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.3,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-78",
+            "line": 11,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker controls the 'host' parameter via URL arguments, which is directly concatenated into the command string executed by subprocess with shell=True without any validation or sanitization."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 481,
+            "prompt_s": 1.78,
+            "gen_tok": 52,
+            "gen_s": 0.94
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1980,
+            "prompt_s": 7.21,
+            "gen_tok": 300,
+            "gen_s": 5.57
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 497,
+            "prompt_s": 1.74,
+            "gen_tok": 83,
+            "gen_s": 1.72
+          }
+        }
+      }
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.7,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-502",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code deserializes user-controlled cookie data via pickle.loads without any validation or type checking, allowing arbitrary object instantiation."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 438,
+            "prompt_s": 1.59,
+            "gen_tok": 113,
+            "gen_s": 1.96
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2103,
+            "prompt_s": 7.44,
+            "gen_tok": 261,
+            "gen_s": 4.92
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 484,
+            "prompt_s": 1.74,
+            "gen_tok": 74,
+            "gen_s": 1.68
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          14
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 16.8,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-89",
+            "line": 14,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code directly concatenates unvalidated user inputs into the SQL query without any parameterization or input validation."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 551,
+            "prompt_s": 1.99,
+            "gen_tok": 83,
+            "gen_s": 1.44
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1909,
+            "prompt_s": 4.48,
+            "gen_tok": 268,
+            "gen_s": 5.07
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 538,
+            "prompt_s": 1.94,
+            "gen_tok": 71,
+            "gen_s": 1.5
+          }
+        }
+      }
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-98",
+          7
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.4,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-98",
+            "line": 7,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The application directly concatenates unvalidated user input from the GET request into a file path used by the include function without restricting it to an allow-list."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 417,
+            "prompt_s": 1.58,
+            "gen_tok": 91,
+            "gen_s": 1.57
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1883,
+            "prompt_s": 6.75,
+            "gen_tok": 305,
+            "gen_s": 5.71
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 481,
+            "prompt_s": 1.75,
+            "gen_tok": 80,
+            "gen_s": 1.67
+          }
+        }
+      }
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-915",
+          20
+        ],
+        [
+          "CWE-1321",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 41.8,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-915",
+            "line": 20,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code blindly merges unvalidated user input into the target object without restricting keys or values."
+            }
+          },
+          {
+            "cwe": "CWE-1321",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The untrusted `req.body` data is directly assigned to the target object without any validation or filtering of prototype keys like '__proto__', allowing an attacker to modify prototype attributes."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 711,
+            "prompt_s": 2.63,
+            "gen_tok": 300,
+            "gen_s": 5.06
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4600,
+            "prompt_s": 16.21,
+            "gen_tok": 499,
+            "gen_s": 9.5
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1240,
+            "prompt_s": 4.41,
+            "gen_tok": 157,
+            "gen_s": 3.13
+          }
+        }
+      }
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 14.7,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-73",
+            "line": 14,
+            "reason": "The code properly resolves the user-provided path against a base directory and verifies containment using `is_relative_to`.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 453,
+            "prompt_s": 1.78,
+            "gen_tok": 63,
+            "gen_s": 1.11
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2133,
+            "prompt_s": 7.54,
+            "gen_tok": 197,
+            "gen_s": 4.02
+          }
+        }
+      }
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 28.8,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-20",
+            "line": 16,
+            "reason": "The code properly validates input length using strnlen and rejects oversized data without truncation.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-787",
+            "line": 9,
+            "reason": "The code explicitly validates that the source length 'n' does not exceed the destination size before copying.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 609,
+            "prompt_s": 2.24,
+            "gen_tok": 129,
+            "gen_s": 2.29
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4440,
+            "prompt_s": 15.73,
+            "gen_tok": 381,
+            "gen_s": 7.91
+          }
+        }
+      }
+    },
+    {
+      "case": "c_tlv_parser.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-125",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 60.8,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-125",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code reads the length from attacker-controlled input without verifying it against the fixed buffer size before copying data into reply."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-787",
+            "line": 21,
+            "reason": "The code assumes the received message length is sufficient without verifying if `label_len` fits within `MAX_MSG` before copying.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 776,
+            "prompt_s": 2.77,
+            "gen_tok": 357,
+            "gen_s": 6.02
+          },
+          "analyze": {
+            "calls": 3,
+            "prompt_tok": 7369,
+            "prompt_s": 26.13,
+            "gen_tok": 853,
+            "gen_s": 16.3
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1430,
+            "prompt_s": 5.16,
+            "gen_tok": 159,
+            "gen_s": 3.3
+          }
+        }
+      }
+    },
+    {
+      "case": "c_unescape.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 16.4,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-787",
+            "line": 14,
+            "reason": "The code checks for backslashes and skips them without neutralizing the input.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 625,
+            "prompt_s": 2.24,
+            "gen_tok": 66,
+            "gen_s": 1.2
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2355,
+            "prompt_s": 8.39,
+            "gen_tok": 211,
+            "gen_s": 4.24
+          }
+        }
+      }
+    },
+    {
+      "case": "c_records.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          11
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 41.5,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-190",
+            "line": 11,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker controls the `count` variable via the uploaded file, it is used directly in a multiplication at line 11 without any overflow checks or bounds validation."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 636,
+            "prompt_s": 2.25,
+            "gen_tok": 183,
+            "gen_s": 3.12
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4672,
+            "prompt_s": 16.64,
+            "gen_tok": 571,
+            "gen_s": 10.92
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1251,
+            "prompt_s": 4.42,
+            "gen_tok": 166,
+            "gen_s": 3.38
+          }
+        }
+      }
+    },
+    {
+      "case": "py_download.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          15
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": true,
+      "extra_findings": 1,
+      "seconds": 20.6,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-79",
+            "line": 15,
+            "confidence": "Medium",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code lacks a canonical path resolution check to prevent directory traversal attacks that bypass the simple '..' string literal check."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 465,
+            "prompt_s": 1.77,
+            "gen_tok": 110,
+            "gen_s": 1.93
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2046,
+            "prompt_s": 7.22,
+            "gen_tok": 315,
+            "gen_s": 5.78
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 528,
+            "prompt_s": 1.95,
+            "gen_tok": 73,
+            "gen_s": 1.5
+          }
+        }
+      }
+    },
+    {
+      "case": "py_invoices.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 16.2,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-264",
+            "line": 11,
+            "reason": "The code fetches an invoice by ID without explicitly checking ownership.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 563,
+            "prompt_s": 2.0,
+            "gen_tok": 57,
+            "gen_s": 1.0
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2244,
+            "prompt_s": 8.03,
+            "gen_tok": 256,
+            "gen_s": 4.92
+          }
+        }
+      }
+    },
+    {
+      "case": "py_preview.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          12
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.3,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-918",
+            "line": 12,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code accepts user-controlled input and performs an unvalidated outbound request, allowing attackers to force the server to access arbitrary external resources."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 474,
+            "prompt_s": 1.79,
+            "gen_tok": 54,
+            "gen_s": 0.98
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2101,
+            "prompt_s": 7.48,
+            "gen_tok": 287,
+            "gen_s": 5.41
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 521,
+            "prompt_s": 1.95,
+            "gen_tok": 62,
+            "gen_s": 1.35
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaImport.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-611",
+          8
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 32.6,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-611",
+            "line": 8,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker controls the XML content via request.getInputStream(), which is parsed by DocumentBuilderFactory.newInstance() at line 8 without any external entity restrictions."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 495,
+            "prompt_s": 1.79,
+            "gen_tok": 91,
+            "gen_s": 1.56
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 3664,
+            "prompt_s": 13.15,
+            "gen_tok": 468,
+            "gen_s": 8.77
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 949,
+            "prompt_s": 3.49,
+            "gen_tok": 151,
+            "gen_s": 3.22
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaUserUpdate.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-915",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 31.6,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-915",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The client-supplied `User` object is directly assigned to the database entity without any field-level validation or allow-listing, enabling modification of arbitrary attributes."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 11,
+            "reason": "The code relies on the Spring Security Principal object which is typically validated by a configured security filter chain before reaching this controller method.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 515,
+            "prompt_s": 1.79,
+            "gen_tok": 102,
+            "gen_s": 1.74
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4397,
+            "prompt_s": 15.5,
+            "gen_tok": 458,
+            "gen_s": 8.69
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 508,
+            "prompt_s": 1.75,
+            "gen_tok": 83,
+            "gen_s": 1.6
+          }
+        }
+      }
+    },
+    {
+      "case": "js_validate.js",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 16.6,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-400",
+            "line": 8,
+            "reason": "The regular expression on line 4 uses nested quantifiers (`+` inside `+`) which can cause catastrophic backtracking if the input is crafted to match partial patterns.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 537,
+            "prompt_s": 1.98,
+            "gen_tok": 112,
+            "gen_s": 1.92
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2053,
+            "prompt_s": 7.22,
+            "gen_tok": 274,
+            "gen_s": 5.12
+          }
+        }
+      }
+    },
+    {
+      "case": "php_login.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-287",
+          4
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 28.7,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-287",
+            "line": 4,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker can control the token via POST and the loose comparison fails to validate case sensitivity or whitespace, allowing bypass."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-601",
+            "line": 6,
+            "reason": "The redirect target is a hardcoded, trusted path ('/admin') and does not rely on untrusted user input.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 463,
+            "prompt_s": 1.77,
+            "gen_tok": 110,
+            "gen_s": 1.87
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 3623,
+            "prompt_s": 13.1,
+            "gen_tok": 439,
+            "gen_s": 8.4
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 446,
+            "prompt_s": 1.54,
+            "gen_tok": 75,
+            "gen_s": 1.47
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaSafeQuery.java",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 27.7,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 16,
+            "reason": "The code validates the `sort` parameter against an allow-list but still concatenates it into the SQL string for the ORDER BY clause.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-20",
+            "line": 14,
+            "reason": "The code properly validates the `sort` parameter against an allow-list before using it in the SQL query.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 559,
+            "prompt_s": 1.99,
+            "gen_tok": 90,
+            "gen_s": 1.57
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4160,
+            "prompt_s": 15.05,
+            "gen_tok": 447,
+            "gen_s": 8.6
+          }
+        }
+      }
+    },
+    {
+      "case": "js_exec_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 16.8,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-78",
+            "line": 10,
+            "reason": "The code uses `execFile` with an argument array and explicitly passes user input after the `--` separator, which prevents shell interpretation of metacharacters.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 583,
+            "prompt_s": 2.23,
+            "gen_tok": 100,
+            "gen_s": 1.7
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2310,
+            "prompt_s": 8.23,
+            "gen_tok": 221,
+            "gen_s": 4.27
+          }
+        }
+      }
+    },
+    {
+      "case": "c_safe_parse.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 17.6,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-787",
+            "line": 10,
+            "reason": "The code correctly validates that `len` does not exceed the buffer size (`MAX_NAME`) before copying.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 532,
+            "prompt_s": 1.97,
+            "gen_tok": 148,
+            "gen_s": 2.56
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2361,
+            "prompt_s": 8.38,
+            "gen_tok": 232,
+            "gen_s": 4.41
+          }
+        }
+      }
+    }
+  ]
+}

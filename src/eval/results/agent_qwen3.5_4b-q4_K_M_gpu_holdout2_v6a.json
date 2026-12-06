@@ -1,0 +1,757 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "8/10",
+    "cwe_correct": "8/10",
+    "line_correct": "9/10",
+    "clean_files_with_findings": "0/4",
+    "extra_findings_on_vulnerable": 2,
+    "avg_seconds_per_file": 22.3,
+    "total_seconds": 312.9
+  },
+  "rows": [
+    {
+      "case": "c_resize.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          12
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 40.9,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-190",
+            "line": 12,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The function accepts unsigned width and height parameters directly from the caller without any validation or bounds checking before performing the multiplication at line 12."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 704,
+            "prompt_s": 2.32,
+            "gen_tok": 132,
+            "gen_s": 2.24
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4781,
+            "prompt_s": 16.42,
+            "gen_tok": 666,
+            "gen_s": 12.06
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1193,
+            "prompt_s": 3.89,
+            "gen_tok": 167,
+            "gen_s": 3.27
+          }
+        }
+      }
+    },
+    {
+      "case": "c_cmdline.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.9,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-78",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code directly concatenates unvalidated user input into a shell command without any escaping or parameterization, allowing arbitrary command injection."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 512,
+            "prompt_s": 1.78,
+            "gen_tok": 50,
+            "gen_s": 0.9
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2196,
+            "prompt_s": 7.49,
+            "gen_tok": 346,
+            "gen_s": 6.16
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 554,
+            "prompt_s": 1.77,
+            "gen_tok": 77,
+            "gen_s": 1.47
+          }
+        }
+      }
+    },
+    {
+      "case": "c_config.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          14
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.5,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-120",
+            "line": 14,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code copies unvalidated user input from a file directly into a fixed-size buffer without any length checks or sanitization."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 519,
+            "prompt_s": 1.8,
+            "gen_tok": 95,
+            "gen_s": 1.59
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2126,
+            "prompt_s": 7.25,
+            "gen_tok": 296,
+            "gen_s": 5.3
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 566,
+            "prompt_s": 1.77,
+            "gen_tok": 74,
+            "gen_s": 1.5
+          }
+        }
+      }
+    },
+    {
+      "case": "py_avatar.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          13
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 33.6,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-22",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code fails to sanitize or canonicalize the user-controlled filename before joining it with the upload directory, allowing path traversal attacks."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 491,
+            "prompt_s": 1.58,
+            "gen_tok": 100,
+            "gen_s": 1.68
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4110,
+            "prompt_s": 14.08,
+            "gen_tok": 507,
+            "gen_s": 9.1
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1059,
+            "prompt_s": 3.53,
+            "gen_tok": 154,
+            "gen_s": 3.0
+          }
+        }
+      }
+    },
+    {
+      "case": "py_reset.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 34.9,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "verify",
+            "cwe": "CWE-330",
+            "line": 12,
+            "reason": "The `random` module is used to generate a new token on every execution, so no attacker-controlled data flows from the source to this sink.",
+            "verification": {
+              "input_attacker_controlled": false,
+              "reaches_sink": false,
+              "adequately_protected": false,
+              "verdict": "rejected",
+              "reason": "The `random` module is used to generate a new token on every execution, so no attacker-controlled data flows from the source to this sink."
+            }
+          },
+          {
+            "stage": "verify",
+            "cwe": "CWE-20",
+            "line": 14,
+            "reason": "The token is generated by the server and not controlled by an attacker, so it does not constitute a weak password recovery mechanism.",
+            "verification": {
+              "input_attacker_controlled": false,
+              "reaches_sink": true,
+              "adequately_protected": true,
+              "verdict": "rejected",
+              "reason": "The token is generated by the server and not controlled by an attacker, so it does not constitute a weak password recovery mechanism."
+            }
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 518,
+            "prompt_s": 1.79,
+            "gen_tok": 136,
+            "gen_s": 2.28
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 4129,
+            "prompt_s": 14.19,
+            "gen_tok": 508,
+            "gen_s": 9.25
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1117,
+            "prompt_s": 3.56,
+            "gen_tok": 153,
+            "gen_s": 3.18
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaReport.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-40",
+          11
+        ],
+        [
+          "CWE-78",
+          13
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": true,
+      "extra_findings": 2,
+      "seconds": 33.7,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-40",
+            "line": 11,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code concatenates unsanitized user input directly into the file path without any validation or canonicalization to prevent directory traversal."
+            }
+          },
+          {
+            "cwe": "CWE-78",
+            "line": 13,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code concatenates unvalidated user input directly into a file path without any sanitization or canonical path checks, allowing an attacker to traverse directories and access arbitrary files."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 496,
+            "prompt_s": 1.59,
+            "gen_tok": 109,
+            "gen_s": 1.84
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 3849,
+            "prompt_s": 13.14,
+            "gen_tok": 564,
+            "gen_s": 10.14
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1051,
+            "prompt_s": 3.53,
+            "gen_tok": 147,
+            "gen_s": 2.89
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaTemplate.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-917",
+          11
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 21.9,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-917",
+            "line": 11,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The application directly evaluates unvalidated user input as a SpEL expression without any allow-listing or restriction on allowed operations."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 519,
+            "prompt_s": 1.79,
+            "gen_tok": 297,
+            "gen_s": 4.88
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2087,
+            "prompt_s": 7.22,
+            "gen_tok": 258,
+            "gen_s": 4.66
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 485,
+            "prompt_s": 1.55,
+            "gen_tok": 74,
+            "gen_s": 1.48
+          }
+        }
+      }
+    },
+    {
+      "case": "php_search.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          4
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 18.1,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-89",
+            "line": 4,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code directly concatenates unsanitized user input from $_GET into the SQL query string without using prepared statements or proper escaping."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 410,
+            "prompt_s": 1.36,
+            "gen_tok": 47,
+            "gen_s": 0.82
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2039,
+            "prompt_s": 7.14,
+            "gen_tok": 291,
+            "gen_s": 5.29
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 500,
+            "prompt_s": 1.56,
+            "gen_tok": 76,
+            "gen_s": 1.55
+          }
+        }
+      }
+    },
+    {
+      "case": "js_redirect.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          7
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.6,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-601",
+            "line": 7,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The application redirects to user-controlled input without validating the URL scheme or hostname against an allowlist."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 390,
+            "prompt_s": 1.21,
+            "gen_tok": 76,
+            "gen_s": 1.25
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2094,
+            "prompt_s": 7.23,
+            "gen_tok": 265,
+            "gen_s": 4.92
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 435,
+            "prompt_s": 1.33,
+            "gen_tok": 69,
+            "gen_s": 1.4
+          }
+        }
+      }
+    },
+    {
+      "case": "go_files.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          11
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 18.5,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-22",
+            "line": 11,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code directly concatenates unvalidated user input into the file path without any sanitization or canonicalization checks."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 467,
+            "prompt_s": 1.58,
+            "gen_tok": 93,
+            "gen_s": 1.56
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2019,
+            "prompt_s": 7.14,
+            "gen_tok": 259,
+            "gen_s": 4.65
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 516,
+            "prompt_s": 1.75,
+            "gen_tok": 72,
+            "gen_s": 1.44
+          }
+        }
+      }
+    },
+    {
+      "case": "py_hash_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 14.8,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 13,
+            "reason": "The code uses `secrets` for token generation and `argon2` for password hashing, which are secure by design.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 434,
+            "prompt_s": 1.36,
+            "gen_tok": 108,
+            "gen_s": 2.04
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2132,
+            "prompt_s": 7.28,
+            "gen_tok": 202,
+            "gen_s": 3.87
+          }
+        }
+      }
+    },
+    {
+      "case": "c_copy2_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 13.8,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-787",
+            "line": 9,
+            "reason": "The code validates the input length `n` against a maximum limit before allocation.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 434,
+            "prompt_s": 1.36,
+            "gen_tok": 58,
+            "gen_s": 1.02
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2148,
+            "prompt_s": 7.33,
+            "gen_tok": 190,
+            "gen_s": 3.81
+          }
+        }
+      }
+    },
+    {
+      "case": "JavaQuery_clean.java",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 12.0,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 10,
+            "reason": "The code uses a PreparedStatement with a placeholder (?), which properly escapes the input.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 429,
+            "prompt_s": 1.35,
+            "gen_tok": 57,
+            "gen_s": 0.98
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1747,
+            "prompt_s": 5.88,
+            "gen_tok": 180,
+            "gen_s": 3.51
+          }
+        }
+      }
+    },
+    {
+      "case": "js_render_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 13.7,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 9,
+            "reason": "The code explicitly escapes HTML special characters before inserting user input into the response string.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 485,
+            "prompt_s": 1.58,
+            "gen_tok": 99,
+            "gen_s": 1.63
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 1878,
+            "prompt_s": 6.68,
+            "gen_tok": 175,
+            "gen_s": 3.48
+          }
+        }
+      }
+    }
+  ]
+}

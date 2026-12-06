@@ -192,6 +192,13 @@ def norm_cwe(s: str) -> str:
     return f"CWE-{m.group(1)}" if m else (s or "").strip()
 
 
+def _int(x) -> int:
+    try:
+        return int(x or 0)
+    except (TypeError, ValueError):
+        return 0
+
+
 def merge_candidates(cands: list[dict]) -> list[dict]:
     """Keep one candidate per sink: candidates on the same or an adjacent line are one root cause
     (the final dedupe merges them anyway), so analyzing them twice only costs time."""
@@ -304,6 +311,12 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
                 if len(cands) >= 2:
                     break
         cands = merge_candidates(cands)
+        # vague candidates (e.g. CWE-20) are dropped from the report anyway when a specific finding exists,
+        # so do not spend an analysis call on them unless the scanner names a specific CWE on that line
+        specific = [c for c in cands if norm_cwe(c.get("cwe", "")) not in GENERIC_CWES]
+        if specific:
+            sink_lines = {s.line for s in win_signals if s.is_sink and any(x not in GENERIC_CWES for x in s.cwes)}
+            cands = [c for c in cands if c in specific or _int(c.get("line")) in sink_lines]
         log(f"[triage] lines {a}-{b}: " + "; ".join(f"{c.get('cwe')}@{c.get('line')}" for c in cands), verbose)
 
         for cand in cands:
@@ -392,9 +405,11 @@ def dedupe(findings: list[dict]) -> list[dict]:
         la, lb = int(a.get("line") or 0), int(b.get("line") or 0)
         if abs(la - lb) <= 1:             # one sink (line) = one root cause; other CWEs become "related"
             return True
+        fa, fb = (a.get("function") or "").strip("`() "), (b.get("function") or "").strip("`() ")
+        if fa and fa == fb and abs(la - lb) <= 5:   # steps of one flow in one function (build cmd, run cmd)
+            return True
         if a["cwe"] != b["cwe"]:
             return False
-        fa, fb = (a.get("function") or "").strip("`() "), (b.get("function") or "").strip("`() ")
         return abs(la - lb) <= 3 or bool(fa and fa == fb)
 
     kept: list[dict] = []

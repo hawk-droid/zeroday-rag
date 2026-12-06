@@ -10,29 +10,5 @@
     "recall@5": 0.765,
     "mrr": 0.322,
     "n": 17
-  },
-  "dense/text": {
-    "recall@1": 0.81,
-    "recall@5": 1.0,
-    "mrr": 0.897,
-    "n": 58
-  },
-  "dense/code": {
-    "recall@1": 0.0,
-    "recall@5": 0.529,
-    "mrr": 0.198,
-    "n": 17
-  },
-  "bm25/text": {
-    "recall@1": 0.759,
-    "recall@5": 1.0,
-    "mrr": 0.856,
-    "n": 58
-  },
-  "bm25/code": {
-    "recall@1": 0.059,
-    "recall@5": 0.588,
-    "mrr": 0.312,
-    "n": 17
   }
 }
