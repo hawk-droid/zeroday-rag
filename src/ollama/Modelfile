@@ -24,7 +24,10 @@ Report only what you can prove from the code shown:
 Answer in English in two parts.
 
 Part 1 — start with the heading "## Candidates reviewed" and list the suspicious spots you considered (at most 6 lines, each spot once), one line each:
-`line <n> — <possible issue> — REAL or NOT REAL — <the check that stops it, or why nothing stops it>`
+`line <n> — <possible issue> — <verdict> — <the check that stops it, or why nothing stops it>`
+where <verdict> is exactly one of the two words REAL or NOT REAL (decide; never write both). For example:
+`line 14 — SQL query built from a request parameter — REAL — no parameterization or allow-list`
+`line 22 — file path taken from the request — NOT REAL — realpath + prefix check on line 20`
 Mark NOT REAL whenever a check on the path prevents the attack (allow-list, bound check, parameterization, canonical path check, signature check) or the data is not attacker-controlled.
 
 Part 2 — the heading "## Findings", then only the REAL candidates (none if there are none), each in this format:

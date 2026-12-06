@@ -36,8 +36,8 @@ details in `rag/TUTORIAL.md` §4 and [`src/eval/`](src/eval). Final configuratio
 
 | | Agent (Path B) | Open WebUI chat (Path A, simulated) |
 |---|---|---|
-| Blind set frozen before the final comparison (5 vulnerable + 2 clean) | 4/5 found, false alarm on 2/2 clean | 3/5 found, 2/2 (on CPU: 2/5, 1/2) |
-| Hold-out sets used to pick the agent version (19 + 7; not tuned on, see TUTORIAL §4 note 3) | 14/19 found, false alarm on 2/7 clean | 10/19 found, 5/7 |
+| Blind set frozen before the final comparison (5 vulnerable + 2 clean) | 4/5 found, false alarm on 2/2 clean | 2/5 found, 1/2 (on CPU: 2/5, 2/2) |
+| Hold-out sets used to pick the agent version (19 + 7; not tuned on, see TUTORIAL §4 note 3) | 14/19 found, false alarm on 2/7 clean | 12/19 found, 5/7 |
 | Development sets, tuned on (53 + 17) | 38/53 found, 2/17 | 14/17 on the two realistic exam sets |
 | Time per file, GPU / CPU | 20–70 s / 2.3–4.3 min | 40–60 s / 1.5–7.5 min |
 

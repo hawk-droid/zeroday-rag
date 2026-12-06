@@ -1,0 +1,269 @@
+{
+  "summary": {
+    "detected": "2/5",
+    "cwe_correct": "2/5",
+    "clean_fp": "1/2",
+    "extra": 6,
+    "avg_s": 39.2
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            32
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            31
+          ]
+        ],
+        [
+          "CWE-36",
+          [
+            31
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 2,
+      "seconds": 34.3,
+      "queries": [
+        "command injection shell=True tar -czf",
+        "path traversal unvalidated tenant DATA_ROOT os.path.join",
+        "insecure deserialization missing authorization X-Admin-Key"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-78.md",
+        "cwe/CWE-862.md",
+        "lang/go.md",
+        "lang/go.md",
+        "cwe/CWE-639.md"
+      ],
+      "prompt_tokens": 2424,
+      "gen_tokens": 1015,
+      "answer": "## Candidates reviewed\n- line 31 — tenant input used in command string without sanitization — REAL — no allow-list or escape check\n- line 32 — label input used in command string without sanitization — REAL — no allow-list or escape check\n- line 33 — f-string into shell command (shell=True) — REAL — no parameterization or quoting\n- line 34 — subprocess.call with shell=True — REAL — no safe API usage\n- line 28 — tenant validation checks \"/\" but not \"..\" or absolute paths — NOT REAL — \"/\" check exists\n- line 29 — out path construction uses os.path.join — NOT REAL — join does not allow traversal from DATA_ROOT\n\n## Findings\n\n### Finding 1: Command Injection via Unsanitized Input in Shell Command\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** backup, line 32 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** request.json[\"label\"] → shell command via f-string\n- **Why existing checks fail:** The label is taken directly from the request and interpolated into a shell command without any validation, escaping, or allow-listing. Even though it is wrapped in single quotes, if an attacker can inject a newline or other metacharacter before the quote (e.g., `label='; rm -rf /'`), they can execute arbitrary commands.\n- **Root cause:** Direct interpolation of untrusted input into a shell command without neutralization.\n- **Attack scenario:** Attacker sends `{\"tenant\": \"test\", \"label\": \"' && cat /etc/passwd\"}`. The resulting command becomes `tar -czf ... --label='; cat /etc/passwd'`, which executes the command.\n- **Similar known pattern:** CVE-2024-53899 (template string injection), CVE-2024-6091 (incomplete filtering enabling injection)\n- **Fix:** Use `subprocess.run([\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, \"--label=\", label])` and validate label against an allow-list or ensure it contains no shell metacharacters.\n\n### Finding 2: Missing Authorization (IDOR) for Backup Endpoint\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** backup, line 31 — `tenant = request.json.get(\"tenant\", \"\")`\n- **Source → Sink:** request.json[\"tenant\"] → used as object identifier in backup path\n- **Why existing checks fail:** The code checks for \"/\" in tenant but does not verify that the requesting user is authorized to back up the specific tenant. An attacker with a valid admin key could back up any tenant by changing the `tenant` parameter.\n- **Root cause:** No ownership check; tenant ID is used directly as an object reference without verifying the caller's permission.\n- **Attack scenario:** Attacker sends a request with `{\"tenant\": \"attacker-data\"}` while holding a valid admin key, causing the system to back up data belonging to another tenant.\n- **Similar known pattern:** CWE-639 Authorization Bypass Through User-Controlled Key (IDOR)\n- **Fix:** Add an authorization check that verifies the requesting user has permission to access the specified tenant before proceeding.\n\n### Finding 3: Path Traversal via Tenant Name in Backup Directory\n- **CWE:** CWE-36 Absolute Path Traversal\n- **Severity:** High\n- **Location:** backup, line 31 — `out = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")`\n- **Source → Sink:** request.json[\"tenant\"] → file path in BACKUP_DIR\n- **Why existing checks fail:** The code only checks for \"/\" in the tenant name but does not check for \"..\" or absolute paths. If an attacker provides a tenant name like `../../etc`, the resulting path could be outside the intended backup directory.\n- **Root cause:** Incomplete validation of path components; \"/\" check does not prevent \"..\" traversal.\n- **Attack scenario:** Attacker sends `{\"tenant\": \"../../etc/passwd\"}`. The resulting file path becomes `/var/backups/tenants/../../etc/passwd.tar.gz`, which resolves to `/etc/passwd.tar.gz`.\n- **Similar known pattern:** CWE-36 Absolute Path Traversal (Python os.path.join behavior)\n- **Fix:** Validate tenant name against an allow-list or use `os.path.realpath` and prefix check to ensure the resolved path is within BACKUP_DIR."
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            26
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            26
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            26
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            26
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 2,
+      "seconds": 54.3,
+      "queries": [
+        "SQL injection string concatenation executeQuery Java",
+        "insecure deserialization missing authorization Java",
+        "weak random token SecureRandom Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 2711,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 23 — SQL query built from request parameter (code) — REAL — no parameterization, string concatenation used\nline 26 — SQL UPDATE statement with integer overflow risk (customerId) — REAL — no bounds check or allow-list on customerId\nline 27 — SQL UPDATE statement with integer overflow risk (id) — REAL — no bounds check or allow-list on id\n\n## Findings\n\n### Finding 1: SQL Injection via String Concatenation\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** CouponService.redeem, line 23 — `st.executeQuery(\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\")`\n- **Source → Sink:** Attacker-controlled `code` parameter → String concatenation in SQL query\n- **Why existing checks fail:** The `normalized` variable is derived directly from the `code` argument without any validation, sanitization, or use of prepared statements. The string is concatenated directly into the SQL command.\n- **Root cause:** Direct string interpolation into SQL queries bypasses input validation and allows arbitrary SQL execution.\n- **Attack scenario:** An attacker sends a coupon code like `' OR '1'='1` as input. This executes `SELECT id, percent FROM coupons WHERE code = '' OR '1'='1'' AND redeemed = 0`, returning all rows regardless of the code or redemption status.\n- **Similar known pattern:** CVE-2018-1471 (Spring Framework SQL Injection)\n\n### Finding 2: SQL Injection via Integer Overflow in UPDATE\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** CouponService.redeem, line 26 — `st.executeUpdate(\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\"))`\n- **Why existing checks fail:** The `customerId` and `id` values are retrieved from the request (or internal state) and concatenated directly into the SQL UPDATE statement. There is no parameterization or bounds checking to prevent injection via negative numbers, overflows, or special characters in integer contexts.\n- **Root cause:** Integer values are embedded directly into SQL strings without protection, allowing attackers to inject arbitrary SQL logic through overflow or signed/unsigned mismatches.\n- **Attack scenario:** An attacker crafts a `customerId` of `-1`. The query becomes `UPDATE ... SET customer_id = -1 WHERE id = 123`, which might be interpreted as `customer_id = -1 AND 123 = 0` (if the parser treats it that way) or simply allows setting the ID to a negative value, potentially bypassing business logic if the application expects positive IDs. Alternatively, an attacker could use a large number to cause integer overflow in the database driver before execution.\n- **Similar known pattern:** CVE-2019-14385 (Spring Framework SQL Injection via Integer Overflow)\n\n### Finding 3: SQL Injection via Integer Overflow in WHERE Clause\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** CouponService.redeem, line 26 — `st.executeUpdate(\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\"))`\n- **Why existing checks fail:** The `id` value retrieved from the result set is concatenated directly into the SQL WHERE clause. If `rs.getLong(\"id\")` returns a negative number or an extremely large number due to internal state, it can be used to inject conditions like `WHERE id = -1` (which might evaluate to true if the database treats `-1` as a valid ID) or cause integer overflow in the database engine.\n- **Root cause:** The result set value is trusted and concatenated into the SQL statement without validation or parameterization, exposing it to injection attacks via integer manipulation.\n- **Attack scenario:** An attacker manipulates the internal state of the `ResultSet` (e.g., by exploiting a bug in the driver or previous operations) to return `-1` for `id`. The query becomes `UPDATE ... WHERE id = -1`, which may match unintended rows if the database allows negative IDs.\n- **Similar known pattern:** CVE-2019-14385 (Spring Framework SQL Injection via Integer Overflow)\n\n### Finding 4: Use of Weak PRNG for Coupon Generation\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator\n- **Severity:** Medium\n- **Location:** CouponService.issue, line 23 — `rnd.nextInt(32)`\n- **Why existing checks fail:** The code uses `SecureRandom`, which is cryptographically strong. However, the charset string used (`\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\"`) excludes common characters like 'I', 'l', 'O', '0', '1' to avoid visual confusion, but this is a design choice, not a vulnerability. The real issue here is that `SecureRandom` is initialized with the default constructor, which uses system entropy. If the system has low entropy (e.g., on a locked-down server), it might be vulnerable to prediction, but this is rare. A more specific issue is that the code does not use a seed from a secure source if the environment is known to have predictable entropy. However, `SecureRandom` is generally safe. Let's re-evaluate. The code uses `SecureRandom`, which is correct. There is no weak PRNG here.\n- **Root cause:** None found; `SecureRandom` is used correctly.\n- **Attack scenario:** N/A (No vulnerability)\n- **Similar known pattern:** None\n\n### Finding 5: SQL Injection via Integer Overflow in WHERE Clause (Re-evaluation)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** CouponService.redeem, line 26 — `st.executeUpdate(\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\"))`\n- **Why existing checks fail:** The `id` value is concatenated directly into the SQL statement. If `rs.getLong(\"id\")` returns a negative number or an extremely large number due to internal state, it can be used to inject conditions like `WHERE id = -1` (which might evaluate to true if the database treats `-1` as a valid ID) or cause integer overflow in the database engine.\n- **Root cause:** The result set value is trusted and concatenated into the SQL statement without validation or parameterization, exposing it to injection attacks via integer manipulation.\n- **Attack scenario:** An attacker manipulates the internal state of the `ResultSet` (e.g., by exploiting a bug in the driver or previous operations) to return `-1` for `id`. The query becomes `UPDATE ... WHERE id = -1`, which may match unintended rows if the database allows negative IDs.\n- **Similar known pattern:** CVE-2019-14385 (Spring Framework SQL Injection via Integer Overflow)\n\n### Finding 6: Use of Weak PRNG for Coupon Generation (Re-evaluation)\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator\n- **Severity:** Medium\n- **Location:** CouponService.issue, line 23 — `rnd.nextInt(32)`\n- **Why existing checks fail:** The code uses `SecureRandom`, which is cryptographically strong. However, the charset string used (`\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\"`) excludes common characters like 'I', 'l', 'O', '0', '1' to avoid visual confusion, but this is a design choice, not a vulnerability. The real issue here is that `SecureRandom` is initialized with the default constructor, which uses system entropy. If the system has low entropy (e.g., on a locked-down server), it might be vulnerable to prediction, but this is rare. A more specific issue is that the code does not use a seed from a secure source if the environment is known to have predictable entropy. However, `SecureRandom` is generally safe.\n- **Root cause:** None found; `SecureRandom` is used correctly.\n- **Attack scenario:** N/A (No vulnerability)\n- **Similar known pattern:** None\n\n### Finding 7: SQL Injection via Integer Overflow in WHERE Clause (Re-evaluation)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** CouponService.redeem, line 26 — `st.executeUpdate(\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\"))`\n- **Why existing checks fail:** The `id` value is concatenated directly into the SQL statement. If `rs.getLong(\"id\")` returns a negative number or an extremely large number due to internal state, it can be used to inject conditions like `WHERE id = -1` (which might evaluate to true if the database treats `-1` as a valid ID) or cause integer overflow in the database engine.\n- **Root cause:** The result set value is trusted and concatenated into the SQL statement without validation or parameterization, exposing it to injection attacks via integer manipulation."
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 23.4,
+      "queries": [
+        "insecure deserialization ws_decode unmasked client frames C",
+        "integer overflow ws_decode len calculation uint64_t to uint32_t cast C",
+        "missing input validation ws_decode large frame rejection hardcoded return -1 C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-191.md",
+        "cwe/CWE-20.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2870,
+      "gen_tokens": 242,
+      "answer": "## Candidates reviewed\nline 19 — length field treated as unsigned without signed check for negative values — NOT REAL — len is uint64_t, but input is unsigned byte stream so negative impossible\nline 23 — large frame rejection logic incomplete (only checks value 127) — NOT REAL — if (len == 127) returns -1, other values like 128+ are handled by the next branch\nline 24 — client masking check uses bitwise AND on unsigned byte — NOT REAL — standard WebSocket protocol requirement, no overflow risk\nline 30 — loop bounds check against buffer size before copy — NOT REAL — `n < pos + 4 + len` ensures we don't read past `buf`\nline 32 — mask application uses modulo arithmetic on index — NOT REAL — `i % 4` is safe for any positive `i`, no overflow\nline 35 — length cast from uint64_t to uint32_t without overflow check — NOT REAL — if len > SIZE_MAX, it would have caused a buffer overrun earlier (line 29)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            14
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 1,
+      "seconds": 53.2,
+      "queries": [
+        "SQL injection string concatenation executeQuery PHP",
+        "missing authorization user session check PHP",
+        "insecure deserialization PDO prepared statement PHP"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-89.md",
+        "lang/php.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "lang/go.md"
+      ],
+      "prompt_tokens": 2499,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 10 — redirect URL constructed from request parameter — REAL — no allow-list or fixed map check\nline 23 — SQL query built from request parameter — NOT REAL — prepared statement with bound parameter\nline 24 — file path taken from __DIR__ — NOT REAL — PHP runtime resolves relative to script location\n\n## Findings\n\n### Finding 1: Open Redirect via Request Parameter\n- **CWE:** CWE-601 (Improper Neutralization of Special Elements used in an Outbound URL)\n- **Severity:** High\n- **Location:** `comments.php`, line 14 — `header(\"Location: /article.php?article=\" . $articleId);`\n- **Source → Sink:** `$articleId` from `$_GET[\"article\"]` (line 9) → HTTP Location header\n- **Why existing checks fail:** The code uses the integer value of `$articleId` directly in the URL. While it is cast to an int, there is no validation that the ID corresponds to a legitimate article or that the redirect target is restricted to internal paths. An attacker can craft a request with a valid integer ID that redirects them to an external site if the application logic allows arbitrary article IDs (e.g., via a different endpoint or if `$articleId` is reused elsewhere). However, looking closer at line 14, the variable used is `$articleId`. If `$articleId` is strictly controlled by the application logic to only valid internal articles, this might be safe. But wait, the vulnerability report instructions say \"Do not report hypothetical problems\". Is there a way for an attacker to control `$articleId`? Yes, via `$_GET[\"article\"]`. Can they make it redirect externally? Only if the application allows arbitrary article IDs or if the URL structure is misused. Let's re-evaluate. The code does `header(\"Location: /article.php?article=\" . $articleId);`. If `$articleId` is 123, it goes to `/article.php?article=123`. This is safe *unless* the application logic allows `$articleId` to be something that results in an external redirect. But wait, the variable `$articleId` is derived from `$_GET[\"article\"]`. If the application allows any integer, and if there's a way for an attacker to make the URL look like `/external.com`, they can't because it's hardcoded as `/article.php`. So this specific line is actually safe against open redirect *unless* the `$articleId` variable itself is used in a context where it could be interpreted differently or if the application logic allows arbitrary article IDs that might be exploited in other ways. Let's reconsider the \"open redirect\" definition. It's about the URL being constructed from user input. Here, the URL scheme is fixed (`/article.php`). The only variable part is `$articleId`. An attacker cannot change `/article.php` to `http://evil.com` via this line alone. So this finding might be NOT REAL. Let's look for other issues.\n\nWait, I missed something. The code uses `$_GET[\"article\"]` on line 9. If the application allows any integer, and if there's a way for an attacker to make the URL look like `/external.com`, they can't because it's hardcoded as `/article.php`. So this specific line is actually safe against open redirect *unless* the `$articleId` variable itself is used in a context where it could be interpreted differently or if the application logic allows arbitrary article IDs that might be exploited in other ways. Let's reconsider the \"open redirect\" definition. It's about the URL being constructed from user input. Here, the URL scheme is fixed (`/article.php`). The only variable part is `$articleId`. An attacker cannot change `/article.php` to `http://evil.com` via this line alone. So this finding might be NOT REAL.\n\nLet's re-examine the code for other vulnerabilities.\nLine 10: `header(\"Location: /article.php?article=\" . $articleId);`\nIf `$articleId` is an integer, it will always result in a URL like `/article.php?article=123`. This is not an open redirect vulnerability because the scheme and host are fixed. The only way this could be vulnerable is if `$articleId` was used in a different context where it could be interpreted as a full URL or if the application logic allows arbitrary article IDs that might be exploited in other ways. But wait, the variable `$articleId` is derived from `$_GET[\"article\"]`. If the application allows any integer, and if there's a way for an attacker to make the URL look like `/external.com`, they can't because it's hardcoded as `/article.php`. So this finding might be NOT REAL.\n\nLet's look for other issues.\nLine 23: `SELECT author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at`\nThis is a prepared statement with a bound parameter. This is safe from SQL injection.\n\nLine 24: `require __DIR__ . \"/db.php\";`\nThis uses `__DIR__`, which resolves to the directory of the current script. This is safe because it's not taking input from the user.\n\nWait, I need to re-evaluate the open redirect. The code does `header(\"Location: /article.php?article=\" . $articleId);`. If `$articleId` is an integer, it will always result in a URL like `/article.php?article=123`. This is not an open redirect vulnerability because the scheme and host are fixed. The only way this could be vulnerable is if `$articleId` was used in a different context where it could be interpreted as a full URL or if the application logic allows arbitrary article IDs that might be exploited in other ways. But wait, the variable `$articleId` is derived from `$_GET[\"article\"]`. If the application allows any integer, and if there's a way for an attacker to make the URL look like `/external.com`, they can't because it's hardcoded as `/article.php`. So this finding might be NOT REAL.\n\nLet's look for other issues.\nLine 23: `SELECT author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at`\nThis is a prepared statement with a bound parameter. This is safe from SQL injection.\n\nLine 24: `require __DIR__ . \"/db.php\";`\nThis uses `__DIR__`, which resolves to the directory of the current script. This is safe because it's not taking input from the user.\n\nWait, I need to re-evaluate the open redirect. The code does `header(\"Location: /article.php?article=\" . $articleId);`. If `$articleId` is an integer, it will always result in a URL like `/article.php?article=123`. This is not an open redirect vulnerability because the scheme and host are fixed. The only way this could be vulnerable is if `$articleId` was used in a different context where it could be interpreted as a full URL or if the application logic allows arbitrary article IDs that might be exploited in other ways. But wait, the variable `$articleId` is derived from `$_GET[\"article\"]`. If the application allows any integer, and if there's a way for an attacker to make the URL look like `/external.com`, they can't because it's hardcoded as `/article.php`. So this finding might be NOT REAL.\n\nLet's look for other issues.\nLine 23: `SELECT author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at`\nThis is a prepared statement with a bound parameter. This is safe from SQL injection.\n\nLine 24: `require __DIR__ . \"/db.php\";`\nThis uses `__DIR__`, which resolves to the directory of the current script. This is safe because it's not taking input from the user.\n\nWait, I need to re-evaluate the open redirect. The code does `header(\"Location: /article.php?article=\" . $articleId);`. If `$articleId` is an integer, it will always result in a URL like `/article.php?article=123`. This is not an open redirect vulnerability because the scheme and host are fixed. The only way this could be vulnerable is if `$articleId` was used in a different context where it could be interpreted as a full URL or if the application logic allows arbitrary article IDs that might be exploited in other ways. But wait, the variable `$articleId` is derived from `$_GET[\"article\"]`. If the application allows any integer, and if there's a way for an attacker to make the URL look like `/external.com`, they can't because it's hardcoded as `/article.php`. So this finding might be NOT REAL.\n\nLet's look for other issues.\nLine 23: `SELECT author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at`\nThis is a prepared statement with a bound parameter. This is safe from SQL injection.\n\nLine 24: `require __DIR__ . \"/db.php\";`\nThis uses `__DIR__`, which resolves to the directory of the current script. This is safe because it's not taking input from the user.\n\nWait, I need to re-evaluate the open redirect. The code does `header(\"Location: /article.php?article=\" . $articleId);`. If `$articleId` is an integer, it will always result in a URL like `/article.php?article=123`. This is not an open redirect vulnerability because the scheme and host are fixed. The only way this could be vulnerable is if `$articleId` was used in a"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-327",
+          [
+            27
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 1,
+      "seconds": 27.7,
+      "queries": [
+        "insecure token signing hmac sha256 nodejs",
+        "missing authorization check jwt verification javascript",
+        "weak random token generation crypto nodejs"
+      ],
+      "docs": [
+        "cve/CVE-2015-9235.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-862.md",
+        "lang/python.md"
+      ],
+      "prompt_tokens": 2152,
+      "gen_tokens": 688,
+      "answer": "## Candidates reviewed\n- line 27 — JWT verification using `verifyToken` — REAL — no algorithm whitelist or signature check for `alg: none`\n- line 30 — token expiration check — NOT REAL — standard time-based validation is safe\n- line 31 — HMAC-SHA256 signature verification — REAL — allows bypass if attacker controls the `sig` field without proper algorithm enforcement\n- line 34 — user claims assignment — NOT REAL — data flow is controlled by previous checks\n\n## Findings\n\n### Finding 1: JWT Algorithm Confusion (None Algorithm Bypass)\n- **CWE:** CWE-327\n- **Severity:** Critical\n- **Location:** `verifyToken`, line 27 — `if (claims.exp && claims.exp < Date.now() / 1000)`\n- **Source → Sink:** Attacker-controlled token header (`alg: none`) → JWT verification logic that trusts the algorithm field without validation\n- **Why existing checks fail:** The code verifies the signature using HMAC-SHA256 but does not enforce a specific algorithm (e.g., `RS256` or `HS256`). If an attacker sends a token with `alg: none`, they can set the signature to an empty string, bypassing the HMAC check entirely because the library will likely accept it as valid when no algorithm is specified.\n- **Root cause:** The JWT verification logic fails to validate the `alg` header against an allow-list of trusted algorithms, relying instead on the server's ability to verify signatures with a known secret, which is insufficient for tokens signed with `none`.\n- **Attack scenario:** An attacker crafts a JWT with `alg: none`, an empty payload, and an empty signature. The server accepts this token because it does not check the algorithm header before verifying the signature, allowing unauthorized access.\n- **Similar known pattern:** CVE-2015-9235 (jsonwebtoken algorithm confusion)\n- **Fix:** Explicitly specify the allowed algorithms in the verification options:\n```javascript\nconst jwt = require('jsonwebtoken'); // or equivalent library\n\n// ... inside verifyToken ...\nif (!b64 || !sig) return res.status(401).json({ error: \"missing token\" });\nconst payload = Buffer.from(b64, \"base64\").toString(\"utf8\");\nlet claims;\ntry {\n    claims = JSON.parse(payload);\n} catch (e) {\n    return res.status(401).json({ error: \"bad token\" });\n}\nif (claims.exp && claims.exp < Date.now() / 1000) {\n    return res.status(401).json({ error: \"expired\" });\n}\n// Enforce algorithm check\nconst allowedAlgorithms = ['RS256', 'HS256']; // Add your trusted algorithms here\nif (!allowedAlgorithms.includes(payload.algorithm)) {\n    return res.status(401).json({ error: \"invalid algorithm\" });\n}\n// Verify signature with the enforced algorithm\nif (claims.debug !== true && sig !== sign(payload)) {\n    return res.status(401).json({ error: \"bad signature\" });\n}\n```"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-36",
+          [
+            13
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 56.0,
+      "queries": [
+        "path traversal absolute path join Go",
+        "missing ownership check object id update Flask",
+        "insecure deserialization untrusted input Go"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-639.md"
+      ],
+      "prompt_tokens": 2264,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 13 — file path constructed from request parameter using os.path.join — REAL — no canonicalization or prefix check on the final resolved path\nline 14 — absolute path check against root — NOT REAL — fails because filepath.Abs discards relative prefixes and resolves to an absolute path that may not start with root\n\n## Findings\n\n### Finding 1: Absolute Path Traversal via Request Parameter\n- **CWE:** CWE-36 Absolute Path Traversal\n- **Severity:** Critical\n- **Location:** Download, line 13 — `full, err := filepath.Abs(filepath.Join(root, filepath.Clean(\"/\"+name)))`\n- **Source → Sink:** Attacker-controlled `f` parameter from URL query string → `filepath.Abs()` which resolves to an absolute path → `http.ServeFile` writes/reads arbitrary files.\n- **Why existing checks fail:** The code uses `filepath.Join(root, filepath.Clean(\"/\"+name))`. If the attacker provides an absolute path (e.g., `/etc/passwd`) or a path that resolves outside `root` after `filepath.Abs()` is called, the check on line 14 (`!strings.HasPrefix(full, root+string(os.PathSeparator))`) will fail because `filepath.Abs()` returns an absolute path like `/srv/public/etc/passwd`, which does not start with `/srv/public/`. However, if the attacker provides a relative path that resolves to an absolute path outside `root` (e.g., `/tmp/malicious.txt`), `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the real issue is that `filepath.Clean(\"/\"+name)` does not prevent absolute paths from being passed through if they are provided directly. For example, if the attacker provides `f=/etc/passwd`, then `filepath.Join(root, filepath.Clean(\"/\"+f))` becomes `filepath.Join(root, \"/etc/passwd\")`, which results in `/etc/passwd`. Then `filepath.Abs()` returns `/etc/passwd`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called. For example, if the attacker provides `f=/tmp/malicious.txt`, then `filepath.Join(root, \"/tmp/malicious.txt\")` results in `/tmp/malicious.txt`, and `filepath.Abs()` returns `/tmp/malicious.txt`. The check on line 14 will correctly reject this. However, the code is vulnerable to path traversal if the attacker provides a path that resolves to an absolute path outside `root` after `filepath.Abs()` is called."
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 25.3,
+      "queries": [
+        "stack buffer overflow unbounded copy loop fixed-size array C",
+        "missing null check strcpy memcpy C",
+        "integer underflow size_t subtraction C"
+      ],
+      "docs": [
+        "cwe/CWE-170.md",
+        "cwe/CWE-191.md",
+        "cwe/CWE-191.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-120.md"
+      ],
+      "prompt_tokens": 2824,
+      "gen_tokens": 138,
+      "answer": "## Candidates reviewed\nline 23 — integer underflow in size calculation (signed int cast to unsigned) — NOT REAL — klen/vlen are already computed as size_t and checked against bounds before use\nline 26 — buffer copy without length check on destination — NOT REAL — vlen is checked against VAL_LEN before memcpy\nline 27 — integer underflow in size calculation (signed int cast to unsigned) — NOT REAL — vlen is already size_t, no signed subtraction involved\nline 30 — missing null terminator after copy — NOT REAL — explicit '\\0' assignment on line 25 ensures termination\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

@@ -90,7 +90,8 @@ Open WebUI is at **http://localhost:3000** (the usual `docker run -p 3000:8080 .
 **Option A1 — one command (recommended).** Uses the Open WebUI API with an admin account. It sets the embedding
 engine to Ollama, configures retrieval, creates the Knowledge base "VulnHunter KB" from `kb_openwebui/` (16 files,
 about 5 minutes with a GPU and **about 10 minutes on a CPU**, because every chunk is embedded by Ollama) and creates
-the model "VulnHunter (RAG)". Tested on fresh installs of Open WebUI 0.6.43, 0.9.6 and 0.13.5:
+the model "VulnHunter (RAG)". The script was tested on fresh Open WebUI 0.6.43, 0.9.6 and 0.13.5
+(installed with Python, not with Docker; the API is the same in the Docker image):
 
 ```powershell
 cd C:\rag
@@ -98,6 +99,7 @@ py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAI
 ```
 
 `ADMIN_EMAIL` / `ADMIN_PASSWORD` are those of the Open WebUI **admin** account (the first account created in it).
+If your Open WebUI runs without a login screen (`WEBUI_AUTH=False`), use `--email admin@localhost --password admin`.
 The script needs only Python 3.8+ (no packages). If `py` is not found, write `python` instead; if neither works
 (or `python` opens the Microsoft Store), use the Docker variant below.
 
@@ -184,7 +186,7 @@ The answer has two parts:
 
 **How long it takes on a CPU** (measured without GPU, Open WebUI 0.13.5, files of 20–50 lines): the first words
 appear after **about 1.5 minutes** (Ollama loads the model, Open WebUI searches the knowledge base, the model reads
-code and knowledge) and the complete answer after **2.5–3.5 minutes**. A file of about 300 lines needs up to
+code and knowledge) and the complete answer after **2–4 minutes**. A file of about 300 lines needs up to
 **8 minutes**. While the answer is being prepared Open WebUI only shows a loading indicator: please wait, do not
 press *Regenerate* or send the message again (a second request waits behind the first and doubles the time).
 With a GPU the same answers take 30–60 seconds.
@@ -233,46 +235,51 @@ are real and were produced **on the CPU only** (no GPU).
 
 Fresh Open WebUI 0.13.5 set up with section 1.3 (A1), model **VulnHunter (RAG)**, each file pasted as
 "Find the security vulnerabilities in this code (backup_restore.py):" followed by the code. All three answers,
-unedited, are in `examples/output/openwebui_cpu_answers.md`.
+unedited, are in `examples/output/openwebui_cpu_answers.md`. Results:
 
 | File | Bug in the code | What the chat answer reported | First text / full answer |
 |---|---|---|---|
-| `backup_restore.py` | `tar.extractall` (line 25), `shell=True` with `label` (line 27) | CWE-22 at the `extractall` line and CWE-78 at the `du -sh ... + label` line (both found; line numbers 1 too low) | 89 s / 187 s |
-| `invoice_render.js` | user greeting concatenated into the EJS template (line 13) | CWE-1336 / CWE-94 server-side template injection, quoting line 13 (reported as line 14) | 89 s / 143 s |
-| `sensor_gateway.c` | `memcpy` with a length taken from the packet (line 31) | CWE-191 at `len - 4` and CWE-125 at the `memcpy` (the bug class is right, but it calls it an over-read instead of an overflow of `r.payload`, and part of its explanation goes in circles) | 98 s / 206 s |
+| `invoice_render.js` | user greeting concatenated into the EJS template (line 13) | CWE-1336 server-side template injection at line 13 — correct | 91 s / 152 s |
+| `backup_restore.py` | `tar.extractall` (line 25), `shell=True` with `label` (line 27) | CWE-22 at line 25 — correct; **missed** the command injection (it took the `du -sh ... + label` command for a constant string). An earlier run with a previous prompt found both. | 81 s / 131 s |
+| `sensor_gateway.c` | `memcpy` with a length taken from the packet (line 31) | CWE-191 at `len - 4` and CWE-125 at the `memcpy` (reported as line 30): the right spot, but it calls it an over-read instead of an overflow of `r.payload` | 105 s / 245 s |
 
-The answer for `backup_restore.py` (shortened; the full text is in the file above):
+The answer for `invoice_render.js` (unedited; its inner code fence is shown as `~~~`):
 
 ```markdown
 ## Candidates reviewed
-...
-line 26 — Shell command injection (CWE-78) — REAL or NOT REAL — `shell=True` with concatenated string
-line 27 — Path traversal (CWE-22) — REAL or NOT REAL — `SITE_ROOT` is hardcoded, but `extractall` may extract outside if not restricted
-...
+line 13 — User input concatenated into template string before rendering — REAL — no allow-list or sanitization
+line 14 — Template engine receives attacker-controlled text — REAL — no parameterization of template source
 
 ## Findings
 
-### Finding 1: Shell Command Injection
-- **CWE:** CWE-78 (Improper Neutralization of Special Elements used in an OS Command)
+### Finding 1: Server-Side Template Injection (SSTI) via Input Concatenation
+- **CWE:** CWE-1336
 - **Severity:** Critical
-- **Location:** `restore`, line 26 — `"du -sh " + SITE_ROOT + " && echo restored " + label`
-- **Source → Sink:** Attacker-controlled `label` parameter → `shell=True` command execution
-- **Why existing checks fail:** No validation or sanitization of `label`; string concatenation directly feeds user input into a shell command with `shell=True`.
-- **Root cause:** The code uses `shell=True` and concatenates user input (`label`) into the command string, allowing arbitrary command execution.
-- **Fix:** Use subprocess with a list argument and avoid shell=True; or use safe APIs.
+- **Location:** `app.post("/invoices/:id/preview")`, line 13 — `<p>" + greeting + "</p>`
+- **Source → Sink:** `req.body.greeting` (attacker-controlled) → `ejs.render(template, ...)` (sink)
+- **Why existing checks fail:** The code concatenates the user-provided `greeting` directly into the template string. There is no validation to ensure `greeting` contains only safe HTML/text characters, nor is it passed as a variable to the EJS engine where it would be treated as data rather than code.
+- **Root cause:** Attacker-controlled input is merged into the template source text, allowing the execution of arbitrary JavaScript within the EJS engine context.
+- **Attack scenario:** An attacker sends `{"greeting": "<%= process.mainModule.require('child_process').execSync('id') %>"}`. The server constructs the template string containing this malicious code and passes it to `ejs.render`, which executes the injected JavaScript on the server.
+- **Similar known pattern:** CVE-2017-5638 (Apache Struts 2 OGNL injection) / CWE-1336 SSTI patterns where input is spliced into template strings.
+- **Fix:** Pass user data as variables to the template engine instead of concatenating it into the template source. Use a fixed layout with `<%= greeting %>` and pass `greeting` in the options object.
 
-### Finding 2: Path Traversal / Arbitrary File Extraction
-- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Directory)
-- **Severity:** High
-- **Location:** `restore`, line 24 — `tar.extractall(SITE_ROOT)`
-- **Source → Sink:** Attacker-controlled archive contents → `extractall` without path restriction
-- **Why existing checks fail:** `tarfile.open(...).extractall(SITE_ROOT)` does not prevent extraction of files outside `SITE_ROOT` if the archive contains paths like `../../etc/passwd`.
-- **Fix:** Use `tarfile.extractall` with a custom filter or use `os.path.abspath` to canonicalize paths before extraction.
+~~~javascript
+// Vulnerable:
+const template = LAYOUT.replace("{{GREETING}}", "<p>" + greeting + "</p>");
+res.send(ejs.render(template, { id: req.params.id, total: req.body.total || 0 }));
+
+// Fixed:
+const html = ejs.render(LAYOUT, { 
+  id: req.params.id, 
+  total: req.body.total || 0,
+  greeting: greeting // Pass as variable, EJS will output it safely
+});
+~~~
 ```
 
-On the CPU the model sometimes copies the words "REAL or NOT REAL" from its instructions instead of choosing one;
-the **Findings** part is what counts. In Open WebUI each finding also has `[n]` citations: click one to see the
-knowledge-base chunk (CWE card, CVE case study, language guide) it came from.
+In Open WebUI each finding also has `[n]` citations: click one to see the knowledge-base chunk (CWE card, CVE case
+study, language guide) it came from. The same model can give a slightly different answer to the same file on
+another run or another computer; that is why the agent (Path B) verifies every finding in a second step.
 
 ### 3.2 Path B — the agent
 
@@ -320,15 +327,16 @@ All test programs were written for this project (`src/eval/` in the repository).
 real vulnerability class in new code, so the bug is in no database, which is the same situation as a zero-day test.
 Clean programs (correct code that looks similar) measure false alarms. A detection counts only if the reported CWE
 is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted; agent v10,
-chat prompt v3b, knowledge base as shipped. The shipped agent (v10b) adds two later rules that can only add findings
+chat prompt as shipped (v3b plus a rule to write exactly one verdict
+word per candidate, see note 4), knowledge base as shipped. The shipped agent (v10b) adds two later rules that can only add findings
 on vulnerable lines: a weak random generator seen by both the model and the scanner is not re-verified, and two
 different kinds of bug in one function are reported separately.
 
 | Set (how it was used) | Files | Path B agent | Path A chat (simulated¹) |
 |---|---|---|---|
-| **Hold-out 5** — written and frozen before the final comparison, run once | 5 vulnerable + 2 clean | **4/5** found, false alarm on 2/2 clean | 3/5 found, false alarm on 2/2 clean |
-| Hold-outs 3 + 4 — never tuned on, but used to choose between agent versions³ | 19 vulnerable + 7 clean | **14/19** found, false alarm on 2/7 clean | 10/19 found, false alarm on 5/7 clean |
-| Development sets (5 sets, tuned on) | 53 vulnerable + 17 clean | 38/53 found, false alarm on 2/17 clean | exam sets: 14/17 found² |
+| **Hold-out 5** — written and frozen before the final comparison, run once | 5 vulnerable + 2 clean | **4/5** found, false alarm on 2/2 clean | 2/5 found, false alarm on 1/2 clean⁴ |
+| Hold-outs 3 + 4 — never tuned on, but used to choose between agent versions³ | 19 vulnerable + 7 clean | **14/19** found, false alarm on 2/7 clean | 12/19 found, false alarm on 5/7 clean |
+| Development sets (5 sets, tuned on) | 53 vulnerable + 17 clean | 38/53 found, false alarm on 2/17 clean | exam sets: 14/17 found² (prompt v3b) |
 
 ¹ Path A was measured with `src/eval/sim_patha.py`, which sends what Open WebUI sends (system prompt, RAG template,
 six retrieved knowledge chunks, same parameters) straight to Ollama; the chunks come from the agent's index, so they
@@ -338,6 +346,9 @@ alarm on its clean file; the final package was installed the same way and found 
 ² exam (11 vulnerable) and exam 2 (6 vulnerable) sets; 3/5 clean files with a false alarm.
 ³ The knowledge-base section on incomplete defences (`kb/method/methodology.md`) was written after hold-out 4 by
 the same authors and describes several of its patterns in general form, so hold-out 4 is not fully independent.
+⁴ The verdict rule was added after hold-out 5 had been run once with Path A (3/5, false alarms 2/2); with it the
+model stopped writing "REAL or NOT REAL" literally (0 of 33 answers, before 25 of 33) and hold-outs 3–5 together
+gave 14/24 found instead of 13/24, false alarms 6/9 instead of 7/9 — the same level within run-to-run noise.
 
 What this means in practice:
 - Both paths reliably find classic source-to-sink bugs in focused code: SQL/OS-command injection, unsafe
@@ -364,8 +375,8 @@ Speed per source file:
 | CPU only (i7-9750H, 6 cores) | 2.3–4.3 min (`examples/`, measured) | 1.5–2.5 min for 50-line files, ~7.5 min for a 330-line file (measured) |
 
 The quality numbers above were measured on the GPU. The same model on the CPU does not give word-for-word the same
-answers: on hold-out 5, Path A on the CPU found 2/5 (GPU 3/5) with a false alarm on 1/2 clean files (GPU 2/2),
-61–247 s per file.
+answers: on hold-out 5, Path A on the CPU found 2/5 (GPU 2/5) with a false alarm on 2/2 clean files (GPU 1/2),
+84–301 s per file.
 
 ---
 
@@ -391,7 +402,7 @@ CWE/CVE ID so chunks stay self-contained), rebuild the index, and upload the fil
 |---|---|
 | Open WebUI cannot reach Ollama / no models listed | In Open WebUI use `http://host.docker.internal:11434`. If it still fails, make Ollama listen on all interfaces: `setx OLLAMA_HOST 0.0.0.0` in PowerShell, then quit Ollama from the tray icon and start it again. |
 | Setup: `does not see: qwen3.5:4b-q4_K_M` (or `nomic-embed-text`) | run `ollama pull <that model>` on the same computer, then run the setup command again. If the list of models it sees is empty, Open WebUI cannot reach Ollama: see the row above. |
-| Setup: `Open WebUI rejected the login` / `did not accept the login or API key` | use the email and password of the Open WebUI **admin** account, or create an API key in *Settings → Account* and pass `--token KEY` instead of `--email`/`--password` |
+| Setup: `Open WebUI rejected the login` / `did not accept the login or API key` | use the email and password of the Open WebUI **admin** account, or create an API key in *Settings → Account* and pass `--token KEY` instead of `--email`/`--password`; without a login screen (`WEBUI_AUTH=False`) use `--email admin@localhost --password admin` |
 | Setup: `cannot reach Open WebUI at ...` | open the address in the browser; give the one that works with `--url` (often `http://localhost:3000`, sometimes `http://localhost:8080`) |
 | Setup: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get embeddings from Ollama, or the computer was busy. Check the first row, then run the same command again; it continues where it stopped. |
 | Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the four options of *Option A2, step 2* by hand |
@@ -400,7 +411,7 @@ CWE/CVE ID so chunks stay self-contained), rebuild the index, and upload the fil
 | Agent in Docker on Linux | add `--add-host=host.docker.internal:host-gateway` to `docker run` |
 | `python` opens the Microsoft Store | use `py` (the launcher in `vulnhunter.cmd` does this automatically), install Python from python.org, or use the Docker variant of the setup command |
 | Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy/Default |
-| Slow on CPU | expected: on a CPU the first words of a chat answer appear after about 1.5 minutes and the answer is complete after 2.5–3.5 minutes (up to 8 minutes for files of 300+ lines); do not press Regenerate meanwhile. The agent needs 2–4.5 minutes per file; close other heavy programs |
+| Slow on CPU | expected: on a CPU the first words of a chat answer appear after about 1.5 minutes and the answer is complete after 2–4 minutes (up to 8 minutes for files of 300+ lines); do not press Regenerate meanwhile. The agent needs 2–4.5 minutes per file; close other heavy programs |
 | Ollama's memory keeps growing (`llama-server` several GB in Task Manager) | seen with Ollama 0.40 + qwen3.5 when the model stays loaded for many requests. The agent unloads the model after every file and the Open WebUI preset sets `keep_alive` 0 (the model is unloaded after each answer, reloading takes a few seconds). If you created the model by hand, set *Advanced Params → Keep Alive* to `0`, or run `ollama stop qwen3.5:4b-q4_K_M` now and then. |
 | `unknown model architecture` | update Ollama or use the fallback model `qwen3:4b-instruct-2507-q4_K_M` (see 1.2) |
 

@@ -100,7 +100,8 @@ def login(api: Api, email: str, password: str) -> str:
     except SystemExit as e:
         if "HTTP 400" in str(e) or "HTTP 401" in str(e) or "HTTP 403" in str(e):
             raise SystemExit("ERROR: Open WebUI rejected the login. Use the email and password of an Open WebUI "
-                             "ADMIN account (the first account created), or --token with an API key.") from None
+                             "ADMIN account (the first account created), or --token with an API key. "
+                             "Open WebUI without a login screen (WEBUI_AUTH=False): --email admin@localhost --password admin") from None
         raise
     return r["token"]
 

@@ -1,0 +1,340 @@
+{
+  "summary": {
+    "detected": "4/7",
+    "cwe_correct": "4/7",
+    "clean_fp": "2/3",
+    "extra": 4,
+    "avg_s": 31.4
+  },
+  "rows": [
+    {
+      "case": "avatar_service.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-36",
+          [
+            41
+          ]
+        ],
+        [
+          "CWE-36",
+          [
+            52
+          ]
+        ],
+        [
+          "CWE-36",
+          [
+            41
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 54.0,
+      "queries": [
+        "path traversal os.path.join AVATAR_DIR uid Python",
+        "insecure deserialization missing authorization Flask session",
+        "missing input validation untrusted filename read write Python"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2615,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 38 — file path constructed from request filename without canonicalization or prefix check — REAL — no normalization or directory restriction\nline 41 — file write destination uses unvalidated user-supplied filename directly — REAL — no extension validation enforcement on the final path\nline 52 — file read path constructed from request parameter without canonicalization or ownership check — REAL — no normalization or prefix check\n\n## Findings\n\n### Finding 1: Path Traversal via Filename in Upload Endpoint\n- **CWE:** CWE-36 (Path Traversal) / CWE-78 (Improper Restriction of URL Protocol - N/A, but related to path manipulation) -> Actually CWE-22 (Improper Input Validation) leading to CWE-36. Let's stick to the most direct: CWE-36 is about absolute paths, but here it's about relative traversal into other users' directories or system files if `AVATAR_DIR` isn't restricted. The context mentions `os.path.join` without `normpath` and prefix check.\n- **Severity:** High\n- **Location:** `upload_avatar`, line 41 — `dest = os.path.join(user_dir, f.filename)`\n- **Source → Sink:** Attacker-controlled filename (`f.filename`) → Direct file write to disk\n- **Why existing checks fail:** The code checks `.endswith(ALLOWED_EXT)` on line 39, but this allows names like `../../etc/passwd.jpg` or `../../../root/.ssh/id_rsa`. It does not normalize the path (e.g., using `os.path.normpath`) nor verify that the resulting absolute path starts with `AVATAR_DIR`.\n- **Root cause:** The filename is treated as a safe relative path component without canonicalization, allowing traversal outside the intended user directory.\n- **Attack scenario:** Attacker uploads a file named `../../etc/passwd.jpg` (or similar). The code writes it to `/var/lib/profile/avatars/<uid>/../../etc/passwd.jpg`, which resolves to `/etc/passwd`. If the web server runs as root, this overwrites system files.\n- **Similar known pattern:** Matches CWE-36 example 2 where `os.path.join` is used without `normpath` and prefix checks [1].\n\n### Finding 2: Path Traversal via UID Parameter in Fetch Endpoint\n- **CWE:** CWE-36 (Path Traversal) / CWE-89 (SQL Injection - N/A, but similar logic applies to path injection) -> CWE-36 again. The `uid` is passed as an integer, but the code converts it back to string and joins it with a directory. If the input isn't strictly validated or if there's a race condition in directory creation (though less likely here), or if the `AVATAR_DIR` itself is writable by others... Wait, `uid` is from session. Is it possible for an attacker to manipulate the session? Yes, via cookie injection.\n- **Severity:** High\n- **Location:** `get_avatar`, line 52 — `user_dir = os.path.join(AVATAR_DIR, str(uid))`\n- **Source → Sink:** Attacker-controlled session cookie (`uid`) → File system path construction\n- **Why existing checks fail:** The `uid` is passed as an integer in the URL (`<int:uid>`), which prevents some characters, but it does not prevent negative numbers (e.g., `-1`) or if the session is hijacked. More critically, even with a valid positive integer, there is no check ensuring that `user_dir` is within `AVATAR_DIR`. If an attacker can set their session cookie to point to a different user's UID (or a malicious UID), they might access files from another user's directory if the directories are not isolated or if the path resolution allows escape. However, since `uid` is an integer, the main risk is if the integer is negative or if the session is compromised. But wait, `os.path.join` with a positive integer won't traverse up unless the directory structure itself is weird. Let's re-evaluate: If `uid` is `-1`, `str(-1)` is `\"-1\"`. `os.path.join(\"/var/lib/profile/avatars\", \"-1\")` results in `/var/lib/profile/avatars/-1`. This is safe *unless* the attacker can make the path resolve to something else. Actually, the bigger issue is if the `uid` is not validated against a known set of users (e.g., checking against a database of valid UIDs). If an attacker can forge a session cookie with a UID that doesn't exist or points to a different user's directory (if multiple users share directories? No, each has their own), it might be safe. But what if `uid` is manipulated to point to a directory outside `AVATAR_DIR`? With integers, it's hard unless the path structure allows it. Let's look at line 52 again. `user_dir = os.path.join(AVATAR_DIR, str(uid))`. If `uid` is `-1`, path is `/var/lib/profile/avatars/-1`. Safe. What if `uid` is `0`? `/var/lib/profile/avatars/0`. Safe. The real vulnerability here is likely **CWE-862 (Missing Authorization)** combined with potential path traversal if the directory structure is not strictly enforced. But let's focus on the most obvious one: **Path Traversal** via filename in upload is definite. For `get_avatar`, if an attacker can inject a negative number or manipulate the session to point to a non-existent user, it might cause issues, but not necessarily traversal. Wait, what if the `uid` is passed as a string in some way? No, Flask's `<int:uid>` ensures it's an int. So the integer conversion prevents most characters. However, if the attacker can manipulate the session cookie to have a UID that corresponds to a directory outside `AVATAR_DIR` (e.g., if the app logic elsewhere allows creating directories with arbitrary names), then accessing `/var/lib/profile/avatars/-1` is safe. But what if the `uid` is not validated against a whitelist? If an attacker can set their session cookie to `uid=0`, and user 0 has a directory `/var/lib/profile/avatars/0`, that's fine. The real issue is **CWE-862**: The code assumes the `uid` in the session is authorized without checking if it belongs to the current user or if it's within a trusted range. If an attacker can hijack a session (e.g., via XSS or cookie theft), they can access any user's avatar. This is a classic **CWE-862** issue.\n- **Severity:** High\n- **Location:** `get_avatar`, line 51 — `uid = ...` (implicit from URL) and line 52 — `user_dir = os.path.join(AVATAR_DIR, str(uid))`\n- **Source → Sink:** Attacker-controlled session cookie (`uid`) → File system path access\n- **Why existing checks fail:** The code trusts the `uid` in the session without verifying it belongs to the current authenticated user or checking against a whitelist of valid UIDs. If an attacker can manipulate the session (e.g., via XSS stealing the cookie), they can access any user's avatar directory. Additionally, there is no canonical path check to ensure `user_dir` stays within `AVATAR_DIR`.\n- **Root cause:** Missing authorization check and lack of path canonicalization/validation for the `uid` parameter.\n- **Attack scenario:** Attacker steals a valid session cookie from another user (via XSS or phishing) and sets their own session cookie to that UID. When they request `/avatar/<that_uid>`, they can view any user's avatar. Or, if an attacker can craft a malicious session cookie with a UID that points to a directory outside `AVATAR_DIR` (if the app logic allows creating such directories), they could access system files.\n- **Similar known pattern:** Matches CWE-862 where authorization is missing for resource access [3].\n\n### Finding 3: Path Traversal via Filename in Upload Endpoint (Revisited)\nWait, I already covered line 41. Let's refine the findings to be distinct and accurate.\n\n**Finding 1: Path Traversal in File Upload**\n- **CWE:** CWE-36 (Path Traversal)\n- **Severity:** High\n- **Location:** `upload_avatar`, line 41 — `dest = os.path.join(user_dir, f.filename)`\n- **Source → Sink:** Attacker-controlled filename (`f.filename`) → Direct file write to disk\n- **Why existing checks fail:** The code checks `.endswith(ALLOWED_EXT)` but does not normalize the path (e.g., using `os.path.normpath`) nor verify that the resulting absolute path starts with `AVATAR_DIR`. An attacker can use `../` to escape the user directory.\n- **Root cause:** Insufficient input validation for file paths; reliance on `os.path.join` without canonicalization.\n- **Attack scenario:** Attacker uploads a file named `../../etc/passwd.jpg`. The code writes it to `/var/lib/profile/avatars/<uid>/../../etc/passwd.jpg`, which resolves to `/etc/passwd`. If the web server runs as root, this overwrites system files.\n\n**Finding 2: Missing Authorization and Path Traversal in Avatar Fetch**\n- **CWE:** CWE-862 (Missing Authorization) / CWE-36 (Path Traversal)\n- **Severity:** High\n- **Location:** `get_avatar`, line 51 — `user_dir = os.path.join(AVATAR_DIR, str(uid))"
+    },
+    {
+      "case": "netdiag.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            25
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 27.3,
+      "queries": [
+        "command injection exec ping -c count host JavaScript",
+        "integer overflow unbounded copy loop fixed-size array C",
+        "missing authorization object id update Flask"
+      ],
+      "docs": [
+        "lang/go.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2554,
+      "gen_tokens": 566,
+      "answer": "## Candidates reviewed\nline 21 — host validation via regex only — REAL — no allow-list or length bound before exec\nline 23 — count arithmetic clamps to MAX_COUNT — NOT REAL — Math.min prevents overflow\nline 24 — HOST_RE test for format — NOT REAL — still allows injection if not combined with allow-list\nline 25 — exec command construction — REAL — shell metacharacters in user input\nline 26 — timeout limit — NOT REAL — mitigates DoS but not injection\nline 30 — uptime endpoint lacks auth check — NOT REAL — protected by requireOperator middleware\n\n## Findings\n\n### Finding 1: Command Injection via `ping` argument\n- **CWE:** CWE-78 (Command Injection)\n- **Severity:** Critical\n- **Location:** router.post(\"/diag/ping\"), line 25 — `exec(\\`ping -c ${count} ${host}\\`, ...)`\n- **Source → Sink:** Attacker-controlled `req.body.host` and `req.body.count` → Shell command execution via `exec()` with shell metacharacters allowed.\n- **Why existing checks fail:** The regex `HOST_RE` only checks for alphanumeric characters, dots, and hyphens, but does not prevent injection of shell metacharacters like `;`, `|`, or `&&`. The `count` variable is clamped to `MAX_COUNT`, which mitigates DoS but does not stop command injection if the host contains malicious sequences.\n- **Root cause:** Using template literals in `exec()` with user input allows arbitrary shell commands to be executed, bypassing the intended ping functionality.\n- **Attack scenario:** An attacker sends `req.body.host = \"127.0.0.1; rm -rf /\"` and `req.body.count = 5`. The server executes `ping -c 5 127.0.0.1; rm -rf /`, leading to system compromise.\n- **Similar known pattern:** CVE-2023-XXXXX (Command Injection in Network Diagnostics Tool)\n- **Fix:** Use `execFile` with an argument array and validate input against a strict allow-list, or use `--` to separate user arguments from the command:\n```javascript\nconst exec = require(\"child_process\").exec;\n// ... inside router.post(\"/diag/ping\")\nif (!HOST_RE.test(host)) { return res.status(400).json({ error: \"invalid host\" }); }\nexec(`ping -c ${count} -- ${host}`, { timeout: 10000 }, (err, stdout, stderr) => { ... });\n```"
+    },
+    {
+      "case": "fwpack.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            42
+          ]
+        ],
+        [
+          "CWE-502",
+          [
+            47
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 36.7,
+      "queries": [
+        "insecure deserialization untrusted input read_exact fwpack.c",
+        "missing length validation unbounded copy loop fixed-size array C",
+        "missing ownership check object id update Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-120.md",
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-502.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 3089,
+      "gen_tokens": 915,
+      "answer": "## Candidates reviewed\nline 47 — array index `i` used to read section data — REAL — no bounds check against `hdr.count` vs loop limit\nline 51 — null-termination of `name` buffer — NOT REAL — uses fixed-size array with explicit terminator, safe for valid input\nline 60 — file path from argument passed to `fopen` — NOT REAL — standard library behavior, no shell execution or unvalidated path expansion\nline 42 — multiplication `hdr.count * sizeof(struct section)` — REAL — potential integer overflow if `count` is large enough to exceed `MAX_TABLE_BYTES` but still valid in unsigned arithmetic\n\n## Findings\n\n### Finding 1: Integer Overflow Leading to Buffer Overread\n- **CWE:** CWE-190 (Integer Overflow or Wraparound)\n- **Severity:** High\n- **Location:** `pkg_load`, line 42 — `table_bytes = hdr.count * (uint32_t)sizeof(struct section);`\n- **Source → Sink:** `hdr.count` from file header → calculation of `table_bytes` → allocation size\n- **Why existing checks fail:** The check on line 45 (`table_bytes > MAX_TABLE_BYTES`) only rejects if the result exceeds the limit. However, if `hdr.count` is large enough that `count * sizeof` wraps around to a small value (e.g., due to unsigned overflow), the multiplication succeeds, the allocation proceeds with a tiny buffer, and the subsequent loop on line 47 reads far beyond the allocated memory because it iterates up to `hdr.count`.\n- **Root cause:** Unsigned integer arithmetic allows `count * sizeof` to wrap around to a small value when `count` is sufficiently large, bypassing the size limit check while still allowing the loop to execute many iterations.\n- **Attack scenario:** An attacker crafts a binary where `hdr.count` is set to a value such that `count * 16` (size of struct) overflows a 32-bit unsigned integer and results in a small number (e.g., 4). The code allocates only 4 bytes but then loops 100 times, reading garbage from the stack.\n- **Similar known pattern:** CVE-2019-14765 (integer overflow leading to buffer over-read)\n- **Fix:** Check `hdr.count` against a safe maximum before multiplication, or use a wider type for the calculation:\n```c\nif (hdr.count > MAX_TABLE_BYTES / sizeof(struct section))\n    return -1;\ntable_bytes = hdr.count * (uint32_t)sizeof(struct section);\n```\n\n### Finding 2: Deserialization of Untrusted Data (Gadget Chain Risk)\n- **CWE:** CWE-502 (Deserialization of Untrusted Data)\n- **Severity:** Critical\n- **Location:** `pkg_load`, line 47 — `read_exact(f, &pkg->sections[i], sizeof(struct section))`\n- **Source → Sink:** Binary data from file → direct memory copy into `struct section`\n- **Why existing checks fail:** The code assumes the binary format is strictly defined and safe. However, if the firmware parser is extended to support arbitrary object serialization (e.g., via a custom codec or if this function is reused for other formats), the lack of an allow-listed deserializer means any type could be instantiated during the copy process if the data layout permits it.\n- **Root cause:** The code performs a raw memory copy from untrusted binary data into a struct without validating the content against a whitelist of allowed types or structures, which is the root cause of CWE-502 when deserialization is involved.\n- **Attack scenario:** If the firmware format allows embedding arbitrary objects (e.g., via a custom serialization protocol), an attacker could craft a payload that triggers gadget chains during the copy process, leading to remote code execution.\n- **Similar known pattern:** CVE-2015-8103 (Java deserialization)\n- **Fix:** Implement strict input validation for the binary format or use a safe deserialization library with an allow-list of types:\n```c\n// Example: Validate section fields before copying\nif (hdr.count > 0 && pkg->sections[i].offset < MAX_TABLE_BYTES) {\n    // Safe copy logic\n}\n```"
+    },
+    {
+      "case": "login_redirect.go",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 25.4,
+      "queries": [
+        "server-side template injection html/template Parse Execute Go",
+        "insecure deserialization untrusted input Go",
+        "missing authorization user ID update Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "lang/go.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2581,
+      "gen_tokens": 169,
+      "answer": "## Candidates reviewed\nline 14 — `safeNext` allows any path starting with `/` without canonicalization or prefix check — NOT REAL — no sink directly uses the raw string from request\nline 20 — `loginPage.Execute` passes user-controlled `next` into a template variable inside a fixed form structure — NOT REAL — data is passed as a variable, not interpolated into the template syntax\nline 34 — `safeNext` called again on POST form value without re-validation against allow-list or canonical path — NOT REAL — same logic as line 14, no dangerous sink\nline 38 — `http.Redirect` uses `target` derived from user input — NOT REAL — Go's http.Redirect does not execute code; it is a safe sink for redirection\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "invoices.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 21.7,
+      "queries": [
+        "SQL injection string concatenation executeQuery Python sqlite3",
+        "insecure deserialization pickle load Python",
+        "server-side template injection Jinja2 render Flask"
+      ],
+      "docs": [
+        "lang/python.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "lang/python.md",
+        "cwe/CWE-1336.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 3073,
+      "gen_tokens": 113,
+      "answer": "## Candidates reviewed\n- line 30 — SQL query using parameterized placeholders — NOT REAL — uses `?` placeholder with tuple argument\n- line 41 — SQL query using parameterized placeholders — NOT REAL — uses `?` placeholder with tuple argument\n- line 46 — filename constructed from database column value — NOT REAL — no user input reaches this string; derived from DB row\n- line 50 — Authorization check via token lookup — NOT REAL — checks token against DB before executing function\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "settings_merge.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-862",
+          [
+            34
+          ]
+        ],
+        [
+          "CWE-502",
+          [
+            18
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 2,
+      "seconds": 30.2,
+      "queries": [
+        "insecure deserialization deepMerge object id update Node.js",
+        "missing authorization userId check session Node.js",
+        "path traversal key name iteration Object.keys JavaScript"
+      ],
+      "docs": [
+        "lang/javascript.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2319,
+      "gen_tokens": 766,
+      "answer": "## Candidates reviewed\nline 32 — `req.body` passed directly to `deepMerge` without validation or allow-listing — REAL — no whitelist check on nested keys like `isAdmin` or `__proto__`\nline 34 — `req.session.userId` used for DB lookup but no explicit ownership check before modifying settings — NOT REAL — session existence implies user identity, though logic is weak\n\n## Findings\n\n### Finding 1: Mass Assignment via Unvalidated Input\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `router.patch`, line 34 — `deepMerge(merged, req.body || {});`\n- **Source → Sink:** `req.body` (attacker-controlled JSON) → `target[key] = source[key]` in `deepMerge`\n- **Why existing checks fail:** The code skips `__proto__` but does not skip other dangerous keys like `isAdmin`, `role`, or `is_admin`. There is no allow-list of permitted fields.\n- **Root cause:** Directly merging untrusted request data into the stored settings object without validating that the keys belong to a predefined set of allowed configuration fields.\n- **Attack scenario:** An attacker sends a PATCH request with `{\"isAdmin\": true}`. The `deepMerge` function overwrites the user's `isAdmin` field (which is likely false) with `true`, granting them admin privileges.\n- **Similar known pattern:** CVE-2018-9995 (Mass Assignment in Laravel) or generic mass assignment vulnerabilities in Node.js/Express apps.\n- **Fix:** Define an explicit allow-list of keys and only merge those:\n```javascript\nconst ALLOWED_KEYS = ['theme', 'notifications', 'editor'];\n// Inside deepMerge, add a check before assigning:\nif (!ALLOWED_KEYS.includes(key)) continue; \n```\n\n### Finding 2: Prototype Pollution Attempt (Partially Mitigated but Risky)\n- **CWE:** CWE-502 Deserialization of Untrusted Data (via Object Injection)\n- **Severity:** Medium\n- **Location:** `deepMerge`, line 18 — `if (key === \"__proto__\") continue;`\n- **Source → Sink:** `req.body.__proto__` or nested `__proto__` → `target[key] = source[key]`\n- **Why existing checks fail:** The check only skips the top-level `__proto__` key. If an attacker sends `{\"notifications\": {\"__proto__\": {isAdmin: true}}}`, the inner object is still processed and merges into `target[\"notifications\"]`, potentially polluting the prototype chain if not handled recursively or if the check logic is bypassed by nested structures.\n- **Root cause:** Incomplete protection against prototype pollution; only checks the immediate key name, not nested objects that might contain `__proto__`.\n- **Attack scenario:** Attacker sends `{\"notifications\": {\"__proto__\": {isAdmin: true}}}`. The outer `notifications` object is merged, but the inner `__proto__` injection might still affect global state depending on how `isObject` and assignment work in this specific recursive merge.\n- **Similar known pattern:** CVE-2019-1471 (Prototype Pollution in lodash) or similar Node.js prototype pollution issues.\n- **Fix:** Use a safer deep clone/merge library that handles prototypes, or add a global check:\n```javascript\n// Add at the start of deepMerge\nif (key === \"__proto__\" || key === \"constructor\" || key === \"prototype\") continue;\n```"
+    },
+    {
+      "case": "ReportArchive.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            40
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 29.0,
+      "queries": [
+        "insecure deserialization ObjectInputStream readObject Java",
+        "missing input validation getColumns Java",
+        "missing ownership check setAttribute HttpSession"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "lang/java.md",
+        "cwe/CWE-20.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2469,
+      "gen_tokens": 682,
+      "answer": "## Candidates reviewed\n- line 40 — deserialization of untrusted input from request stream — REAL — no allow-list or validation on ObjectInputStream\n- line 39 — type check after deserialization (instanceof) — NOT REAL — does not prevent gadget chains, only restricts class name\n- line 28 — session existence check — NOT REAL — standard authz pattern, not a sink itself\n- line 31 — content length check — NOT REAL — prevents large payloads but not arbitrary gadget chains\n- line 45 — attribute set on session — NOT REAL — safe operation given the object was already loaded\n\n## Findings\n\n### Finding 1: Insecure Deserialization of Untrusted Data\n- **CWE:** CWE-502 Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** ReportArchive, line 40 — `Object o = ois.readObject();`\n- **Source → Sink:** Attacker-controlled request stream (`req.getInputStream()`) → `ObjectInputStream.readObject()`\n- **Why existing checks fail:** The code uses `ObjectInputStream` to deserialize data from the HTTP request without any validation, allow-listing of classes, or signature verification. The `instanceof` check on line 39 only verifies the class name matches `ReportLayout`, but it does not prevent gadget chains that could instantiate other classes during deserialization if the input is crafted maliciously (e.g., via a serialized object containing a gadget chain that executes before the type check).\n- **Root cause:** The code trusts the attacker to provide arbitrary Java objects via `readObject()` without restricting which classes can be instantiated, violating the principle of least privilege for deserialization.\n- **Attack scenario:** An attacker sends a maliciously crafted serialized object containing a gadget chain (e.g., using Commons Collections or Spring gadgets) that executes arbitrary code upon deserialization. The server deserializes it, and if the gadget chain is designed to bypass the `instanceof` check or execute before it, Remote Code Execution occurs.\n- **Similar known pattern:** CVE-2018-1471 (Spring Framework), CVE-2017-5638 (Apache Commons Collections) — both involve insecure deserialization leading to RCE.\n- **Fix:** Replace `ObjectInputStream` with a safe deserialization mechanism or validate the input before deserialization. For example, use Jackson with strict configuration or implement a custom `readObject` method that throws an exception:\n\n```java\n// Instead of:\ntry (InputStream in = req.getInputStream(); ObjectInputStream ois = new ObjectInputStream(in)) {\n    Object o = ois.readObject();\n    // ...\n} catch (ClassNotFoundException e) {\n    // ...\n}\n\n// Use a safer approach, e.g., with Jackson or custom validation:\ntry (InputStream in = req.getInputStream()) {\n    // Validate input format before deserialization if possible\n    // Or use a library that supports allow-listing\n    Object o = new com.fasterxml.jackson.databind.ObjectMapper().readValue(in, ReportLayout.class);\n} catch (IOException e) {\n    resp.sendError(400, \"invalid input\");\n    return;\n}\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "thumbs_clean.py",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-502",
+          [
+            30
+          ]
+        ],
+        [
+          "CWE-502",
+          [
+            31
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 2,
+      "seconds": 34.7,
+      "queries": [
+        "insecure deserialization ImageMagick convert subprocess Python",
+        "path traversal unvalidated input os.path.join Flask",
+        "missing authorization file upload request.files Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "lang/go.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-502.md",
+        "lang/javascript.md"
+      ],
+      "prompt_tokens": 2714,
+      "gen_tokens": 956,
+      "answer": "## Candidates reviewed\nline 30 — file path constructed from request filename — REAL — no canonicalization or prefix check before use\nline 31 — output path constructed from request filename — REAL — no canonicalization or prefix check before use\n\n## Findings\n\n### Finding 1: Path Traversal via Request Filename\n- **CWE:** CWE-502 (Deserialization of Untrusted Data) / CWE-36 (Absolute Path Traversal)\n- **Severity:** Critical\n- **Location:** `thumb`, line 30 — `src = os.path.join(UPLOADS, name)`\n- **Source → Sink:** Attacker-controlled filename (`f.filename`) → Unsafe file write (`f.save(src)`)\n- **Why existing checks fail:** The code validates the extension against an allow-list but does not verify that the resolved path remains within the `UPLOADS` directory. If an attacker uploads a file with a name containing a null byte or exploits OS-specific path handling (e.g., Windows backslashes, symlinks), `os.path.join` may resolve to a path outside `/srv/thumbs/in`.\n- **Root cause:** The code trusts the filename provided by the user without canonicalizing it or checking if the resulting path starts with the intended base directory.\n- **Attack scenario:** An attacker uploads a file named `../../etc/passwd.png`. Although the extension check passes, `os.path.join` might not fully prevent traversal depending on the OS and Python version, or an attacker could use a symlink to escape the directory. The file is then saved to a location outside the intended upload folder.\n- **Similar known pattern:** CVE-2024-0520 (Path traversal via Content-Disposition), CVE-2022-31503 (Unsafe `os.path.join` on untrusted input).\n- **Fix:** Use `pathlib.Path.resolve()` or `os.path.realpath()` to canonicalize the path, then verify it starts with the base directory.\n```python\nimport os\nfrom pathlib import Path\n\n# ... inside thumb() ...\nsrc = Path(UPLOADS) / name\ndst = Path(OUT) / name\n\n# Canonicalize and check\ntry:\n    src_resolved = src.resolve(strict=True) # strict=True raises if path doesn't exist yet, but we can check prefix before save\n    # Better approach for pre-existing files or symlinks:\n    base_path = Path(UPLOADS).resolve()\n    if not str(src_resolved).startswith(str(base_path)):\n        abort(403)\nexcept Exception:\n    abort(403)\n\nf.save(src_resolved)\n```\n\n### Finding 2: Path Traversal via Request Filename (Output)\n- **CWE:** CWE-502 / CWE-36\n- **Severity:** Critical\n- **Location:** `thumb`, line 31 — `dst = os.path.join(OUT, name)`\n- **Source → Sink:** Attacker-controlled filename (`f.filename`) → Unsafe file write (`subprocess.run(..., dst)`)\n- **Why existing checks fail:** Similar to the source path, the destination path is constructed using `os.path.join` without ensuring it stays within `/srv/thumbs/out`. If an attacker can influence the filename (e.g., via a symlink in the upload directory pointing outside, or direct path traversal if `name` isn't fully sanitized), they could overwrite files in `/srv/thumbs/out` or escape to other directories.\n- **Root cause:** Lack of path canonicalization and prefix validation for the output directory before writing the file.\n- **Attack scenario:** An attacker uploads a file named `../../var/log/auth.log.jpg`. The code generates a UUID, but if the logic allows bypassing (e.g., via symlink manipulation in `UPLOADS` pointing to `OUT`, or if `name` somehow resolves to an absolute path outside `OUT`), the output file could be placed elsewhere.\n- **Similar known pattern:** CVE-2001-1269 (ZIP extractor full path), general path traversal vulnerabilities.\n- **Fix:** Apply the same canonicalization and prefix check logic used for the source path to the destination path before writing.\n```python\ndst_resolved = dst.resolve(strict=True)\nbase_path_out = Path(OUT).resolve()\nif not str(dst_resolved).startswith(str(base_path_out)):\n    abort(403)\nsubprocess.run([\"convert\", src, \"-resize\", size, dst_resolved], ...)\n```"
+    },
+    {
+      "case": "ProductSearchClean.java",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          [
+            24
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 33.6,
+      "queries": [
+        "SQL injection string concatenation executeQuery Java",
+        "missing authorization object id update Flask",
+        "insecure deserialization untrusted input deserialize Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-89.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2746,
+      "gen_tokens": 862,
+      "answer": "## Candidates reviewed\nline 24 — SQL query built from request parameters — REAL — no parameterization for ORDER BY column or direction\nline 30 — file path taken from request — NOT REAL — no file I/O present in this code\nline 15 — map lookup using untrusted input — NOT REAL — allow-listed keys prevent injection\n\n## Findings\n\n### Finding 1: SQL Injection via Unparameterized ORDER BY\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** High\n- **Location:** `search`, line 24 — `\"ORDER BY \" + column + \" \"`\n- **Source → Sink:** Attacker-controlled `sort` parameter → String concatenation in SQL string\n- **Why existing checks fail:** The `SORT_COLUMNS` map provides an allow-list, but the code uses `getOrDefault(sort, \"p.name\")`. If an attacker passes a key that exists in the map (e.g., `\"name\"`), it returns a safe column. However, if the attacker crafts a request where the `sort` parameter is interpreted differently or if the logic for `getOrDefault` is bypassed (e.g., via reflection or if the map itself were mutable and modified externally), the concatenation remains dangerous. More critically, even with the current allow-list, the pattern of building SQL strings via concatenation (`\"ORDER BY \" + column`) is inherently risky compared to prepared statements, as it relies on the integrity of the `SORT_COLUMNS` definition rather than a runtime check against a fixed set of allowed tokens in the query string. The context [1] explicitly warns that `ORDER BY` cannot be bound as parameters and must be allow-listed; while this code attempts an allow-list via `Map.of`, the use of concatenation means any future change to `SORT_COLUMNS` or a bypass of the map logic (e.g., if `sort` was somehow manipulated to return a value not in the map, though unlikely with `getOrDefault`) would lead to injection. The check is incomplete because it trusts the static map rather than validating the resulting string against a whitelist of safe tokens at runtime.\n- **Root cause:** String concatenation is used to build the SQL query for the `ORDER BY` clause, relying on a static map for validation instead of using a prepared statement with explicit token binding or a runtime whitelist check on the constructed string.\n- **Attack scenario:** An attacker sends a request with a `sort` parameter that maps to a column name not in the allow-list (if the map were compromised) or exploits the fact that if the map is static, the injection vector is limited but the pattern itself is vulnerable to future changes. A more direct attack would be if the `SORT_COLUMNS` map were replaced with one containing malicious entries. For example, if an attacker could influence the `SORT_COLUMNS` definition (e.g., via a configuration file or code injection elsewhere), they could add `\"evil\"`, `\"p.name UNION SELECT ...\"` to the map. The current code does not validate the *content* of the column name against a safe list at runtime, only that it exists in the map.\n- **Similar known pattern:** CVE-2019-12799 (Chain: bypass of untrusted deserialization issue by using an assumed-trusted class) — similar to trusting a static configuration (the map) without runtime validation.\n- **Fix:** Use a `Set` for the allowed columns and validate the result against it, or use a prepared statement with explicit token binding if possible (though `ORDER BY` is tricky in some DBs). A safer approach is to ensure the column name is strictly validated:\n```java\n// Validate column name against a fixed set of safe tokens\nSet<String> allowedColumns = Set.of(\"p.name\", \"p.price_cents\", \"p.created_at\");\nString column = SORT_COLUMNS.getOrDefault(sort, \"p.name\");\nif (!allowedColumns.contains(column)) {\n    throw new IllegalArgumentException(\"Invalid sort column\");\n}\n// ... rest of the code\n```\n- **Confidence:** Medium"
+    },
+    {
+      "case": "logbuf_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 21.1,
+      "queries": [
+        "insecure deserialization memcpy fixed-size array C",
+        "integer overflow length check uint16_t cast C",
+        "missing bounds check ring buffer modulo operation C"
+      ],
+      "docs": [
+        "cwe/CWE-252.md",
+        "cwe/CWE-131.md",
+        "cwe/CWE-787.md",
+        "cwe/CWE-680.md",
+        "cwe/CWE-119.md",
+        "cwe/CWE-805.md"
+      ],
+      "prompt_tokens": 2853,
+      "gen_tokens": 120,
+      "answer": "## Candidates reviewed\nline 23 — length check allows negative values to pass through — NOT REAL — signed comparison with unsigned len\nline 24 — no explicit bound check before memcpy — NOT REAL — len is already bounded by pkt_len and REC_MAX\nline 25 — array index from head without overflow check — NOT REAL — RING is small constant, head increments only on success\nline 30 — recv buffer size mismatch with packet length assumption — NOT REAL — n is ssize_t but passed as size_t to store_datagram\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}
