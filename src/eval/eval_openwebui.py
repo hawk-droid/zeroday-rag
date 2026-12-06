@@ -74,8 +74,11 @@ def main() -> None:
         try:
             resp = ask(args.url, token, args.model, prompt, args.timeout)
             answer = resp["choices"][0]["message"]["content"]
+            usage = resp.get("usage") or {}
+            srcs = [m.get("source") for s in (resp.get("sources") or []) for m in (s.get("metadata") or [])]
         except Exception as e:  # noqa: BLE001
             answer = f"ERROR {e}"
+            usage, srcs = {}, []
         secs = round(time.time() - t0, 1)
         findings = parse(answer)
         exp = sink_lines(src, lab["sink"])
@@ -98,7 +101,7 @@ def main() -> None:
             status = "OK  " if not findings else "FP  "
         found = [(f["cwes"][0] if f["cwes"] else "?", f["lines"][:1]) for f in findings]
         rows.append({"case": name, "vulnerable": lab["vulnerable"], "found": found, "cwe_hit": cwe_hit,
-                     "full_hit": full_hit, "extra_findings": extra, "seconds": secs, "answer": answer})
+                     "full_hit": full_hit, "extra_findings": extra, "seconds": secs, "usage": usage, "sources": srcs, "answer": answer})
         print(f"{status} {name:24s} found={found} expected={lab['cwe'][:2]} {secs}s", flush=True)
 
     vuln = [r for r in rows if r["vulnerable"]]

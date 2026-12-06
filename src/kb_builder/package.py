@@ -35,6 +35,7 @@ MAPPING = [  # (source, destination inside rag/)
     ("src/openwebui/setup_openwebui.py", "openwebui/setup_openwebui.py"),
     ("src/openwebui/system_prompt.md", "openwebui/system_prompt.md"),
     ("src/openwebui/rag_template.md", "openwebui/rag_template.md"),
+    ("src/openwebui/query_template.md", "openwebui/query_template.md"),
     ("src/ollama/Modelfile", "ollama/Modelfile"),
     ("examples", "examples"),
 ]

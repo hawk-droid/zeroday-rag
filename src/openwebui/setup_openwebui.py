@@ -123,6 +123,26 @@ def configure(api: Api, ollama_url: str | None) -> None:
     print("[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150")
 
 
+def configure_tasks(api: Api, query_mode: str) -> None:
+    """Background LLM tasks. On a CPU every extra call keeps Ollama busy for tens of seconds, so title,
+    tag, follow-up and autocomplete generation are switched off. The retrieval query is generated with a
+    security-specific template (better knowledge-base hits than the raw code or the default web-search
+    template)."""
+    cfg = api.get("/api/v1/tasks/config")
+    cfg.update({
+        "ENABLE_TITLE_GENERATION": False,
+        "ENABLE_TAGS_GENERATION": False,
+        "ENABLE_FOLLOW_UP_GENERATION": False,
+        "ENABLE_AUTOCOMPLETE_GENERATION": False,
+        "ENABLE_SEARCH_QUERY_GENERATION": False,
+        "ENABLE_RETRIEVAL_QUERY_GENERATION": query_mode != "off",
+        "QUERY_GENERATION_PROMPT_TEMPLATE":
+            (HERE / "query_template.md").read_text(encoding="utf-8") if query_mode == "security" else "",
+    })
+    api.post("/api/v1/tasks/config/update", cfg)
+    print(f"[1b] background tasks: title/tags/follow-ups off; retrieval query generation: {query_mode}")
+
+
 def ensure_knowledge(api: Api, kb_dir: Path) -> dict:
     existing = api.get("/api/v1/knowledge/")
     items = existing.get("items", existing) if isinstance(existing, dict) else existing
@@ -195,6 +215,8 @@ def main() -> None:
     default_kb = ROOT / "kb_openwebui" if (ROOT / "kb_openwebui").is_dir() else ROOT / "kb"
     ap.add_argument("--kb", type=Path, default=default_kb,
                     help="folder of Markdown files to upload (default: the 16-file bundle kb_openwebui/)")
+    ap.add_argument("--query-mode", choices=["security", "default", "off"], default="security",
+                    help="how Open WebUI builds the knowledge search query from the pasted code")
     ap.add_argument("--skip-settings", action="store_true")
     ap.add_argument("--skip-kb", action="store_true")
     ap.add_argument("--skip-model", action="store_true")
@@ -210,6 +232,7 @@ def main() -> None:
 
     if not args.skip_settings:
         configure(api, args.ollama_url)
+        configure_tasks(api, args.query_mode)
     kb = None
     if not args.skip_kb:
         kb = ensure_knowledge(api, args.kb)
