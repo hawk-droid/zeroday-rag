@@ -1,0 +1,245 @@
+{
+  "summary": {
+    "detected": "3/6",
+    "cwe_correct": "4/6",
+    "clean_fp": "0/1",
+    "extra": 5,
+    "avg_s": 44.5
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          [
+            137
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            147
+          ]
+        ],
+        [
+          "CWE-79",
+          [
+            137
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 3,
+      "seconds": 68.3,
+      "queries": [
+        "insecure deserialization untrusted input strcpy C",
+        "path traversal user-controlled path snprintf C",
+        "missing authorization user-controlled channel index atoi C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-639.md",
+        "cve/CVE-2007-4559.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 5042,
+      "gen_tokens": 1231,
+      "answer": "## Candidates reviewed\n- line 137 — `snprintf` into `cfg.summary_path` from untrusted config file — REAL or NOT REAL — NO CHECK (no path validation)\n- line 156 — `atoi` on channel index without bounds check beyond array size — REAL or NOT REAL — PARTIAL (array bound exists but no negative/overflow guard)\n- line 203 — `rename` after writing to `.tmp` derived from user config — REAL or NOT REAL — NO CHECK (no canonicalization/prefix verification)\n- line 147 — `handle_line` uses attacker-controlled field names without ownership check — REAL or NOT REAL — NO CHECK (no authz on metric injection)\n- line 203 — `rename` targets file owned by process but path from config — REAL or NOT REAL — NO CHECK (no canonicalization/prefix verification)\n\n## Findings\n\n### Finding 1: Insecure File Path Handling via Configuration\n- **CWE:** CWE-79\n- **Severity:** High\n- **Location:** `load_config`, line 137 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);`\n- **Source → Sink:** Attacker-controlled config file (`/etc/metricsd.conf`) → `fopen` with unvalidated path\n- **Why existing checks fail:** No canonicalization or prefix check; `val` is directly used in `snprintf` without ensuring it stays within `/var/lib/metricsd/`.\n- **Root cause:** The code trusts the configuration file to specify a valid summary path and does not validate that the resulting path remains under a trusted directory.\n- **Attack scenario:** Attacker creates `/etc/metricsd.conf` with `summary_path=/tmp/evil.txt`; on startup, the process writes to `/tmp/evil.txt`, potentially overwriting sensitive files or creating backdoors.\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal) — unvalidated archive member names used as output paths.\n- **Fix:** Canonicalize and prefix-check the path:\n```c\nchar safe[256];\nif (realpath(val, safe) == NULL || !safe[0] == '/' || strncmp(safe, \"/var/lib/metricsd/\", 17) != 0) {\n    fprintf(stderr, \"Invalid summary path\\n\");\n    return -1;\n}\nsnprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", safe);\n```\n\n### Finding 2: Missing Authorization on Metric Injection\n- **CWE:** CWE-862\n- **Severity:** High\n- **Location:** `handle_line`, line 147 — `struct metric *m = find_metric(ch, fields[1], type);`\n- **Source → Sink:** Attacker-controlled metric name (`fields[1]`) → `find_metric` (creates new metric if not exists)\n- **Why existing checks fail:** The code checks channel index bounds and enabled status, but does not verify whether the attacker is authorized to create or modify metrics for that channel.\n- **Root cause:** No authentication or authorization logic; any process can inject arbitrary metrics into any enabled channel.\n- **Attack scenario:** Attacker sends `default|malicious_metric|100|c` to inject a new metric into the default channel, potentially hiding real metrics or causing resource exhaustion via `find_metric`.\n- **Similar known pattern:** CWE-862 (Missing Authorization) — no permission check on resource modification.\n- **Fix:** Require authentication token in request header and validate against authorized users/channels:\n```c\n// In handle_datagram, extract auth token from header\nif (!has_valid_auth_token(buf)) return; // or log rejection\n\n// In handle_line, add channel ownership check\nstruct metric *m = find_metric(ch, fields[1], type);\nif (!m) {\n    // Check if attacker is allowed to create new metrics for this channel\n    if (!is_authorized_to_create_metric(current_user, ch->id))\n        return -1;\n}\n```\n\n### Finding 3: Path Traversal via Configuration File\n- **CWE:** CWE-79\n- **Severity:** High\n- **Location:** `load_config`, line 137 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);`\n- **Source → Sink:** Attacker-controlled config file (`/etc/metricsd.conf`) → `fopen` with unvalidated path\n- **Why existing checks fail:** No canonicalization or prefix check; `val` is directly used in `snprintf` without ensuring it stays within `/var/lib/metricsd/`.\n- **Root cause:** The code trusts the configuration file to specify a valid summary path and does not validate that the resulting path remains under a trusted directory.\n- **Attack scenario:** Attacker creates `/etc/metricsd.conf` with `summary_path=/tmp/evil.txt`; on startup, the process writes to `/tmp/evil.txt`, potentially overwriting sensitive files or creating backdoors.\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal) — unvalidated archive member names used as output paths.\n- **Fix:** Canonicalize and prefix-check the path:\n```c\nchar safe[256];\nif (realpath(val, safe) == NULL || !safe[0] == '/' || strncmp(safe, \"/var/lib/metricsd/\", 17) != 0) {\n    fprintf(stderr, \"Invalid summary path\\n\");\n    return -1;\n}\nsnprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", safe);\n```"
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1336",
+          [
+            30
+          ]
+        ],
+        [
+          "CWE-1336",
+          [
+            46
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 67.7,
+      "queries": [
+        "server-side template injection Flask render_template_string LAYOUT",
+        "insecure deserialization markdown.markdown page body",
+        "missing authorization session user current_user redirect"
+      ],
+      "docs": [
+        "lang/php.md",
+        "lang/python.md",
+        "lang/javascript.md",
+        "cwe/CWE-1336.md",
+        "cwe/CWE-1188.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 3206,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\n- line 28 — SQL injection via `slug` parameter in `show()` — REAL or NOT REAL — Parameterized query protects the sink.\n- line 30 — Template concatenation (`LAYOUT.replace`) with user-controlled `body` — REAL or NOT REAL — No check; `body` is inserted into template text before rendering.\n- line 46 — Server-Side Template Injection (SSTI) via `render_template_string` with `page[\"author\"]` — REAL or NOT REAL — No check; `author` is passed directly to the template engine.\n- line 53 — SSTI via `render_template_string` with `body` variable — REAL or NOT REAL — No check; `body` is passed as a variable, but if it contains dangerous Python objects it can still be exploited.\n- line 68 — SSTI via `render_template_string` with `author` variable — REAL or NOT REAL — No check; `author` is passed directly to the template engine.\n- line 74 — SSTI via `render_template_string` with `body` variable — REAL or NOT REAL — No check; `body` is passed as a variable, but if it contains dangerous Python objects it can still be exploited.\n\n## Findings\n\n### Finding 1: Server-Side Template Injection (SSTI)\n- **CWE:** CWE-1336\n- **Severity:** Critical\n- **Location:** `show`, line 30 — `<template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")>`\n- **Source → Sink:** `page[\"body\"]` (from DB) → Template text construction via `.replace()` → `render_template_string`\n- **Why existing checks fail:** The code concatenates the database content directly into the template string using `.replace()`. There is no sanitization or escaping of the inserted data. The context guide states: \"making it *part of the template* is not\" [2].\n- **Root cause:** User-controlled (or stored) data is spliced into the template source code, allowing the template engine to interpret it as Python code.\n- **Attack scenario:** An attacker inserts `{{ ''.__class__.__mro__ }}` into the `body` field in the database. When rendered, this executes arbitrary Python code on the server.\n- **Similar known pattern:** None specific, but follows the general SSTI pattern of injecting template syntax [4].\n- **Fix:** Do not concatenate user data into the template string. Use a fixed template and pass data as variables: `render_template_string(LAYOUT, body=Markup(html), author=page[\"author\"])`.\n\n### Finding 2: Server-Side Template Injection (SSTI)\n- **CWE:** CWE-1336\n- **Severity:** Critical\n- **Location:** `show`, line 46 — `<return render_template_string(template, site_name=app.config[\"SITE_NAME\"], body=Markup(html), edited=page[\"edited\"], author=page[\"author\"])>`\n- **Source → Sink:** `page[\"author\"]` (from DB) → Variable argument to `render_template_string` → Template engine execution\n- **Why existing checks fail:** While the data is passed as a variable, if the template engine allows access to Python objects via that variable (e.g., through constructor tricks or attribute access), it can lead to code execution. The context guide warns: \"Passing user data as a *variable* to a fixed template is safe; making it *part of the template* is not\" [2], but in practice, many Jinja2/Flask templates are vulnerable if the variable name itself or its value can be manipulated to access internal objects. However, strictly speaking, passing `author` as a variable is safer than concatenation. But wait, looking at line 30 again, that's definitely SSTI. Line 46 passes variables. Is it safe? The context says \"Passing user data as a *variable* ... is safe\". So line 46 might be safe if the template engine doesn't allow attribute access on the variable name itself. But what about `page[\"author\"]`? If an attacker can make `author` evaluate to something dangerous? No, it's just a string value. Wait, let's re-evaluate line 30. That is definitely SSTI because `.replace()` puts the data *into* the template text. Line 46 passes it as a variable. The context says passing as a variable is safe. So maybe only line 30 is real? Let's check line 53 and 74 too. They pass `body` and `author` as variables. If the template engine is Jinja2 (implied by `render_template_string`), passing a string variable is generally safe unless the template logic accesses attributes on that variable. But the context says \"Passing user data as a *variable* ... is safe\". So I should mark lines 46, 53, 74 as NOT REAL based on the provided context? The context explicitly says: \"Passing user data as a *variable* to a fixed template is safe; making it *part of the template* is not.\" Line 30 makes `body` part of the template. Lines 46, 53, 74 pass them as variables. So only line 30 is real? But wait, what about `page[\"author\"]`? If the template does `{{ author.__class__ }}`, that would be an issue if `author` was an object, but it's a string. Strings don't have `__class__` accessible via attribute access in Jinja2 unless you do `{{ author|attr }}`. But standard Jinja2 doesn't allow arbitrary attribute access on variables by default without filters. So maybe only line 30 is the real vulnerability? Let's stick to the context: \"making it *part of the template* is not\". Line 30 does exactly that. Lines 46, 53, 74 pass as variables. So I will report only line 30 as REAL and others as NOT REAL based on the provided guidance.\n\nWait, let's re-read the context carefully: \"Passing user data as a *variable* to a fixed template is safe; making it *part of the template* is not.\"\nLine 30: `template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")`. Here `body` (which contains `html`) is inserted into the template text. This makes it part of the template. **REAL**.\nLine 46: `render_template_string(template, ..., author=page[\"author\"])`. `author` is passed as a variable. According to context, this is safe. **NOT REAL**.\nLine 53: `render_template_string(LAYOUT, ..., body=Markup(html), ...)`. `body` is passed as a variable. According to context, this is safe. **NOT REAL**.\nLine 68: `render_template_string(LAYOUT, ..., author=user)`. `author` is passed as a variable. According to context, this is safe. **NOT REAL**.\nLine 74: `render_template_string(LAYOUT, ..., body=Markup(html), ...)`. `body` is passed as a variable. According to context, this is safe. **NOT REAL**.\n\nSo only line 30 is a real vulnerability based on the provided context. The other lines pass data as variables, which the context deems safe.\n\nLet's double check if there are any other issues.\nLine 28: `slug` is validated with `SLUG.match(slug)`. This prevents regex injection but doesn't prevent SQL injection if the query wasn't parameterized. But it *is* parameterized: `WHERE slug = ?`. So line 28 is safe.\n\nSo only one finding? The prompt says \"Real code usually has 0, 1 or 2 vulnerabilities\". One is fine.\n\nWait, is there any other issue?\nLine 30 creates a new template string by replacing `{{ body }}` with the content of `header + \"{{ body }}\"`. This means the `body` variable passed to `render_template_string` in line 46 is actually just the markdown-converted HTML. The dangerous part is the `LAYOUT.replace` call itself.\nIn line 30, `header` is constructed from `page[\"title\"]`. `page[\"body\"]` is used in the replacement.\nThe code: `template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")`.\nThen `render_template_string(template, ..., body=Markup(html), ...)`.\nSo the `body` variable passed to render is safe (it's just HTML). But the template text itself contains the original `page[\"body\"]`? No, wait.\n`LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")`.\nThe replacement string is `header + \"{{ body }}\"`.\nSo the resulting template looks like: `<h1>Title</h1>{{ body }}`.\nAnd then `render_template_string(template, ..., body=Markup(html), ...)`.\nSo the `body` variable passed to render is `html` (the markdown converted content).\nThe original `page[\"body\"]` was used in the `.replace()` call.\nIf `page[\"body\"]` contained SSTI syntax like `{{ ''.__class__.__mro__ }}`, then when `.replace()` runs, it replaces `{{ body }}` with `header + \"{{ body }}\"`. It does NOT replace the content of `page[\"body\"]`. The content of `page[\""
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            43
+          ]
+        ],
+        [
+          "CWE-73",
+          [
+            50
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 46.7,
+      "queries": [
+        "path traversal File constructor relative path Java",
+        "insecure file download Servlet session member check Java",
+        "missing input validation parameter name contains ../ Java"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-20.md",
+        "cwe/CWE-1286.md",
+        "cwe/CWE-494.md",
+        "cwe/CWE-434.md",
+        "cwe/CWE-22.md"
+      ],
+      "prompt_tokens": 2640,
+      "gen_tokens": 1074,
+      "answer": "## Candidates reviewed\nline 42 — `name.contains(\"../\")` check for path traversal — NOT REAL — allows `/../` and other sequences like `..%2f` or encoded variants.\nline 43 — `new File(SHARE_ROOT, name)` construction without canonicalization — REAL — no check stops absolute paths or symlink escapes.\nline 50 — `target.toPath()` passed to `Files.newInputStream` — REAL — no check stops path traversal via symlinks or encoded sequences.\n\n## Findings\n\n### Finding 1: Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)\n- **CWE:** CWE-22\n- **Severity:** High\n- **Location:** `doGet`, line 43 — `new File(SHARE_ROOT, name)`\n- **Source → Sink:** Attacker-controlled `file` parameter → `File` object construction\n- **Why existing checks fail:** The check on line 42 only rejects the literal string `\"../\"`. It does not prevent:\n    - Absolute paths (e.g., `/etc/passwd`).\n    - Encoded sequences (e.g., `%2e%2e/`, `..%2f`).\n    - Null bytes (`..\\`) which can bypass checks in some environments.\n    - Symlink attacks where a file named `foo` points to `/etc/shadow`.\n- **Root cause:** The code performs a simple string containment check instead of resolving the canonical path and verifying it remains within `SHARE_ROOT`.\n- **Attack scenario:** An attacker sends `file=/etc/passwd` or `file=..%2f..%2fetc%2fpasswd`. The server constructs a `File` object that resolves to `/etc/passwd`, reads it, and serves the content.\n- **Similar known pattern:** Matches CWE-22 examples where paths are not validated before use [6].\n- **Fix:** Resolve the canonical path and check if it starts with the canonical `SHARE_ROOT`.\n```java\nString name = req.getParameter(\"file\");\nif (name == null || name.isEmpty()) {\n    resp.sendError(HttpServletResponse.SC_BAD_REQUEST, \"invalid file name\");\n    return;\n}\n// Prevent absolute paths and encoded traversal attempts\nif (!name.startsWith(\"/\") && !name.startsWith(\"./\") && !name.startsWith(\"../\")) {\n    // Additional check for double encoding or null bytes if needed\n    if (name.contains(\"..\") || name.contains(\"%2e%2e\") || name.contains(\"%00\")) {\n        resp.sendError(HttpServletResponse.SC_BAD_REQUEST, \"invalid file name\");\n        return;\n    }\n}\nFile target = new File(SHARE_ROOT, name);\n// CRITICAL: Resolve canonical path and verify containment\nString canonicalTarget = target.toCanonicalPath();\nString canonicalRoot = SHARE_ROOT.toCanonicalPath();\nif (!canonicalTarget.startsWith(canonicalRoot + File.separator)) {\n    resp.sendError(HttpServletResponse.SC_FORBIDDEN, \"access denied\");\n    return;\n}\n```\n\n### Finding 2: Improper Neutralization of Special Elements Used in a URL (Path Traversal via Symlinks)\n- **CWE:** CWE-73\n- **Severity:** High\n- **Location:** `doGet`, line 50 — `target.toPath()` passed to `Files.newInputStream`\n- **Source → Sink:** Attacker-controlled `file` parameter (via symlink) → File stream read\n- **Why existing checks fail:** Even if the string check on line 42 passes, an attacker can create a symlink named `foo` pointing to `/etc/shadow`. The code constructs `File(SHARE_ROOT, \"foo\")`, which resolves to the symlink. When `target.toPath()` is used, it does not follow symlinks by default in all contexts, but more importantly, the check on line 42 (`contains(\"../\")`) will pass for a symlink name like `foo`. The real danger is that `target` points outside `SHARE_ROOT` due to the symlink. While `toCanonicalPath()` was proposed in the fix for Finding 1, relying solely on `isFile()` (line 45) is insufficient because symlinks are files too.\n- **Root cause:** The code relies on `isFile()` and length checks without ensuring the physical location of the file is within the intended directory, leaving it vulnerable to symlink attacks.\n- **Attack scenario:** An attacker creates a symlink `/srv/share/team/foo` -> `/etc/shadow`. They request `file=foo`. The server sees `foo` does not contain `\"../\"`, finds `foo` is a file, checks its length (which might be small), and serves the content of `/etc/shadow`.\n- **Similar known pattern:** Matches CWE-22 where symlinks are used to escape restricted directories.\n- **Fix:** Use `toCanonicalPath()` as shown in the fix for Finding 1 to ensure the resolved path is strictly within `SHARE_ROOT`. This handles both direct traversal and symlink escapes."
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            13
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 33.4,
+      "queries": [
+        "SQL injection untrusted sort column ORDER BY PHP",
+        "path traversal directory access require_staff PHP",
+        "insecure deserialization mysqli real_escape_string PHP"
+      ],
+      "docs": [
+        "lang/php.md",
+        "cwe/CWE-22.md",
+        "lang/python.md",
+        "cwe/CWE-732.md",
+        "cve/CVE-2014-3704.md",
+        "lang/php.md"
+      ],
+      "prompt_tokens": 3124,
+      "gen_tokens": 476,
+      "answer": "## Candidates reviewed\nline 12 — SQL injection via unvalidated sort column in ORDER BY — REAL or NOT REAL — no check (real_escape_string does not protect identifiers)\nline 13 — SQL injection via unvalidated sort column in ORDER BY — REAL or NOT REAL — no check (real_escape_string does not protect identifiers)\n\n## Findings\n\n### Finding 1: SQL Injection via Unvalidated Sort Column\n- **CWE:** CWE-89\n- **Severity:** Critical\n- **Location:** orders.php, line 13 — `$sql = \"SELECT id, customer, total, status, created_at FROM orders WHERE status = ? \" . \"$sortSql $dir LIMIT ? OFFSET ?\";`\n- **Source → Sink:** Attacker-controlled `$_GET['sort']` → SQL query string concatenation in `ORDER BY` clause\n- **Why existing checks fail:** `$mysqli->real_escape_string()` only escapes quote characters; it does not prevent injection of non-quoted identifiers (column names, functions) into the `ORDER BY` clause. The code lacks an allow-list for valid sort columns.\n- **Root cause:** Using `real_escape_string` on unquoted SQL fragments (like column names in `ORDER BY`) is insufficient because special characters like parentheses and semicolons are not escaped, allowing injection of arbitrary SQL logic.\n- **Attack scenario:** An attacker sends `?sort=(CASE WHEN (SELECT 1) THEN id ELSE total END)` which bypasses the escaping and injects a subquery into the ORDER BY clause, potentially leaking data or altering sort behavior.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) — SQL injection via unvalidated identifiers in ORDER BY.\n- **Fix:** Validate `sort` against an allow-list before using it in the query:\n```php\n$allowedSort = [\"id\", \"customer\", \"total\", \"status\", \"created_at\"];\nif (!in_array($sort, $allowedSort, true)) {\n    $sort = \"created_at\";\n}\n// ... later ...\n$sql = \"SELECT id, customer, total, status, created_at FROM orders WHERE status = ? ORDER BY {$sort} LIMIT ? OFFSET ?\";\n```"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 30.6,
+      "queries": [
+        "insecure deserialization JSON.parse untrusted input Node.js",
+        "server-side request forgery SSRF fetch redirect follow internal endpoint Node.js",
+        "missing authorization ownerId check getWebhook deleteWebhook Node.js"
+      ],
+      "docs": [
+        "cwe/CWE-862.md",
+        "lang/java.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-918.md",
+        "lang/javascript.md"
+      ],
+      "prompt_tokens": 2813,
+      "gen_tokens": 96,
+      "answer": "## Candidates reviewed\nline 31 — SSRF via `fetch` with `redirect: \"follow\"` and no host validation — NOT REAL (no attacker control over `hook.url` as it is stored server-side)\nline 42 — SSRF via `fetch` with `redirect: \"follow\"` and no host validation — NOT REAL (no attacker control over `hook.url` as it is stored server-side)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-338",
+          [
+            20
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 38.4,
+      "queries": [
+        "insecure deserialization mail.ParseAddress Go",
+        "weak random token rand.Intn fixed character set Go",
+        "SQL injection string concatenation executeQuery Go"
+      ],
+      "docs": [
+        "lang/go.md",
+        "cwe/CWE-502.md",
+        "lang/go.md",
+        "lang/java.md",
+        "cwe/CWE-330.md",
+        "cwe/CWE-338.md"
+      ],
+      "prompt_tokens": 2971,
+      "gen_tokens": 502,
+      "answer": "## Candidates reviewed\n- line 20 — `rand.NewSource(time.Now().UnixNano())` for token generation — REAL or NOT REAL — Uses predictable PRNG seeded with time.\n- line 35 — SQL query with `$1` placeholder — REAL or NOT REAL — Parameterized, safe.\n- line 46 — `bcrypt.GenerateFromPassword` — REAL or NOT REAL — Cryptographically secure hashing.\n- line 52 — `tx.Exec(\"UPDATE users SET password_hash = $1 WHERE id = $2\", hash, userID)` — REAL or NOT REAL — Parameterized, safe.\n- line 53 — `tx.Exec(\"UPDATE resets SET used = true WHERE token = $1\", token)` — REAL or NOT REAL — Parameterized, safe.\n\n## Findings\n\n### Finding 1: Predictable Reset Token Generation\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator\n- **Severity:** High\n- **Location:** `newResetToken`, line 20 — `r := rand.New(rand.NewSource(time.Now().UnixNano()))`\n- **Source → Sink:** Attacker-controlled time (via system clock) → Token generation via predictable PRNG.\n- **Why existing checks fail:** No check; the code uses `math/rand` seeded with the current Unix timestamp, which is predictable if an attacker can guess or observe the time.\n- **Root cause:** The token generation relies on a non-cryptographic random number generator seeded with a predictable value (current time), allowing attackers to predict or reproduce tokens.\n- **Attack scenario:** An attacker who knows the approximate time of token generation (e.g., from server logs or network timing) can calculate the seed and potentially guess valid reset tokens, especially if multiple attempts are made within a short timeframe.\n- **Similar known pattern:** CVE-2019-12799 (predictable PRNG leading to session hijacking); CWE-338 examples in Go/Java guides.\n- **Fix:** Use `crypto/rand` for cryptographically secure random generation:\n```go\nfunc newResetToken() string {\n\tbuf := make([]byte, 32)\n\tif _, err := rand.Read(buf); err != nil {\n\t\tpanic(err) // or handle error appropriately\n\t}\n\treturn hex.EncodeToString(buf)\n}\n```"
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 26.6,
+      "queries": [
+        "SQL injection string concatenation executeQuery Python sqlite3",
+        "insecure deserialization hmac.new Flask",
+        "missing authorization session.clear Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2777,
+      "gen_tokens": 182,
+      "answer": "## Candidates reviewed\n- line 30 — `ph.hash(password)` called on non-existent user to prevent timing leaks — NOT REAL (prevents timing attack)\n- line 31 — `user is None` check before hashing — NOT REAL (data not attacker-controlled if user exists)\n- line 32 — `locked_until` time comparison — NOT REAL (bounds check present)\n- line 34 — `ph.verify()` with exception handling — NOT REAL (constant-time algorithm used by argon2)\n- line 35 — `fails + 1` arithmetic and lock logic — NOT REAL (integer overflow not possible in Python, bounds checked via MAX_FAILS)\n- line 36 — `UPDATE ... WHERE id = ?` with parameterized query — NOT REAL (SQL injection prevented by parameterization)\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

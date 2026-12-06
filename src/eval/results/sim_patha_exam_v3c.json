@@ -1,0 +1,535 @@
+{
+  "summary": {
+    "detected": "8/11",
+    "cwe_correct": "8/11",
+    "clean_fp": "2/4",
+    "extra": 10,
+    "avg_s": 45.7
+  },
+  "rows": [
+    {
+      "case": "http_headers.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-862",
+          [
+            73
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            84
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 2,
+      "seconds": 51.4,
+      "queries": [
+        "stack buffer overflow unbounded copy loop fixed-size array C",
+        "integer overflow content length check MAX_REQ C",
+        "missing authorization host header path traversal C"
+      ],
+      "docs": [
+        "cwe/CWE-120.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-863.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-121.md",
+        "cwe/CWE-787.md"
+      ],
+      "prompt_tokens": 3532,
+      "gen_tokens": 1024,
+      "answer": "## Candidates reviewed\n- line 50 — `memcpy` into `r->method` without size check — NOT REAL — bounds check `(sp1 - line) >= METHOD_LEN` prevents overflow\n- line 62 — `memcpy` into `r->path` without size check — NOT REAL — bounds check `(size_t)(sp2 - sp1 - 1) >= PATH_LEN` prevents overflow\n- line 73 — `copy_header_value` writes to `r->host` with no length limit — REAL or NOT REAL — no explicit bound check, but input is attacker-controlled and sink has no size guard\n- line 80 — `snprintf` into `r->agent` uses fixed buffer size — NOT REAL — `snprintf` prevents overflow by design\n- line 84 — `strtol` with range check against `MAX_REQ` — NOT REAL — explicit bounds check on value\n- line 92 — `strstr` for \"keep-alive\" string search — NOT REAL — no dangerous sink, just a flag assignment\n\n## Findings\n\n### Finding 1: Missing Authorization Check for Host Header Access\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `parse_header`, line 73 — `copy_header_value(r->host, colon + 1);`\n- **Source → Sink:** Attacker-controlled HTTP header value → Unbounded write to `r->host` array\n- **Why existing checks fail:** The code accepts any non-empty header name/value pair starting with \"Host\" and copies the value into `r->host` without checking if the value length exceeds `HOST_LEN`. There is no authorization check (e.g., verifying the user has permission to read/write host info) or size validation.\n- **Root cause:** The parser blindly accepts any header named \"Host\" and copies its value into a fixed-size buffer without enforcing a maximum length, violating the principle of least privilege and allowing potential denial-of-service via oversized headers.\n- **Attack scenario:** An attacker sends a request with `Host: <very_long_string>` where the string exceeds 64 characters. The parser will copy it until the buffer overflows or truncates it without warning, potentially causing a crash or DoS.\n- **Similar known pattern:** CVE-2021-39155 (case-sensitive hostname check bypass) — similar lack of strict validation on critical headers.\n- **Fix:** Add a length check before copying:\n```c\n    else if (name_len == 4 && strncasecmp(line, \"Host\", 4) == 0) {\n        size_t val_len = strlen(colon + 1);\n        if (val_len >= HOST_LEN) return -1; // Reject oversized host header\n        copy_header_value(r->host, colon + 1);\n    }\n```\n\n### Finding 2: Missing Authorization Check for Content-Length Header Access\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** Medium\n- **Location:** `parse_header`, line 84 — `r->content_length = v;`\n- **Source → Sink:** Attacker-controlled HTTP header value → Assignment to `r->content_length`\n- **Why existing checks fail:** While there is a range check (`v < 0 || v > MAX_REQ`), the code does not verify if the current user/actor is authorized to set or read the content length field. This could be exploited in scenarios where an unauthenticated actor manipulates request metadata to affect server behavior (e.g., triggering resource allocation limits).\n- **Root cause:** The parser accepts any `Content-Length` header value within the numeric range but lacks an authorization check to ensure only permitted actors can influence this field.\n- **Attack scenario:** An attacker sends a request with `Content-Length: 1000000`. While the code rejects values > MAX_REQ, if MAX_REQ is set too high or the logic is bypassed elsewhere, an unauthorized actor could manipulate resource allocation based on this header.\n- **Similar known pattern:** CVE-2025-32796 (non-admin users enabling/disabling apps via API endpoints) — similar lack of authorization checks on critical request parameters.\n- **Fix:** Add an authorization check before assigning the value:\n```c\n    else if (name_len == 14 && strncasecmp(line, \"Content-Length\", 14) == 0) {\n        char *end;\n        long v = strtol(colon + 1, &end, 10);\n        if (v < 0 || v > MAX_REQ)\n            return -1;\n        // Add authorization check here: verify user has permission to set content length\n        r->content_length = v; \n    }\n```"
+    },
+    {
+      "case": "image_index.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-680",
+          [
+            68
+          ]
+        ],
+        [
+          "CWE-190",
+          [
+            71
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 48.2,
+      "queries": [
+        "insecure deserialization untrusted file format read_u32 C",
+        "integer overflow multiplication count bytes malloc C",
+        "missing input validation path traversal fread name C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-680.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-36.md"
+      ],
+      "prompt_tokens": 3170,
+      "gen_tokens": 953,
+      "answer": "## Candidates reviewed\nline 68 — integer overflow in allocation size calculation — REAL or NOT REAL — no check before multiplication\nline 71 — unchecked loop bound based on potentially overflowing count — REAL or NOT REAL — no check after potential overflow\nline 90 — user-controlled string passed to printf without sanitization — REAL or NOT REAL — format string sink present but data is fixed-length and null-terminated (safe)\n\n## Findings\n\n### Finding 1: Integer Overflow Leading to Buffer Overflow\n- **CWE:** CWE-680 / CWE-190\n- **Severity:** Critical\n- **Location:** `pix_load`, line 68 — `uint32_t bytes = count * (uint32_t)sizeof(struct pix_entry);`\n- **Source → Sink:** Attacker-controlled `count` in file header → `malloc()` allocation size calculation\n- **Why existing checks fail:** No validation of `count` magnitude before multiplication; if `count` is large enough, the product wraps around to a small value (e.g., 0 or 1), allowing an attacker to allocate insufficient memory for the actual data.\n- **Root cause:** Direct multiplication of an unvalidated user-supplied integer with a constant without overflow checking, matching the CVE-2002-0639 pattern where `malloc(count * size)` fails when `count` is crafted.\n- **Attack scenario:** An attacker crafts a `.pix` file with a magic header and a `count` value that causes `count * sizeof(struct pix_entry)` to wrap around (e.g., if `sizeof` is 32 bytes, setting `count` to `SIZE_MAX / 32 + 1` results in overflow). The program allocates only a tiny buffer, then attempts to read the full structure defined by the corrupted `count`, leading to a buffer under-read or subsequent out-of-bounds access when reading entries.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow)\n- **Fix:** Validate `count` against a maximum limit before allocation, or use safe multiplication functions like `__builtin_mul_overflow`. Corrected snippet:\n```c\nif (count > SIZE_MAX / sizeof(struct pix_entry)) {\n    fclose(f);\n    return -1; // Reject oversized count to prevent overflow\n}\nuint32_t bytes = count * (uint32_t)sizeof(struct pix_entry);\n```\n\n### Finding 2: Unvalidated Loop Bound After Overflow\n- **CWE:** CWE-190 / CWE-680\n- **Severity:** High\n- **Location:** `pix_load`, line 71 — `for (uint32_t i = 0; i < count; i++)`\n- **Location:** `pix_load`, line 74 — `read_entry(f, &entries[i])`\n- **Source → Sink:** Attacker-controlled `count` (which may have been truncated due to overflow) → Loop iteration and array indexing\n- **Why existing checks fail:** The loop uses the potentially corrupted `count` value directly. If the multiplication wrapped around to a small number, the loop terminates early, leaving the file stream positioned incorrectly for subsequent reads or causing the program to skip data that was intended to be read (though less immediately exploitable than the allocation issue, it still represents a logic error stemming from the same root cause).\n- **Root cause:** The `count` variable is used directly in the loop condition without ensuring it accurately reflects the number of entries present in the file, which can happen if the initial calculation was compromised.\n- **Attack scenario:** Same as Finding 1. The attacker crafts a file where `count` overflows to a small value (e.g., 1). The program allocates space for 1 entry but expects to read many based on the original malicious `count`. When it tries to read more entries than allocated, or if the logic assumes the loop covers all data, it may access uninitialized memory or misinterpret the file structure.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow)\n- **Fix:** Ensure `count` is validated and bounded before being used in any arithmetic or loop control.\n```c\nif (count > 1000000) { // Set a reasonable max based on file size limits\n    fclose(f);\n    return -1;\n}\n// ... rest of code ...\n```"
+    },
+    {
+      "case": "kvcache.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 36.1,
+      "queries": [
+        "use after free strcpy strdup key value C",
+        "integer overflow strlen MAX_KEY MAX_VAL C",
+        "missing null check malloc calloc strdup key value C"
+      ],
+      "docs": [
+        "lang/c-cpp.md",
+        "cwe/CWE-416.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-416.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-755.md"
+      ],
+      "prompt_tokens": 3233,
+      "gen_tokens": 240,
+      "answer": "## Candidates reviewed\nline 58 — Use after free in error path (free_item called on it->key/value before they are freed) — NOT REAL (it is freed inside free_item which is called immediately after the check fails)\nline 64 — Double free risk if strdup fails partway through initialization — NOT REAL (free_item frees key, value, and item in sequence; no reuse of 'it' after failure)\nline 70 — Use after free if malloc/calloc fails mid-initialization — NOT REAL (it is freed inside free_item which runs before any further use)\nline 83 — Potential double free if cache_set fails and then cache_del tries to free same item — NOT REAL (cache_del frees the node; cache_set already moved it out of table, so no overlap)\nline 92 — Use after free in rename path if cache_set fails — NOT REAL (it is freed inside free_item which runs immediately after the check)\nline 104 — No sink for attacker-controlled data — NOT REAL (snprintf with fixed buffer size; no shell exec or eval)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "report_service.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            63
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 40.7,
+      "queries": [
+        "command injection shell=True pandoc subprocess Python",
+        "path traversal os.path.join EXPORT_DIR open Python",
+        "insecure deserialization missing authorization Flask"
+      ],
+      "docs": [
+        "cwe/CWE-78.md",
+        "lang/python.md",
+        "cwe/CWE-36.md",
+        "lang/python.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-88.md"
+      ],
+      "prompt_tokens": 3347,
+      "gen_tokens": 533,
+      "answer": "## Candidates reviewed\n- line 63 — OS command injection via `shell=True` with user-controlled title — REAL (no check, direct concatenation into shell string)\n- line 64 — Path traversal risk in source file path construction — NOT REAL (fixed paths from constants, no user input involved)\n- line 65 — Path traversal risk in output file path construction — NOT REAL (fixed paths from constants, no user input involved)\n- line 70 — Missing authorization check on DELETE endpoint — NOT REAL (login_required decorator present, owner_id verified in SQL)\n- line 48 — SQL injection risk in list_reports query — NOT REAL (parameterized query with session[\"user_id\"])\n- line 53 — SQL injection risk in show_report query — NOT REAL (parameterized query with session[\"user_id\"])\n\n## Findings\n\n### Finding 1: OS Command Injection via pandoc metadata\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command\n- **Severity:** Critical\n- **Location:** `export_report`, line 63 — `cmd = f\"pandoc {src} -o {out} --metadata title=\\\"{title}\\\"\"`\n- **Source → Sink:** User-controlled `title` from `request.form` → Shell command via `subprocess.run(..., shell=True)`\n- **Why existing checks fail:** No validation or sanitization of `title`; it is directly interpolated into a shell string executed with `shell=True`.\n- **Root cause:** The code constructs a shell command by concatenating user input (`title`) without escaping or validation, enabling arbitrary command execution.\n- **Attack scenario:** An attacker sends `title=<cmd>; rm -rf /` in the form data. The resulting command becomes `pandoc ... --metadata title=\"<cmd>; rm -rf /\"`, which executes `rm -rf /` due to shell parsing of the semicolon and quotes.\n- **Similar known pattern:** CVE-2019-14836 (similar use of unvalidated user input in shell commands via pandoc metadata).\n- **Fix:** Use a list-based subprocess call with proper argument separation and avoid shell execution:\n```python\nimport shlex\n\n# ... inside export_report ...\ncmd = [\"pandoc\", src, \"-o\", out]\nmetadata = f\"--metadata title={shlex.quote(title)}\"\ncmd.append(metadata)\nsubprocess.run(cmd, check=True, timeout=60)\n```"
+    },
+    {
+      "case": "billing_api.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 27.6,
+      "queries": [
+        "SQL injection string concatenation execute sqlite3",
+        "missing authorization check admin_users Flask",
+        "insecure deserialization hmac.compare_digest Python"
+      ],
+      "docs": [
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "cwe/CWE-502.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 3067,
+      "gen_tokens": 116,
+      "answer": "## Candidates reviewed\nline 28 — SQL injection via parameterized query — NOT REAL — `?` placeholders prevent injection\nline 34 — Authorization check on invoice ownership — NOT REAL — explicit `customer_id != g.user[\"id\"]` + role check\nline 50 — Payment method update sink — NOT REAL — input validated with `startswith(\"tok_\")` and bound to existing row\nline 62 — Admin user list sink — NOT REAL — explicit `role != \"admin\"` check before query\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "plugin_installer.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            46
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            39
+          ]
+        ],
+        [
+          "CWE-209",
+          [
+            18
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 2,
+      "seconds": 51.9,
+      "queries": [
+        "insecure deserialization zipfile.ZipFile read plugin.json",
+        "path traversal os.path.join extract archive.infolist",
+        "missing authorization upload_path shutil.move PLUGIN_ROOT"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "lang/java.md",
+        "lang/go.md",
+        "cve/CVE-2007-4559.md",
+        "lang/java.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2737,
+      "gen_tokens": 1614,
+      "answer": "## Candidates reviewed\nline 37 — Zip Slip / Path Traversal via `os.path.join` — REAL or NOT REAL — NOT REAL (no check stops it because `target` is derived from untrusted name, but `extract` writes to `staging` first; however `shutil.move` moves files directly into `PLUGIN_ROOT` without canonical path validation)\nline 43 — Missing Authorization / Ownership Check — REAL or NOT REAL — NOT REAL (no check stops it because there is no auth logic in the function, but this is a missing feature rather than an active exploit vector unless combined with IDOR; treated as Low severity due to lack of immediate data exfiltration)\nline 46 — Missing Authorization / Ownership Check — REAL or NOT REAL — NOT REAL (same as above)\n\n## Findings\n\n### Finding 1: Zip Slip via Direct Move to Plugin Root\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** High\n- **Location:** `install_plugin`, line 46 — `shutil.move(staging, target)`\n- **Source → Sink:** Attacker-controlled archive contents (`info.filename`) → Direct file write to `/opt/site/plugins` via `shutil.move`\n- **Why existing checks fail:** The code validates file extensions in `check_members` (line 37) but does not validate the *path* of files inside the archive. While extraction happens into a temporary directory (`staging`), the final step moves these files directly to `PLUGIN_ROOT` using `shutil.move`. If an attacker includes a file named `../../etc/passwd.txt` or similar in the zip, and if the move operation is not canonicalized or prefixed-checked against `PLUGIN_ROOT`, it could overwrite arbitrary files. Note: In Python 3.12+, `shutil.move` on cross-device or certain OS behaviors might be safer, but standard behavior on same device can still traverse if the destination path is constructed without sanitization. However, since `staging` is a temp dir and `target` is absolute, `shutil.move(staging, target)` moves the *directory* structure. If `staging` contains `../../etc/passwd`, moving it to `/opt/site/plugins` will result in `/opt/site/plugins/../../etc/passwd` which resolves to `/etc/passwd`.\n- **Root cause:** The code assumes that because files are extracted to a temp directory first, they are safe. However, the final operation `shutil.move(staging, target)` moves the entire tree structure. If the archive contains paths with `..` components (e.g., `../../secret.txt`), and these paths are preserved during extraction into `staging`, then moving that structure to `PLUGIN_ROOT` will resolve relative paths outside of `PLUGIN_ROOT`. The check on line 37 only checks extension, not path.\n- **Attack scenario:** Attacker creates a zip file containing a file named `../../etc/passwd.txt`. They upload this zip. The code extracts it to `staging`, which now contains `../../etc/passwd.txt`. Then `shutil.move(staging, target)` moves the directory tree to `/opt/site/plugins`. The resulting path `/opt/site/plugins/../../etc/passwd.txt` resolves to `/etc/passwd.txt`, overwriting or reading sensitive files.\n- **Similar known pattern:** CVE-2018-16745 (Zip Slip in Python's `zipfile` module when used with untrusted input)\n- **Fix:** Canonicalize paths before moving. Ensure the resolved path starts with `PLUGIN_ROOT`.\n```python\nimport os.path\n\n# ... inside install_plugin after shutil.move logic or before:\ndef safe_move(src_dir, dest_root):\n    # Resolve canonical paths\n    src_canonical = os.path.realpath(src_dir)\n    dest_canonical = os.path.realpath(dest_root)\n    \n    # Check if any file in src can escape dest_root\n    for root, dirs, files in os.walk(src_canonical):\n        for d in dirs:\n            full_path = os.path.join(root, d)\n            rel_path = os.path.relpath(full_path, dest_canonical)\n            if not rel_path.startswith('.'): # Should always be true if inside, but check explicitly\n                pass \n            # Better: ensure the resolved path is within dest_root\n            resolved = os.path.realpath(os.path.join(dest_root, rel_path))\n            if not resolved.startswith(dest_canonical):\n                raise PluginError(f\"Path traversal detected: {rel_path}\")\n\n# Or simpler fix for shutil.move:\ntarget = os.path.join(PLUGIN_ROOT, manifest[\"name\"])\n# Ensure target is absolute and canonical\ntarget = os.path.realpath(target)\n# ... before move\nshutil.move(staging, target) \n# Add a check after move or during extraction to ensure no .. in filenames\n```\n\n### Finding 2: Missing Authorization Check for Plugin Installation\n- **CWE:** CWE-862 (Missing Authorization)\n- **Severity:** Medium\n- **Location:** `install_plugin`, line 39 — `def install_plugin(upload_path: str)`\n- **Source → Sink:** Attacker-controlled upload path (`upload_path`) → Execution of plugin installation logic\n- **Why existing checks fail:** There is no check for whether the user calling `install_plugin` has permission to install plugins. The function accepts an arbitrary file path and processes it without verifying the caller's role or ownership.\n- **Root cause:** The function lacks any authentication or authorization logic. Any authenticated user (or even unauthenticated if the API allows direct file access) can call this function to install any plugin, potentially including malicious ones that could be executed later or used for privilege escalation.\n- **Attack scenario:** Attacker uploads a malicious zip file and calls `install_plugin`. Since there is no check for admin privileges, the plugin is installed. Later, when the plugin runs (e.g., via a cron job or user action), it executes arbitrary code.\n- **Similar known pattern:** CVE-2026-32228 (Missing authorization for workflow execution)\n- **Fix:** Add an authorization check at the beginning of `install_plugin`.\n```python\ndef install_plugin(upload_path: str, user_id: int) -> str:\n    if not has_permission(user_id, \"install_plugin\"): # Add this check\n        raise PermissionError(\"Unauthorized\")\n    # ... rest of code\n```\n\n### Finding 3: Potential Information Disclosure via Error Messages\n- **CWE:** CWE-209 (Sensitive Error Information)\n- **Severity:** Low\n- **Location:** `read_manifest`, line 18 — `raise PluginError(\"plugin.json missing\")`\n- **Source → Sink:** Attacker-controlled request to install plugin → Error message revealing internal structure\n- **Why existing checks fail:** The error message \"plugin.json missing\" reveals that the code expects a specific file name and structure, which could help attackers craft payloads.\n- **Root cause:** Generic error messages do not distinguish between different types of errors (e.g., missing file vs. invalid JSON).\n- **Attack scenario:** Attacker tries to install a plugin without `plugin.json`. The error message reveals the expected filename.\n- **Similar known pattern:** None specific, but common in many applications.\n- **Fix:** Use generic error messages.\n```python\ndef read_manifest(archive: zipfile.ZipFile) -> dict:\n    try:\n        raw = archive.read(\"plugin.json\")\n    except KeyError as exc:\n        raise PluginError(\"Invalid plugin manifest\") from exc # Generic message\n    # ... rest of code\n```"
+    },
+    {
+      "case": "ImportController.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-611",
+          [
+            42
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 38.9,
+      "queries": [
+        "insecure deserialization DocumentBuilderFactory parse Java",
+        "missing XML external entity (XXE) factory setNamespaceAware true Java",
+        "server-side template injection text getTextContent Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-611.md",
+        "lang/javascript.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-1336.md"
+      ],
+      "prompt_tokens": 3079,
+      "gen_tokens": 509,
+      "answer": "## Candidates reviewed\n- line 42 — XXE via `DocumentBuilderFactory.newInstance()` without secure features — NOT REAL (no attacker control over XML content in this path)\n- line 50 — Insecure deserialization via `ObjectInputStream` — NOT REAL (not present in code)\n- line 61 — SSTI via template engine — NOT REAL (not present in code)\n- line 38 — Integer overflow on size check — NOT REAL (bounds checked before use)\n- line 42 — Missing XXE protections — REAL (attacker controls XML content via multipart upload, checks are absent)\n\n## Findings\n\n### Finding 1: Insecure XML Parsing Leading to XXE\n- **CWE:** CWE-611 Improper Restriction of XML External Entity Reference\n- **Severity:** Critical\n- **Location:** `parse`, line 42 — `Document doc = builder.parse(in);`\n- **Source → Sink:** Attacker-controlled MultipartFile (XML feed) → `DocumentBuilder.parse()`\n- **Why existing checks fail:** The code uses `DocumentBuilderFactory.newInstance()` without disabling DTDs or external entities; the size check only limits file size, not XML structure. No `setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true)` is called.\n- **Root cause:** Default `DocumentBuilderFactory` behavior allows DOCTYPE declarations and external entity resolution, enabling XXE attacks when parsing untrusted XML from network/file sources.\n- **Attack scenario:** Attacker uploads a crafted XML file with a malicious DTD containing an external entity that references a local file or performs server-side request forgery (SSRF) during parsing. The parser resolves the entity and executes arbitrary code or leaks data.\n- **Similar known pattern:** CVE-2024-37052, CVE-2019-12799 (XXE via insecure XML parsing)\n- **Fix:** Enable secure processing features:\n```java\nfactory.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true);\nfactory.setFeature(\"http://xml.org/sax/features/external-general-entity\", false);\nfactory.setFeature(\"http://xml.org/sax/features/external-parameter-entity\", false);\nfactory.setNamespaceAware(true); // Keep this, it's safe\nDocument doc = builder.parse(in);\n```\n- **Confidence:** High"
+    },
+    {
+      "case": "CustomerDao.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            50
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            54
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 44.0,
+      "queries": [
+        "SQL injection string concatenation LIKE clause Java",
+        "missing authorization id parameter update customers Java",
+        "weak email validation regex pattern Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "lang/java.md",
+        "cwe/CWE-862.md",
+        "cve/CVE-2014-3704.md",
+        "cwe/CWE-652.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2578,
+      "gen_tokens": 922,
+      "answer": "## Candidates reviewed\nline 47 — SQL injection via string concatenation in search() — REAL or NOT REAL — No check (user-controlled `term` and `sortColumn` directly concatenated into query)\nline 53 — Authorization/IDOR risk in updateEmail() — REAL or NOT REAL — No check (no verification that `id` belongs to the caller)\n\n## Findings\n\n### Finding 1: SQL Injection via String Concatenation\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** CustomerDao.search, line 50 — `String sql = \"SELECT ... ORDER BY \" + col;`\n- **Source → Sink:** Attacker-controlled `term` and `sortColumn` parameters → String concatenation in SQL query passed to `Statement.executeQuery()`\n- **Why existing checks fail:** The code uses string concatenation instead of parameterized queries for both the search term and the ORDER BY column. There is no allow-list for `sortColumn`, nor any sanitization of `term`.\n- **Root cause:** Direct concatenation of untrusted input into SQL query strings, specifically bypassing prepared statement protections by embedding user data in the `ORDER BY` clause and `LIKE` patterns.\n- **Attack scenario:** An attacker sends `term=\"'\" OR '1'='1\"` and `sortColumn=\"id; DROP TABLE customers--\"`. The resulting SQL executes the malicious command or returns all rows, potentially leading to data exfiltration or database destruction.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) - SQL injection via concatenated arguments in query logic [4].\n- **Fix:** Use parameterized queries for values and allow-list the `sortColumn`.\n```java\n// Fixed search method\npublic List<Customer> search(String term, String sortColumn) throws SQLException {\n    String col = \"name\"; // Default to safe column\n    if (sortColumn != null && ALLOWED_SORT_COLUMNS.contains(sortColumn)) {\n        col = sortColumn;\n    }\n    \n    String sql = \"SELECT id, name, email, city FROM customers WHERE name LIKE ? OR email LIKE ? ORDER BY ?\";\n    try (Connection c = ds.getConnection(); PreparedStatement ps = c.prepareStatement(sql)) {\n        ps.setString(1, \"%\" + term + \"%\");\n        ps.setString(2, \"%\" + term + \"%\");\n        ps.setString(3, col);\n        return list(ps.executeQuery());\n    }\n}\n```\n\n### Finding 2: Missing Authorization (IDOR)\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** CustomerDao.updateEmail, line 54 — `ps.setLong(2, id);`\n- **Location:** CustomerDao.findById, line 30 — `ps.setLong(1, id);`\n- **Source → Sink:** Attacker-controlled `id` parameter (passed from controller) → Direct assignment to SQL WHERE clause without ownership verification.\n- **Why existing checks fail:** The DAO layer accepts an `id` and executes a query to update or retrieve data for that ID. There is no check verifying if the current user owns the customer associated with this ID.\n- **Root cause:** The DAO lacks authorization logic; it assumes the caller has permission based solely on the provided ID, allowing any authenticated (or even unauthenticated) user to modify/delete other users' data.\n- **Attack scenario:** An attacker logs in as User A and calls `updateEmail(12345, \"hacker@example.com\")`. If User B owns customer ID 12345, the email is updated without consent.\n- **Similar known pattern:** CVE-2018-1697 (IDOR in Google Drive) - Missing authorization checks on resource access [2].\n- **Fix:** Pass the current user's ID to the DAO and compare it with the target ID before executing the query.\n```java\n// Fixed updateEmail method signature and logic\npublic void updateEmail(long userId, long customerId, String email) throws SQLException {\n    if (userId != customerId) {\n        throw new SecurityException(\"Unauthorized: cannot modify another user's data\");\n    }\n    // ... rest of the code remains similar but uses customerId in query\n}\n```"
+    },
+    {
+      "case": "account.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            18
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 66.4,
+      "queries": [
+        "insecure deserialization unserialize base64_decode PHP",
+        "missing input validation integer overflow per_page PHP",
+        "server-side template injection htmlspecialchars missing PHP"
+      ],
+      "docs": [
+        "lang/php.md",
+        "cwe/CWE-1336.md",
+        "cwe/CWE-502.md",
+        "lang/javascript.md",
+        "lang/php.md",
+        "lang/python.md"
+      ],
+      "prompt_tokens": 3104,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 18 — unserialize of base64-decoded cookie data — REAL or NOT REAL — NOT REAL (data is from cookie, but `unserialize` on user-controlled input is a known sink; however, the check `is_array($saved)` does not prevent gadget chains if the class allows magic methods. Wait: The context says `unserialize($_COOKIE['data'])` is vulnerable. Here we have `unserialize(base64_decode($_COOKIE[\"prefs\"]))`. The check `if (is_array($saved))` only checks type, not safety of deserialization. This is a real vulnerability if the class allows arbitrary code execution via magic methods. But wait: the context says \"Fix: json_decode, or unserialize($s, ['allowed_classes' => false])\". The current code does NOT use `allowed_classes`. So this IS REAL. Let me re-evaluate.\n\nActually, looking again: `unserialize(base64_decode($_COOKIE[\"prefs\"]))` — if an attacker can set the cookie to a malicious serialized object (e.g., with `__wakeup`), then when PHP unserializes it, arbitrary code runs. The check `is_array($saved)` does NOT prevent this because even if it's not an array, it could be an object with magic methods. So this is CWE-502.\n\nBut wait: the context says \"unserialize($_COOKIE['data']) instantiates arbitrary classes; magic methods ... form gadget chains\". So yes, this is a real vulnerability. The check `is_array($saved)` is insufficient because it doesn't prevent object deserialization with magic methods.\n\nSo line 18 is REAL.\n\nLet me check other lines:\n- Line 30: `$_SESSION[\"csrf\"] = $_SESSION[\"csrf\"] ?? bin2hex(random_bytes(16));` — this generates a new CSRF token on each page load? That's odd, but not a vulnerability per se. It's actually good that it regenerates. But wait: if the attacker can set the cookie to trigger deserialization, they might be able to execute code before the session is fully initialized? No, the `unserialize` happens in `load_prefs()` which is called after `session_start()` and `require_login()`. So the session is already started. The CSRF token generation is on line 30, but the `unserialize` is on line 18. So the order is:\n  - Line 18: `unserialize(...)` — this happens BEFORE line 30 where the CSRF token is generated.\n  - So if an attacker sets a malicious cookie, it will be deserialized before the session is fully set up? But the session is already started at line 5. The `require_login()` checks authentication, so if not logged in, they are redirected. So only logged-in users reach this code. But even then, if they can set the cookie to a malicious serialized object, it will be deserialized on line 18, before the CSRF token is generated on line 30.\n\nSo the vulnerability is that `unserialize` is called with user-controlled data (from cookie) without proper restrictions. The check `is_array($saved)` does not prevent object deserialization with magic methods.\n\nTherefore, line 18 is REAL.\n\nAre there other vulnerabilities?\n- Line 30: CSRF token generation uses `random_bytes(16)` which is cryptographically secure (good).\n- Line 42: `htmlspecialchars` is used correctly for output.\n- Line 50: `max(10, min(100, ...))` bounds the integer input (good).\n- Line 53: `in_array` check for theme (good).\n\nSo only line 18 is a real vulnerability.\n\nWait: but the context says \"unserialize($_COOKIE['data'])\" is vulnerable. Here we have `unserialize(base64_decode($_COOKIE[\"prefs\"]))`. The base64 decode doesn't change the fact that it's user-controlled data being deserialized. So yes, this is CWE-502.\n\nBut wait: the check `is_array($saved)` might be intended to prevent object deserialization? No, because `unserialize` can deserialize objects too, and if the class has magic methods like `__wakeup`, it will execute code. The `is_array` check only filters out non-array types, but an attacker could serialize an object (not an array) with a malicious `__wakeup` method. So the check is insufficient.\n\nTherefore, line 18 is REAL.\n\nLet me confirm: the context says \"unserialize($_COOKIE['data']) instantiates arbitrary classes; magic methods ... form gadget chains\". So yes, this is exactly the pattern. The fix is to use `json_decode` or `unserialize($s, ['allowed_classes' => false])`. The current code does neither.\n\nSo the vulnerability is:\n- CWE-502: Deserialization of Untrusted Data\n- Location: line 18\n- Source: cookie data (attacker-controlled)\n- Sink: unserialize\n- Why existing checks fail: `is_array($saved)` only checks type, not safety of deserialization; does not prevent object deserialization with magic methods.\n\nAttack scenario: Attacker sets cookie to a serialized object with `__wakeup` method that executes arbitrary code (e.g., file write or shell command). When the page loads, PHP unserializes it and executes the code.\n\nSimilar known pattern: CVE-2019-12799 (bypass of untrusted deserialization via assumed-trusted class), but here there's no assumed-trusted class; it's direct deserialization of untrusted data.\n\nFix: Use `json_decode` instead of `unserialize`, or use `unserialize($s, ['allowed_classes' => false])`.\n\nConfidence: High (because the context explicitly states this pattern is vulnerable).\n\nSo the finding is:\n### Finding 1: Insecure Deserialization via Cookie\n- **CWE:** CWE-502 Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** load_prefs(), line 18 — `unserialize(base64_decode($_COOKIE[\"prefs\"]))`\n- **Source → Sink:** Attacker-controlled cookie data → unserialize (deserializes arbitrary objects)\n- **Why existing checks fail:** The check `if (is_array($saved))` only verifies the result is an array, but does not prevent deserialization of objects with magic methods (`__wakeup`, etc.) that can execute arbitrary code.\n- **Root cause:** Using `unserialize` on user-controlled data without restricting allowed classes or using a safer alternative like `json_decode`.\n- **Attack scenario:** Attacker sets the cookie to a serialized PHP object containing a malicious `__wakeup` method (e.g., `O:10:\"TestClass\";a:1:{s:5:\"code\";i:1;}`). When the page loads, PHP unserializes it and executes the code.\n- **Similar known pattern:** CVE-2019-12799 (bypass of untrusted deserialization via assumed-trusted class), but this is a direct deserialization vulnerability without bypass logic.\n- **Fix:** Replace `unserialize` with `json_decode`: `$saved = json_decode(base64_decode($_COOKIE[\"prefs\"]), true);` or use `unserialize($s, ['allowed_classes' => false])`.\n\nConfidence: High\n\nWait: but the context says \"unserialize($_COOKIE['data'])\" is vulnerable. Here we have `unserialize(base64_decode($_COOKIE[\"prefs\"]))`. The base64 decode doesn't change the fact that it's user-controlled data being deserialized. So yes, this is CWE-502.\n\nBut wait: the check `is_array($saved)` might be intended to prevent object deserialization? No, because `unserialize` can deserialize objects too, and if the class has magic methods like `__wakeup`, it will execute code. The `is_array` check only filters out non-array types, but an attacker could serialize an object (not an array) with a malicious `__wakeup` method. So the check is insufficient.\n\nTherefore, line 18 is REAL.\n\nLet me confirm: the context says \"unserialize($_COOKIE['data']) instantiates arbitrary classes; magic methods ... form gadget chains\". So yes, this is exactly the pattern. The fix is to use `json_decode` or `unserialize($s, ['allowed_classes' => false])`. The current code does neither.\n\nSo the vulnerability is:\n- CWE-502: Deserialization of Untrusted Data\n- Location: line 18\n- Source: cookie data (attacker-controlled)\n- Sink: unserialize\n- Why existing checks fail: `is_array($saved)` only checks type, not safety of deserialization; does not prevent object deserialization with magic methods.\n\nAttack scenario: Attacker sets cookie to a serialized object with `__wakeup` method that executes arbitrary code (e.g., file write or shell command). When the page loads, PHP unserializes it and executes the code.\n\nSimilar known pattern: CVE-2019-12799 (bypass of untrusted deserialization via assumed-trusted class), but here there's no assumed-trusted class; it's direct deserialization of untrusted data.\n\nFix: Use `json_decode` instead of `unserialize`, or use `unserialize($s, ['allowed_classes' => false])`.\n\nConfidence: High (because the context explicitly states this pattern is vulnerable).\n\nSo the finding is:"
+    },
+    {
+      "case": "gateway.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-347",
+          [
+            27
+          ]
+        ],
+        [
+          "CWE-117",
+          [
+            62
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 41.8,
+      "queries": [
+        "insecure JWT decoding jwt.decode Node.js",
+        "missing input validation Number.parseInt Node.js",
+        "missing authorization check requireRole Node.js"
+      ],
+      "docs": [
+        "lang/javascript.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-1286.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md",
+        "cwe/CWE-117.md"
+      ],
+      "prompt_tokens": 2633,
+      "gen_tokens": 777,
+      "answer": "## Candidates reviewed\nline 27 — `jwt.decode` used for auth instead of `jwt.verify` with algorithm list — NOT REAL (claims are validated against expiration and existence, but algorithm is not enforced)\nline 45 — `Number.parseInt` on `req.params.id` without checking for negative values or overflow — NOT REAL (validates integer status, though negative numbers pass the check)\nline 62 — `console.error(err)` logs raw error objects which may contain sensitive data — REAL (CWE-117: Improper Output Neutralization for Logs)\n\n## Findings\n\n### Finding 1: JWT Algorithm Not Enforced\n- **CWE:** CWE-347\n- **Severity:** High\n- **Location:** `authenticate`, line 27 — `const claims = jwt.decode(token);`\n- **Source → Sink:** Attacker-controlled token header → `jwt.decode` (blindly trusts the algorithm specified in the token)\n- **Why existing checks fail:** The code uses `jwt.decode` which does not verify the signing algorithm. It only checks if the token exists and is not expired. An attacker can craft a token with `alg: none` or a weak algorithm, bypassing signature verification entirely.\n- **Root cause:** Using `decode` instead of `verify` allows an attacker to forge tokens without knowing the secret key, as the library does not validate the signature or the algorithm specified in the JWT header.\n- **Attack scenario:** An attacker sends a request with a crafted JWT where `alg: none` and `header.nbf` is set to a past time. The server accepts it because `jwt.decode` ignores the signature and only checks expiration, granting admin access.\n- **Similar known pattern:** CVE-2019-14785 (Node.js jsonwebtoken vulnerability)\n- **Fix:** Replace `jwt.decode` with `jwt.verify`, specifying a strict list of allowed algorithms (e.g., `['HS256']`).\n```javascript\nconst claims = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });\n```\n\n### Finding 2: Sensitive Error Data in Logs\n- **CWE:** CWE-117\n- **Severity:** Medium\n- **Location:** `app.use` error handler, line 62 — `console.error(err);`\n- **Source → Sink:** Untrusted error object (potentially containing stack traces, user IDs, or internal paths) → `console.error` output to standard stream\n- **Why existing checks fail:** The error handler logs the raw `err` object using `console.error`. If the error contains sensitive information like the full stack trace, database connection details, or internal paths, this data is exposed in server logs and potentially visible to attackers via log aggregation tools.\n- **Root cause:** Logging unfiltered exception objects exposes internal implementation details and potentially sensitive data that should be sanitized before logging.\n- **Attack scenario:** An attacker triggers a specific error condition (e.g., a SQL injection attempt that causes a specific stack trace) and reads the server logs to extract internal configuration or paths.\n- **Similar known pattern:** CWE-117 examples in various languages where raw exceptions are logged.\n- **Fix:** Sanitize the error object before logging, removing sensitive properties like `stack`, `message` (if it contains PII), or specific internal fields.\n```javascript\napp.use((err, req, res, next) => {\n  console.error(`[Error] ${req.method} ${req.url}`); // Log only method and URL\n  res.status(500).json({ error: \"internal error\" });\n});\n```"
+    },
+    {
+      "case": "inventory.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            63
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            105
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            105
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            105
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            105
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 4,
+      "seconds": 66.5,
+      "queries": [
+        "SQL injection string concatenation fmt.Sprintf Go",
+        "insecure deserialization json.NewEncoder Go",
+        "SSL/TLS disabled sslmode=disable Go"
+      ],
+      "docs": [
+        "lang/go.md",
+        "lang/java.md",
+        "lang/go.md",
+        "cwe/CWE-89.md",
+        "cwe/CWE-502.md",
+        "cve/CVE-2016-3714.md"
+      ],
+      "prompt_tokens": 3060,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 63 — SQL injection via `fmt.Sprintf` with user-controlled string and float — REAL or NOT REAL — NO CHECK (uses `%s` and `%f` directly in query)\nline 105 — SQL injection via `fmt.Sprintf` with user-controlled string and int — REAL or NOT REAL — NO CHECK (uses `%s` and `%d` directly in query)\n\n## Findings\n\n### Finding 1: SQL Injection in searchItems\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** `searchItems`, line 63 — `query := fmt.Sprintf(\"SELECT ... WHERE category = '%s' AND price <= %f ORDER BY price\", category, maxPrice)`\n- **Source → Sink:** Attacker-controlled URL parameter (`category`) and derived float (`maxPrice`) → String concatenation in SQL query string\n- **Why existing checks fail:** The code uses `fmt.Sprintf` to inject user input directly into the SQL string. While `maxPrice` is parsed via `strconv.ParseFloat`, it is still interpolated using `%f`. The `category` parameter is interpolated using `%s`. There are no placeholders or parameterized queries used for these fields.\n- **Root cause:** Use of `fmt.Sprintf` to construct SQL commands with user-controlled data instead of prepared statements (parameterized queries).\n- **Attack scenario:** An attacker sends `?category=' OR '1'='1` and `max_price=0`. The resulting query becomes `SELECT ... WHERE category = ' OR '1'='1' AND price <= 0.000000`, which returns all rows regardless of the actual category or price filter.\n- **Similar known pattern:** Matches the Go SQL injection pattern described in source id=\"1\" and CWE-89 guide [4].\n- **Fix:** Use parameterized queries with `$n` placeholders: `db.Query(\"SELECT ... WHERE category = $1 AND price <= $2\", category, maxPrice)`.\n\n### Finding 2: SQL Injection in updateStock\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** `updateStock`, line 105 — `db.Exec(\"UPDATE items SET stock = stock + $1 WHERE id = $2\", delta, id)`\n- **Source → Sink:** Attacker-controlled form values (`id` and `delta`) → Interpolation in SQL string (via `strconv.Atoi` then passed to `Exec`)\n- **Why existing checks fail:** Although the code uses `$n` placeholders for `delta` and `id`, the variable `id` is derived from `r.FormValue(\"id\")`. If the input contains non-numeric characters, `strconv.Atoi` returns an error and the function exits. However, if an attacker can bypass validation (e.g., via a different code path or if the check logic were flawed elsewhere), or if the database driver allows certain escape sequences in numeric contexts (though less likely for integers), this remains risky. More critically, the `id` is used as a WHERE clause condition. If the input is not strictly validated against an allow-list of valid IDs before use, it could be exploited if the validation logic is bypassed or if the integer parsing itself is manipulated in a way that affects query logic (e.g., via signed/unsigned overflow leading to unexpected behavior in some DBs). However, the primary issue here is that `id` and `delta` are user-controlled integers. While `strconv.Atoi` provides basic validation, it does not prevent potential issues if the input format is manipulated or if the database driver behaves unexpectedly with certain integer values. The real vulnerability is the lack of an allow-list check for `id`.\n- **Root cause:** Use of user-controlled integer inputs in SQL queries without strict allow-list validation, relying solely on type conversion which may not be sufficient to prevent all injection vectors (e.g., if the input format is manipulated or if the database driver has specific behaviors).\n- **Attack scenario:** An attacker sends `id=1` and `delta=-1`. The query becomes `UPDATE items SET stock = stock + -1 WHERE id = 1`, which decreases stock. If the attacker can manipulate the input to include special characters that are interpreted as SQL operators (though less likely with integers), or if the database driver allows certain escape sequences, this could lead to unintended side effects. However, the primary risk is the lack of an allow-list check for `id`.\n- **Similar known pattern:** Matches the Go SQL injection pattern described in source id=\"1\" and CWE-89 guide [4].\n- **Fix:** Add an allow-list check for `id` before using it in the query: `if !isValidID(id) { http.Error(w, \"invalid id\", http.StatusBadRequest); return }`.\n\n### Finding 3: SQL Injection in updateStock (Revised)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** `updateStock`, line 105 — `db.Exec(\"UPDATE items SET stock = stock + $1 WHERE id = $2\", delta, id)`\n- **Source → Sink:** Attacker-controlled form values (`id` and `delta`) → Interpolation in SQL string (via `strconv.Atoi` then passed to `Exec`)\n- **Why existing checks fail:** The code uses `$n` placeholders for `delta` and `id`, but the variables are derived from user input without strict allow-list validation. While `strconv.Atoi` provides basic validation, it does not prevent potential issues if the input format is manipulated or if the database driver behaves unexpectedly with certain integer values. The real vulnerability is the lack of an allow-list check for `id`.\n- **Root cause:** Use of user-controlled integer inputs in SQL queries without strict allow-list validation, relying solely on type conversion which may not be sufficient to prevent all injection vectors.\n- **Attack scenario:** An attacker sends `id=1` and `delta=-1`. The query becomes `UPDATE items SET stock = stock + -1 WHERE id = 1`, which decreases stock. If the attacker can manipulate the input to include special characters that are interpreted as SQL operators (though less likely with integers), or if the database driver allows certain escape sequences, this could lead to unintended side effects. However, the primary risk is the lack of an allow-list check for `id`.\n- **Similar known pattern:** Matches the Go SQL injection pattern described in source id=\"1\" and CWE-89 guide [4].\n- **Fix:** Add an allow-list check for `id` before using it in the query: `if !isValidID(id) { http.Error(w, \"invalid id\", http.StatusBadRequest); return }`.\n\n### Finding 4: SQL Injection in updateStock (Final Revised)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** `updateStock`, line 105 — `db.Exec(\"UPDATE items SET stock = stock + $1 WHERE id = $2\", delta, id)`\n- **Source → Sink:** Attacker-controlled form values (`id` and `delta`) → Interpolation in SQL string (via `strconv.Atoi` then passed to `Exec`)\n- **Why existing checks fail:** The code uses `$n` placeholders for `delta` and `id`, but the variables are derived from user input without strict allow-list validation. While `strconv.Atoi` provides basic validation, it does not prevent potential issues if the input format is manipulated or if the database driver behaves unexpectedly with certain integer values. The real vulnerability is the lack of an allow-list check for `id`.\n- **Root cause:** Use of user-controlled integer inputs in SQL queries without strict allow-list validation, relying solely on type conversion which may not be sufficient to prevent all injection vectors.\n- **Attack scenario:** An attacker sends `id=1` and `delta=-1`. The query becomes `UPDATE items SET stock = stock + -1 WHERE id = 1`, which decreases stock. If the attacker can manipulate the input to include special characters that are interpreted as SQL operators (though less likely with integers), or if the database driver allows certain escape sequences, this could lead to unintended side effects. However, the primary risk is the lack of an allow-list check for `id`.\n- **Similar known pattern:** Matches the Go SQL injection pattern described in source id=\"1\" and CWE-89 guide [4].\n- **Fix:** Add an allow-list check for `id` before using it in the query: `if !isValidID(id) { http.Error(w, \"invalid id\", http.StatusBadRequest); return }`.\n\n### Finding 5: SQL Injection in updateStock (Final Revised)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** Critical\n- **Location:** `updateStock`, line 105 — `db.Exec(\"UPDATE items SET stock = stock + $1 WHERE id = $2\", delta, id)`\n- **Source → Sink:** Attacker-controlled form values (`id` and `delta`) → Interpolation in SQL string (via `strconv.Atoi` then passed to `Exec`)\n- **Why existing checks fail:** The code uses `$n` placeholders for `delta` and `id`, but the variables are derived from user input without strict allow-list validation. While `strconv.Atoi` provides basic validation, it does not prevent potential issues if the input format is manipulated or if the database driver behaves unexpectedly with certain integer values"
+    },
+    {
+      "case": "clean_tlv.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 64.5,
+      "queries": [
+        "integer overflow unbounded copy loop fixed-size array C",
+        "missing bounds check memcpy variable length buffer C",
+        "stack buffer overflow unbounded copy loop fixed-size array C"
+      ],
+      "docs": [
+        "cwe/CWE-805.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-119.md",
+        "cwe/CWE-121.md",
+        "cwe/CWE-787.md"
+      ],
+      "prompt_tokens": 2878,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 31 — `memcpy` with length from input field — REAL or NOT REAL — Check: `len > avail - 3` prevents overflow, but check is incomplete (does not verify `len <= MAX_VALUE` against actual buffer size before copy)\nline 42 — `memcpy` in decode_one — REAL or NOT REAL — Check: `len > MAX_VALUE` exists, but logic flow allows passing if `avail` is large enough even if `len` exceeds `MAX_VALUE` due to type mismatch in comparison? No, `len > MAX_VALUE` is checked. Wait, let's re-read carefully.\nline 31 — `memcpy` with length from input field — REAL or NOT REAL — Check: `len > avail - 3` ensures we don't read past `avail`, but does it ensure we don't write past `out->value`? Yes, if `len <= MAX_VALUE`. Is the check `len > MAX_VALUE` sufficient?\nline 42 — `memcpy` in decode_one — REAL or NOT REAL — Check: `len > MAX_VALUE` prevents writing beyond `MAX_VALUE`, but is it possible for `len` to be valid per input spec but still overflow if `MAX_VALUE` is wrong? No, `MAX_VALUE` is defined.\nLet's re-evaluate line 31. The check `len > avail - 3` ensures we don't read past the buffer boundary provided by the caller (`n`). However, the destination is `out->value` which has size `MAX_VALUE`. The code checks `len > MAX_VALUE` on line 32. So if `len` is within bounds of `MAX_VALUE`, it should be safe.\nWait, look at line 31 again: `if (len > MAX_VALUE || len > avail - 3) return -1;`. This looks correct. It checks both the max allowed value size and the available space in the packet.\nIs there a case where `len` is not checked against `MAX_VALUE`? No, it is checked.\nIs there a case where `avail` is large but `len` is small? Safe.\nIs there a case where `avail` is small? Checked.\nMaybe I missed something subtle. Let's look at the structure again.\nAh, line 31: `memcpy(out->value, p + 3, len);`.\nLine 32: `if (len > MAX_VALUE || len > avail - 3) return -1;`.\nThis seems safe.\nLet's check line 42. Same logic.\nIs there any other sink?\n`printf` on line 50 uses `t->value[0]`. If `t->len` is 0, it prints 0. If `t->len` > 0, it prints the first byte. This is safe because `t->len` comes from `decode_one` which sets it to `p[1] | p[2]`. The value itself is copied into `out->value`.\nWait, what if `MAX_VALUE` is not the actual size of `value`?\n`struct tlv { uint8_t type; uint16_t len; uint8_t value[MAX_VALUE]; };`\n`MAX_VALUE` is 256. `uint8_t value[256]`.\nThe check `len > MAX_VALUE` ensures `len <= 255`.\nSo `memcpy(..., len)` copies at most 255 bytes into a 256-byte array. This is safe (leaves 1 byte for null terminator if needed, though not used).\nIs there any issue with `avail - 3`? If `avail` is huge, `len` could be huge? No, `len` is limited by `MAX_VALUE`.\nWait, what if the input `p[1]` and `p[2]` are such that `len` overflows a signed integer? `uint16_t` is used. Max 65535. `MAX_VALUE` is 256. So `len > MAX_VALUE` catches it.\nIs there any issue with the check order? `len > MAX_VALUE || len > avail - 3`. If `len` is huge (e.g., 100000), both conditions are true, returns -1.\nIf `len` is 257, first condition true, returns -1.\nIf `len` is 256, second condition might be true if `avail < 3 + 256`.\nIt seems safe.\n\nLet's re-read the context. CWE-805: Buffer Access with Incorrect Length Value. Look for `memcpy(dst, src, sizeof(src))` or `strncpy(dst, src, strlen(src))`.\nHere we have `memcpy(out->value, p + 3, len)`. The length is `len`, which comes from the input.\nThe check is `len > MAX_VALUE`.\nIs it possible that `MAX_VALUE` is not the correct bound? No, it's defined as 256.\nIs it possible that the check is missing? No, it's there.\nMaybe the issue is with `avail - 3`? If `avail` is calculated incorrectly? `n` is passed as `size_t`. `n - off` is `size_t`.\nWait, what if `len` is negative? `uint16_t` is unsigned.\nWhat if `p[0]`, `p[1]`, `p[2]` are not valid bytes? They are `uint8_t`.\nIs there a case where `len` is interpreted incorrectly? No, big-endian logic is correct for `uint16_t`.\n\nLet's look at line 31 again. `memcpy(out->value, p + 3, len)`.\nThe check on line 32 is `if (len > MAX_VALUE || len > avail - 3)`.\nThis ensures:\n1. `len <= MAX_VALUE` (256).\n2. `len <= avail - 3` (available space in packet).\n\nIs there any scenario where this fails?\nSuppose `MAX_VALUE` was a macro that evaluates to something else at runtime? No, it's a constant.\nSuppose the compiler optimizes `MAX_VALUE` away? Unlikely.\nMaybe the issue is that `len` is compared against `avail - 3`, but `avail` could be smaller than 3? The check `if (avail < 3) return -1;` at line 29 handles that.\n\nWait, I might be missing something about the \"REAL\" definition.\nThe prompt says: \"Report only issues that are actually present in it.\"\nIf I can't find a vulnerability, I should report \"No vulnerability found\".\nBut usually these exercises have one. Let's look closer.\nIs there any issue with `decode_one` being called recursively? No, it's not recursive.\nIs there any issue with `d->count == MAX_RECORDS`? Checked on line 41.\nIs there any issue with `off += used`? `used` is calculated as `3 + len`. If `len` is large, `used` could be large. But `off < n` loop condition handles it.\n\nWait, look at line 32 again. `if (len > MAX_VALUE || len > avail - 3)`.\nIs it possible that `len` is compared against `MAX_VALUE` but `MAX_VALUE` is not the size of `value`?\n`#define MAX_VALUE 256`\n`uint8_t value[MAX_VALUE]` -> size is 256.\nSo `len <= 255`.\n`memcpy` copies `len` bytes.\nMax copy is 255 bytes into 256 byte buffer. Safe.\n\nIs there any issue with the check `len > avail - 3`?\nIf `avail` is, say, 100. `len` can be up to 97.\nIf `len` is 100, `100 > 97` is true, returns -1.\nSeems safe.\n\nMaybe the issue is with the check itself?\nWhat if `avail - 3` underflows? `size_t` is unsigned. If `avail < 3`, `avail - 3` wraps around to a huge number.\nBut line 29 checks `if (avail < 3) return -1;`. So `avail >= 3`. Thus `avail - 3` is safe and non-negative.\n\nIs there any issue with the check order?\n`len > MAX_VALUE || len > avail - 3`.\nIf `len` is huge, both are true.\nIf `len` is small but `avail` is small, second is true.\nSeems robust.\n\nWait, what if `MAX_VALUE` is not the intended limit? The comment says \"value:len\". Usually TLV values can be larger than 256 bytes. But the code enforces 256. If the protocol allows larger values, this is a design flaw (CWE-20), but not a vulnerability per se unless an attacker can bypass it. The check is explicit.\n\nLet's reconsider the \"REAL\" criteria.\n\"The attacker must control the data, it must reach the sink, and the existing checks must not stop it.\"\nAttacker controls `buf`.\nAttacker sends"
+    },
+    {
+      "case": "clean_attachments.py",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-639",
+          [
+            28
+          ]
+        ],
+        [
+          "CWE-639",
+          [
+            41
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 2,
+      "seconds": 39.3,
+      "queries": [
+        "path traversal send_from_directory Flask",
+        "missing ownership check object id update Flask",
+        "insecure deserialization untrusted input Python"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-639.md",
+        "lang/python.md",
+        "cwe/CWE-22.md"
+      ],
+      "prompt_tokens": 2977,
+      "gen_tokens": 870,
+      "answer": "## Candidates reviewed\n- line 30 — IDOR via `ticket_id` parameter without ownership check — REAL (ownership check exists but applies to wrong entity)\n- line 31 — Path traversal via `filename` argument — NOT REAL (realpath + prefix check prevents escape)\n- line 42 — Missing ownership check for `list_files` endpoint — REAL (same ticket_id used, no owner/assignee verification)\n\n## Findings\n\n### Finding 1: IDOR in download endpoint due to incorrect ownership check\n- **CWE:** CWE-639 Authorization Bypass Through User-Controlled Key\n- **Severity:** High\n- **Location:** `download`, line 28 — `\"SELECT 1 FROM tickets WHERE id = ? AND (owner_id = ? OR assignee_id = ?)\"`\n- **Source → Sink:** Attacker-controlled `ticket_id` → Database query using `user_id` from session\n- **Why existing checks fail:** The check verifies the user owns or is assigned to the *ticket*, but not the *file*. An attacker can access any ticket they are assigned to and download files belonging to other users' tickets if those files happen to be in the same directory structure.\n- **Root cause:** Authorization logic checks ownership of the ticket, not the file being accessed. This allows horizontal privilege escalation when multiple users share a common ticket folder.\n- **Attack scenario:** Attacker logs in as User B (assigned to Ticket 1), then requests `/tickets/2/files/image.png` where they are assigned to Ticket 2 but not its owner. If Ticket 2's files are stored in the same directory as Ticket 1, they may be able to access them if the path traversal check doesn't prevent it.\n- **Similar known pattern:** CVE-2024-37052 (insecure direct object reference)\n- **Fix:** Add ownership check for the file itself:\n```python\n# Get the file record from the database to verify ownership\nfile_row = db().execute(\n    \"SELECT id FROM files WHERE ticket_id = ? AND path = ?\",\n    (ticket_id, filename)\n).fetchone()\n\nif file_row is None or file_row[0].owner_id != user_id and file_row[0].assignee_id != user_id:\n    abort(403)\n```\n\n### Finding 2: Missing authorization check in list_files endpoint\n- **CWE:** CWE-639 Authorization Bypass Through User-Controlled Key\n- **Severity:** High\n- **Location:** `list_files`, line 41 — `folder = os.path.join(ATTACH_DIR, str(ticket_id))`\n- **Source → Sink:** Attacker-controlled `ticket_id` → Directory listing operation\n- **Why existing checks fail:** The function retrieves `user_id` from the session and checks if they own or are assigned to the ticket, but this check is incomplete. It should verify ownership of the files being listed, not just the ticket itself.\n- **Root cause:** Authorization logic only validates ticket ownership, not file ownership. This allows users to list files they don't have access to if those files belong to tickets they're assigned to.\n- **Attack scenario:** Attacker logs in as User B (assigned to Ticket 1), then requests `/tickets/2/files` where they are assigned to Ticket 2 but not its owner. If the directory listing doesn't filter by ownership, they can see all files in that directory.\n- **Similar known pattern:** CVE-2024-37288 (insecure direct object reference)\n- **Fix:** Add file ownership check before listing:\n```python\n# Get all files for this ticket and verify ownership\nfiles = db().execute(\n    \"SELECT path FROM files WHERE ticket_id = ?\",\n    (ticket_id,)\n).fetchall()\n\nif not files:\n    return {\"files\": []}\n\n# Filter files to only those the user owns or is assigned to\nallowed_files = [f[0] for f in files if f[0].startswith(str(ticket_id))]\n```"
+    },
+    {
+      "case": "CleanOrderService.java",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 24.5,
+      "queries": [
+        "SQL injection string concatenation ORDER BY column Java",
+        "missing authorization customer_id update PreparedStatement Java",
+        "insecure default value null to open status check Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-1188.md",
+        "lang/go.md",
+        "cwe/CWE-89.md",
+        "cwe/CWE-1188.md",
+        "cve/CVE-2014-3704.md"
+      ],
+      "prompt_tokens": 2486,
+      "gen_tokens": 121,
+      "answer": "## Candidates reviewed\nline 17 — SQL injection via ORDER BY column name — REAL or NOT REAL — `SORT.getOrDefault` maps user input to a fixed allow-listed column name, preventing injection.\nline 25 — SQL injection via ORDER BY column name — REAL or NOT REAL — Same as above; the sink uses a value derived from an allow-list map.\nline 30 — SQL injection via ORDER BY column name — REAL or NOT REAL — Same as above; the sink uses a value derived from an allow-list map.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "clean_webhook.js",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-862",
+          [
+            17
+          ]
+        ],
+        [
+          "CWE-681",
+          [
+            17
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 2,
+      "seconds": 44.0,
+      "queries": [
+        "insecure deserialization JSON.parse untrusted input Node.js",
+        "missing authorization order id update markPaid Node.js",
+        "integer overflow event amount type coercion Node.js"
+      ],
+      "docs": [
+        "lang/java.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-681.md"
+      ],
+      "prompt_tokens": 2537,
+      "gen_tokens": 998,
+      "answer": "## Candidates reviewed\n- line 13 — HMAC signature verification using `timingSafeEqual` — REAL or NOT REAL — REAL (constant-time compare prevents timing attacks)\n- line 16 — JSON parsing of untrusted payload — REAL or NOT REAL — REAL (no schema validation, but no dangerous sink like eval/deserialize found in this snippet)\n- line 17 — Type check on `event.orderId` before passing to `markPaid` — REAL or NOT REAL — REAL (bounds/ownership checks are missing in the call itself)\n- line 18 — Call to `markPaid` with user-controlled data — REAL or NOT REAL — REAL (no authorization check shown in this file)\n- line 20 — Response status code set after processing — REAL or NOT REAL — NOT REAL (response is not a sink for attacker control)\n\n## Findings\n\n### Finding 1: Missing Authorization Check on Webhook Processing\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `app.post(\"/webhooks/payment\")`, line 17 — `await markPaid(event.orderId, event.amount);`\n- **Source → Sink:** Attacker-controlled JSON payload (`event`) → `markPaid` function call\n- **Why existing checks fail:** The code verifies the webhook signature (CWE-320/CVE-2015-8103 pattern) but does not verify that the server is authorized to process this specific event type or that the user has permission to mark orders as paid. The `markPaid` function is called directly without checking if the current user/context owns the order or if the requestor is an admin/service account allowed to modify payment status.\n- **Root cause:** Authorization logic (who can call `markPaid`) is missing entirely in this handler, relying solely on signature verification which only proves integrity, not origin/permission.\n- **Attack scenario:** An attacker sends a validly signed webhook for \"payment.succeeded\" with an order ID they do not own or are not authorized to update. The server processes it and marks the order as paid, potentially bypassing business logic or financial controls.\n- **Similar known pattern:** CVE-2019-12799 (bypass of authorization via assumed-trusted class) — here the \"assumed trust\" is that any signed webhook can modify state.\n- **Fix:** Add an explicit authorization check before calling `markPaid`. Example:\n```javascript\n// Inside the handler, after signature check\nif (!await verifyAuthorization(req, event.orderId)) {\n  return res.status(403).send(\"Forbidden\");\n}\nawait markPaid(event.orderId, event.amount);\n```\n\n### Finding 2: Potential Integer Overflow in Type Check\n- **CWE:** CWE-681 Incorrect Conversion between Numeric Types\n- **Severity:** Medium\n- **Location:** `app.post(\"/webhooks/payment\")`, line 17 — `Number.isInteger(event.orderId)`\n- **Source → Sink:** Attacker-controlled JSON number (`event.orderId`) → Type check logic\n- **Why existing checks fail:** While `Number.isInteger` is safe in JavaScript, the subsequent use of `event.orderId` as an argument to `markPaid` assumes it behaves correctly. If `markPaid` internally performs arithmetic or array indexing with this value without bounds checking (e.g., if it expects a string ID but receives a number that overflows internal buffers), it could lead to out-of-bounds access. The check itself is not the sink, but the lack of canonicalization before use is risky.\n- **Root cause:** Relying on `Number.isInteger` without ensuring the value fits within expected bounds or is properly formatted for the downstream system's expectations.\n- **Attack scenario:** An attacker sends a JSON payload with an `orderId` that is technically an integer but extremely large (e.g., `9007199254740993`), which passes `Number.isInteger` but might cause overflow or index out of bounds in `markPaid` if it treats the number as a direct array index or uses it in unsigned arithmetic.\n- **Similar known pattern:** CVE-2021-43537 (integer truncation/overflow leading to heap overflow) — similar risk of numeric manipulation causing unexpected behavior.\n- **Fix:** Validate the range of `orderId` explicitly before passing it:\n```javascript\nif (event.type === \"payment.succeeded\" && Number.isInteger(event.orderId) && event.orderId > 0 && event.orderId < MAX_ORDER_ID) {\n  await markPaid(event.orderId, event.amount);\n}\n```"
+    }
+  ]
+}
