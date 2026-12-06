@@ -508,6 +508,26 @@ def refine_generic_cwe(f: dict, signals: list[Signal]) -> None:
                 return
 
 
+CWE_FAMILIES = [
+    {"CWE-78", "CWE-77", "CWE-88"},
+    {"CWE-22", "CWE-23", "CWE-36", "CWE-73", "CWE-434", "CWE-98"},
+    {"CWE-79", "CWE-80", "CWE-1336", "CWE-94", "CWE-95", "CWE-917"},
+    {"CWE-89", "CWE-564", "CWE-943"},
+    {"CWE-119", "CWE-120", "CWE-121", "CWE-122", "CWE-125", "CWE-126", "CWE-129", "CWE-131", "CWE-190",
+     "CWE-191", "CWE-680", "CWE-787", "CWE-805", "CWE-1284", "CWE-193"},
+    {"CWE-330", "CWE-338", "CWE-331", "CWE-335", "CWE-337", "CWE-340", "CWE-640"},
+    {"CWE-862", "CWE-863", "CWE-639", "CWE-284", "CWE-285", "CWE-287", "CWE-306"},
+]
+
+
+def same_family(a: str, b: str) -> bool:
+    """Two different weaknesses in one function are kept apart unless they are steps of the same kind of bug
+    (e.g. a path traversal and a shell injection two lines apart are two findings)."""
+    if a == b or a in GENERIC_CWES or b in GENERIC_CWES:
+        return True
+    return any(a in f and b in f for f in CWE_FAMILIES)
+
+
 def dedupe(findings: list[dict]) -> list[dict]:
     """Keep one finding per root cause and drop vague generic-CWE noise."""
     conf = {"High": 0, "Medium": 1, "Low": 2}
@@ -525,8 +545,8 @@ def dedupe(findings: list[dict]) -> list[dict]:
         if abs(la - lb) <= 1:             # one sink (line) = one root cause; other CWEs become "related"
             return True
         fa, fb = (a.get("function") or "").strip("`() "), (b.get("function") or "").strip("`() ")
-        if fa and fa == fb and abs(la - lb) <= 5:   # steps of one flow in one function (build cmd, run cmd)
-            return True
+        if fa and fa == fb and abs(la - lb) <= 5 and same_family(a["cwe"], b["cwe"]):
+            return True   # steps of one flow in one function (build cmd, run cmd)
         if a["cwe"] != b["cwe"]:
             return False
         return abs(la - lb) <= 3 or bool(fa and fa == fb)

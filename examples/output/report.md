@@ -4,7 +4,7 @@
 - Files analyzed: 3 — findings: 4
 
 ## examples\backup_restore.py
-_Language: Python, 28 lines, 7 scanner signals, 220.4s_
+_Language: Python, 28 lines, 7 scanner signals, 210.1s_
 
 ### Finding 1: Tarfile Extractall Path Traversal into Web Root
 - **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)
@@ -29,21 +29,21 @@ _Language: Python, 28 lines, 7 scanner signals, 220.4s_
 - _Knowledge used: CWE-78, python, CWE-88, go, java, CWE-250, CVE-2014-6271_
 
 ## examples\invoice_render.js
-_Language: JavaScript/TypeScript, 18 lines, 2 scanner signals, 111.0s_
+_Language: JavaScript/TypeScript, 18 lines, 3 scanner signals, 137.6s_
 
 ### Finding 1: Reflected XSS via EJS Template Injection
 - **CWE:** CWE-79 Improper Neutralization of Input During Web Page Generation (Cross-site Scripting)
 - **Severity:** High  —  **Confidence:** High
 - **Location:** `app.post("/invoices/:id/preview", ...)`, line 14
 - **Source → Sink:** req.body.greeting → ejs.render(template, { id: req.params.id, total: req.body.total || 0 })
-- **Root cause:** The greeting string from `req.body` is directly concatenated into the EJS template string at line 13 without any sanitization or escaping.
-- **Attack scenario:** An attacker can supply a malicious greeting containing JavaScript code (e.g., `<script>alert(1)</script>`), which will be rendered as executable HTML/JavaScript in the response sent to the client.
+- **Root cause:** The greeting string from `req.body` is concatenated directly into the EJS template source text on line 13, bypassing any HTML escaping that would normally occur during rendering.
+- **Attack scenario:** An attacker can supply a `greeting` parameter containing JavaScript code (e.g., `<script>alert(1)</script>`). Since this string becomes part of the template literal itself rather than being passed as a safe variable, EJS renders it as executable HTML/JS in the output.
 - **Similar known pattern:** none
-- **Fix:** Use EJS's built-in escaping by passing the greeting as a variable instead of concatenating it into the template string, or manually escape the input using `html.escape` before rendering.
-- _Knowledge used: CWE-79, CWE-1336, javascript, go, python, CVE-2019-5418, CVE-2019-10744_
+- **Fix:** Do not concatenate user input into the template source; instead, pass `greeting` as a variable to `ejs.render` and use `<%= greeting %>` in the static layout.
+- _Knowledge used: CWE-79, javascript, CWE-1336, python, go, CVE-2019-5418, CVE-2019-10744_
 
 ## examples\sensor_gateway.c
-_Language: C, 52 lines, 4 scanner signals, 246.5s_
+_Language: C, 52 lines, 4 scanner signals, 258.3s_
 
 ### Finding 1: Heartbleed-like Buffer Overflow in Sensor Gateway
 - **CWE:** CWE-787 Out-of-bounds Write (related: CWE-125)

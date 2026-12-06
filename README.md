@@ -32,18 +32,19 @@ A fully local system that reads source code and reports security vulnerabilities
 ## Results
 
 Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
-details in `rag/TUTORIAL.md` §4 and [`src/eval/`](src/eval).
+details in `rag/TUTORIAL.md` §4 and [`src/eval/`](src/eval). Final configuration, GPU.
 
-| | Agent (Path B) | Open WebUI chat (Path A) |
+| | Agent (Path B) | Open WebUI chat (Path A, simulated) |
 |---|---|---|
-| Blind hold-out set (12 vulnerable + 4 clean, 6 languages) | 9/12 found, 1/4 false alarms | 7/12 found, 3/4 false alarms |
-| Blind realistic set (60–330-line programs) | 0/5 found | 2/5 found |
-| Development sets (used for tuning) | 39/47 found, 1/16 false alarms | 22–23/30 found |
-| Time per file, GPU / CPU | ~25–55 s / 2–4 min | ~15–55 s / ~2–4 min |
+| Blind set frozen before the final comparison (5 vulnerable + 2 clean) | 4/5 found, false alarm on 2/2 clean | 3/5 found, 2/2 |
+| Untuned hold-out sets used to pick the agent version (19 + 7) | 14/19 found, false alarm on 2/7 clean | 10/19 found, 5/7 |
+| Development sets, tuned on (53 + 17) | 38/53 found, 2/17 | 14/17 on the two realistic exam sets |
+| Time per file, GPU / CPU | 20–70 s / 2.3–4.3 min | 40–60 s / 1.5–7.5 min |
 
 The system reliably finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path
-traversal, upload, JWT bypass, length-trust overflows) in focused code; bugs spread over several functions or long
-files remain hard for a 4B model.
+traversal, open redirect, JWT/signature bypass, prototype pollution, length-trust overflows, weak random tokens) in
+focused code. Bugs spread over several functions or long files, and false alarms on correct code that looks
+dangerous, remain the limits of a 4B model.
 
 ## Repository layout
 

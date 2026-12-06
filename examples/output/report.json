@@ -36,7 +36,7 @@
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The attacker can control the archive contents via the uploaded file, and tar.extractall extracts them directly into SITE_ROOT without any path validation or canonicalization checks."
+            "reason": "The attacker can control the uploaded file contents and paths, which are extracted without any validation to ensure they remain within SITE_ROOT."
           }
         },
         {
@@ -68,19 +68,42 @@
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The attacker-controlled `label` variable is directly concatenated into a shell command without any validation or sanitization before being executed by `subprocess.check_output` with `shell=True`, creating a clear OS command injection vulnerability."
+            "reason": "The attacker-controlled `label` variable is directly concatenated into a shell command without any validation or sanitization before being executed by `subprocess.check_output` with `shell=True`.}"
           }
         }
       ],
       "rejected": [],
-      "seconds": 220.4,
-      "error": null
+      "seconds": 210.1,
+      "error": null,
+      "llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 804,
+          "prompt_s": 12.75,
+          "gen_tok": 307,
+          "gen_s": 32.19
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 3987,
+          "prompt_s": 67.03,
+          "gen_tok": 511,
+          "gen_s": 56.41
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1407,
+          "prompt_s": 23.07,
+          "gen_tok": 141,
+          "gen_s": 15.06
+        }
+      }
     },
     {
       "path": "examples\\invoice_render.js",
       "language": "javascript",
       "lines": 18,
-      "signals": 2,
+      "signals": 3,
       "findings": [
         {
           "vulnerable": true,
@@ -91,18 +114,18 @@
           "function": "app.post(\"/invoices/:id/preview\", ...)",
           "source": "req.body.greeting",
           "sink": "ejs.render(template, { id: req.params.id, total: req.body.total || 0 })",
-          "root_cause": "The greeting string from `req.body` is directly concatenated into the EJS template string at line 13 without any sanitization or escaping.",
-          "attack_scenario": "An attacker can supply a malicious greeting containing JavaScript code (e.g., `<script>alert(1)</script>`), which will be rendered as executable HTML/JavaScript in the response sent to the client.",
+          "root_cause": "The greeting string from `req.body` is concatenated directly into the EJS template source text on line 13, bypassing any HTML escaping that would normally occur during rendering.",
+          "attack_scenario": "An attacker can supply a `greeting` parameter containing JavaScript code (e.g., `<script>alert(1)</script>`). Since this string becomes part of the template literal itself rather than being passed as a safe variable, EJS renders it as executable HTML/JS in the output.",
           "similar_cve": "none",
           "severity": "High",
-          "fix": "Use EJS's built-in escaping by passing the greeting as a variable instead of concatenating it into the template string, or manually escape the input using `html.escape` before rendering.",
+          "fix": "Do not concatenate user input into the template source; instead, pass `greeting` as a variable to `ejs.render` and use `<%= greeting %>` in the static layout.",
           "confidence": "High",
           "knowledge_used": [
             "CWE-79",
-            "CWE-1336",
             "javascript",
-            "go",
+            "CWE-1336",
             "python",
+            "go",
             "CVE-2019-5418",
             "CVE-2019-10744"
           ],
@@ -111,13 +134,36 @@
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The attacker can control the greeting input via req.body, which is directly concatenated into the template string without sanitization before being passed to ejs.render."
+            "reason": "The attacker-controlled `greeting` input is concatenated directly into the EJS template string without any sanitization or escaping before being passed to `ejs.render`, allowing arbitrary JavaScript execution."
           }
         }
       ],
       "rejected": [],
-      "seconds": 111.0,
-      "error": null
+      "seconds": 137.6,
+      "error": null,
+      "llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 654,
+          "prompt_s": 10.69,
+          "gen_tok": 294,
+          "gen_s": 30.11
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2244,
+          "prompt_s": 38.01,
+          "gen_tok": 309,
+          "gen_s": 34.37
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 684,
+          "prompt_s": 11.33,
+          "gen_tok": 88,
+          "gen_s": 9.31
+        }
+      }
     },
     {
       "path": "examples\\sensor_gateway.c",
@@ -154,7 +200,7 @@
             "reaches_sink": true,
             "adequately_protected": false,
             "verdict": "confirmed",
-            "reason": "The attacker controls the `len` field in the untrusted UDP frame, which directly dictates the copy size at line 31 without any bounds check against the fixed buffer size."
+            "reason": "The attacker controls the `len` field in the untrusted UDP frame and passes it directly to calculate `payload_len` without any bounds check against the fixed-size buffer."
           },
           "related_cwes": [
             "CWE-125"
@@ -162,8 +208,31 @@
         }
       ],
       "rejected": [],
-      "seconds": 246.5,
-      "error": null
+      "seconds": 258.3,
+      "error": null,
+      "llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1170,
+          "prompt_s": 19.93,
+          "gen_tok": 122,
+          "gen_s": 12.66
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5577,
+          "prompt_s": 94.87,
+          "gen_tok": 629,
+          "gen_s": 72.76
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 2300,
+          "prompt_s": 36.47,
+          "gen_tok": 161,
+          "gen_s": 17.42
+        }
+      }
     }
   ]
 }

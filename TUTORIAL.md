@@ -29,7 +29,7 @@ rag/
 │   ├── lang/            source→sink guides for C/C++, Python, Java, PHP, JavaScript/Node, Go
 │   └── method/          the audit methodology (checklist, severity rating, report format)
 ├── kb_openwebui/        the same knowledge base merged into 16 files (fast upload to Open WebUI Knowledge)
-├── index/               prebuilt vector + keyword index for the agent (Ollama nomic-embed-text, 1495 chunks)
+├── index/               prebuilt vector + keyword index for the agent (Ollama nomic-embed-text, 1503 chunks)
 ├── agent/               vulnhunter agent (pure Python, no packages needed) + Dockerfile + vulnhunter.cmd
 ├── openwebui/           setup_openwebui.py (one-command setup), system_prompt.md, rag_template.md, query_template.md
 ├── ollama/Modelfile     optional: the model with the system prompt baked in (`ollama create vulnhunter`)
@@ -206,14 +206,14 @@ What the agent does for every file (fixed plan; the small model is never trusted
 The three programs in `examples/` are small original services with a vulnerability of a famous kind: a sensor
 gateway whose packet parser trusts a length field (the Heartbleed pattern), a backup-restore endpoint (archive
 extraction + shell command) and an invoice preview that builds an EJS template from user input. Command and real
-output (CPU only, `--cpu`, produced with the agent version before the final tuning step; the complete reports are
-`examples/output/report.md` and `report.json`):
+output (CPU only, `--cpu`, final agent version; the complete reports are `examples/output/report.md` and
+`report.json`):
 
 ```text
 PS C:\rag> .\agent\vulnhunter.cmd --cpu scan .\examples --out .\examples\output
-examples\backup_restore.py: 2 finding(s) CWE-22@25, CWE-78@27  [220.4s]
-examples\invoice_render.js: 1 finding(s) CWE-79@14  [111.0s]
-examples\sensor_gateway.c: 1 finding(s) CWE-787@31  [246.5s]
+examples\backup_restore.py: 2 finding(s) CWE-22@25, CWE-78@27  [210.1s]
+examples\invoice_render.js: 1 finding(s) CWE-79@14  [137.6s]
+examples\sensor_gateway.c: 1 finding(s) CWE-787@31  [258.3s]
 report written to examples\output\report.md
 ```
 
@@ -238,7 +238,9 @@ One finding from the report, exactly as written by the system:
 The last line lists the knowledge-base documents that were retrieved for the finding: the CWE card, the
 Heartbleed case study (CVE-2014-0160) and the C/C++ guide. The recognized CVE pattern comes from the RAG, not from
 the model's memory. For `invoice_render.js` the agent reported CWE-79 (XSS); the more precise class is CWE-1336
-(server-side template injection), which it lists in the knowledge used. Its root cause and fix are correct.
+(server-side template injection), which it lists in the knowledge used. Its root cause and fix are correct. In `backup_restore.py` both bugs are
+found: the archive extraction (path traversal, CWE-22) and the shell command built from the request's `label`
+(command injection, CWE-78).
 
 The same file pasted into Open WebUI (Path A) produces a "Candidates reviewed" list followed by findings in the same
 format, with `[n]` links to the knowledge chunks used.
@@ -250,45 +252,47 @@ format, with `[n]` links to the knowledge chunks used.
 All test programs were written for this project (`src/eval/` in the repository). Each re-creates the *pattern* of a
 real vulnerability class in new code, so the bug is in no database, which is the same situation as a zero-day test.
 Clean programs (correct code that looks similar) measure false alarms. A detection counts only if the reported CWE
-is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted.
+is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted; the final
+configuration (agent v10, chat prompt v3b, knowledge base as shipped).
 
-**Blind test** (two sets written and frozen before tuning, run once with agent v6b and chat prompt v3b; two small
-later additions, a PHP knowledge example and a JavaScript scanner rule, are not yet reflected in these numbers):
-
-| Set | Files | Path B agent | Path A chat (simulated¹) |
+| Set (how it was used) | Files | Path B agent | Path A chat (simulated¹) |
 |---|---|---|---|
-| Hold-out 3: short programs, 6 languages | 12 vulnerable + 4 clean | **9/12** found, false alarm on 1/4 clean | 7/12 found, false alarm on 3/4 clean |
-| Exam 2: realistic programs of 60–330 lines | 5 vulnerable² + 1 clean | 0/5 found, 0/1 false alarm | 2/5 found, 1/1 false alarm |
+| **Hold-out 5** — written and frozen before the final comparison, run once | 5 vulnerable + 2 clean | **4/5** found, false alarm on 2/2 clean | 3/5 found, false alarm on 2/2 clean |
+| Hold-outs 3 + 4 — never tuned on, but used to choose between agent versions | 19 vulnerable + 7 clean | **14/19** found, false alarm on 2/7 clean | 10/19 found, false alarm on 5/7 clean |
+| Development sets (5 sets, tuned on) | 53 vulnerable + 17 clean | 38/53 found, false alarm on 2/17 clean | exam sets: 14/17 found² |
 
-**Development sets (used while tuning, so optimistic):** agent 39/47 found with a false alarm on 1/16 clean files
-(four sets of 9–17 programs); Path A 22–23/30 found on three of them.
-
-¹ Path A was measured with `src/eval/sim_patha.py`, which sends exactly what Open WebUI sends (system prompt, RAG
-template, six retrieved knowledge chunks, same parameters) straight to Ollama; on the 15-file exam set it gave the
-same score as a real Open WebUI run with the earlier system prompt (9/11 found). ² The set has six programs; one
-(`ShareServlet.java`, a `contains("../")` check) turned out not to be exploitable on Linux and is not counted.
+¹ Path A was measured with `src/eval/sim_patha.py`, which sends what Open WebUI sends (system prompt, RAG template,
+six retrieved knowledge chunks, same parameters) straight to Ollama; the chunks come from the agent's index, so they
+can differ slightly from Open WebUI's own retrieval. A real Open WebUI session (clean install from `rag.zip`,
+Open WebUI 0.13.5) found 3/6 of the realistic "exam 2" programs with no false alarm on its clean file.
+² exam (11 vulnerable) and exam 2 (6 vulnerable) sets; 3/5 clean files with a false alarm.
 
 What this means in practice:
-- Both paths reliably find classic source-to-sink bugs in focused code: SQL/LDAP/OS-command injection, unsafe
-  deserialization, XXE, SSRF, path traversal, unrestricted upload, JWT signature bypass, Heartbleed-style length
-  trust, off-by-one copies, prototype pollution.
+- Both paths reliably find classic source-to-sink bugs in focused code: SQL/OS-command injection, unsafe
+  deserialization, XXE, SSRF, path traversal, open redirect, JWT/signature bypass, prototype pollution,
+  Heartbleed-style length trust, weak random tokens.
 - They struggle with bugs that need several functions or long files to understand (use-after-free through a helper,
-  a negative array index far from the input, missing ownership checks, second-order template injection). For long
-  files, analyse one file at a time and, in the chat, paste the suspicious function together with its callers.
-- Path B (agent) verifies every finding in a second step, so it raises few false alarms; Path A (chat) is faster to
-  use but reports more doubtful findings. Its "Candidates reviewed" list shows why each spot was kept or rejected.
+  a negative array index far from the input, missing ownership checks, an integer overflow in a size check). For
+  long files, analyse one file at a time and, in the chat, paste the suspicious function together with its callers.
+- False alarms are the main weakness of a 4B model: correct code that *looks* dangerous (a path check after
+  `filepath.Clean`, a length check before `memcpy`) is sometimes reported. Path B verifies every finding in a second
+  step and raises fewer; in Path A read the "Candidates reviewed" list and the quoted check before trusting a finding.
 - The RAG is what makes the small model useful: in our model-selection benchmark the 4B models without the RAG
-  usually spotted the bug but named the right CWE in only 2–3 of 7 files; with the RAG they named it in 7/7.
-  Retrieval itself finds the right knowledge-base document in the top 5 for 58/58 text questions; for raw code
-  pasted as the query the right CWE card is in the top 5 for 13/17 files (the language guide and similar CVE case
-  usually are), which is why Path A first turns the code into search queries (`openwebui/query_template.md`).
+  usually spotted the bug but named the right CWE in only 2–3 of 7 files; with the RAG they named it in 7/7. Adding
+  knowledge for the patterns it missed (escaping that does not fit the context, scheme-only URL checks, weak random
+  tokens in Go) raised Path A on the realistic exam sets from 10/17 to 14/17. Retrieval finds the right document in
+  the top 5 for 58/58 text questions; for raw code pasted as the query the right CWE card is in the top 5 for 13/17
+  files, which is why Path A first turns the code into search queries (`openwebui/query_template.md`).
 
 Speed per source file:
 
 | Hardware | Path B agent | Path A chat answer |
 |---|---|---|
-| GPU (GTX 1660 Ti, 6 GB) | 20–55 s (longer files up to ~2 min) | 15–55 s |
-| CPU only (i7-9750H, 6 cores, `--cpu`) | 2–4 min (measured on `examples/`) | ~2–4 min (estimated from measured CPU token rates: prompt ~60 tok/s, generation ~9 tok/s) |
+| GPU (GTX 1660 Ti, 6 GB) | 20–70 s | 40–60 s |
+| CPU only (i7-9750H, 6 cores) | 2.3–4.3 min (`examples/`, measured) | 1.5–2.5 min for 50-line files, ~7.5 min for a 330-line file (measured) |
+
+All quality numbers above were measured on the GPU. The same model on the CPU gives answers of the same kind but
+not word for word the same, so single results can differ between the two.
 
 ---
 
@@ -318,7 +322,7 @@ CWE/CVE ID so chunks stay self-contained), rebuild the index, and upload the fil
 | Agent in Docker on Linux | add `--add-host=host.docker.internal:host-gateway` to `docker run` |
 | `python` opens the Microsoft Store | use `py -3` (the launcher in `vulnhunter.cmd` does this automatically) or install Python from python.org |
 | Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy/Default |
-| Slow on CPU | expected: a 4B model on CPU needs roughly 1–2 minutes per chat answer and several minutes per file for the agent; close other heavy programs |
+| Slow on CPU | expected: a 4B model on CPU needs about 1.5–3 minutes per chat answer (several minutes for files of 300+ lines) and 2–4.5 minutes per file for the agent; close other heavy programs |
 | Ollama's memory keeps growing (`llama-server` several GB in Task Manager) | seen with Ollama 0.40 + qwen3.5 when the model stays loaded for many requests. The agent unloads the model after every file and the Open WebUI preset sets `keep_alive` 0 (the model is unloaded after each answer, reloading takes a few seconds). If you created the model by hand, set *Advanced Params → Keep Alive* to `0`, or run `ollama stop qwen3.5:4b-q4_K_M` now and then. |
 | `unknown model architecture` | update Ollama or use the fallback model `qwen3:4b-instruct-2507-q4_K_M` (see 1.2) |
 
