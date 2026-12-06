@@ -186,6 +186,9 @@ def ensure_model(api: Api, base_model: str, knowledge: dict) -> None:
             # 'legacy' = always retrieve from the attached knowledge for every message
             # (small models are unreliable at calling a knowledge-search tool themselves).
             "function_calling": "legacy",
+            # unload after each answer: with qwen3.5 the Ollama runner's memory keeps growing while it stays
+            # loaded (several GB after a few minutes of requests); reloading costs only a few seconds
+            "keep_alive": "0",
         },
         "is_active": True,
     }

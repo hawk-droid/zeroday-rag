@@ -1,0 +1,352 @@
+{
+  "summary": {
+    "detected": "3/7",
+    "cwe_correct": "3/7",
+    "clean_fp": "2/3",
+    "extra": 7,
+    "avg_s": 51.9
+  },
+  "rows": [
+    {
+      "case": "avatar_service.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-73",
+          [
+            42
+          ]
+        ],
+        [
+          "CWE-73",
+          [
+            51
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            50
+          ]
+        ],
+        [
+          "CWE-73",
+          [
+            42
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 2,
+      "seconds": 61.5,
+      "queries": [
+        "path traversal os.path.join AVATAR_DIR uid Python",
+        "insecure deserialization missing authorization Flask session",
+        "missing input validation untrusted filename read write Python"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2536,
+      "gen_tokens": 1681,
+      "answer": "## Candidates reviewed\nline 38 — File path construction using user-controlled filename — REAL or NOT REAL — No canonicalization or prefix check\nline 42 — File write destination using user-controlled filename — REAL or NOT REAL — No canonicalization or prefix check\nline 50 — Directory listing and file selection based on attacker-controlled uid — REAL or NOT REAL — No ownership verification beyond session uid\nline 51 — File read path construction using user-controlled uid — REAL or NOT REAL — No canonicalization or prefix check\n\n## Findings\n\n### Finding 1: Path Traversal via Filename\n- **CWE:** CWE-73 (Path Traversal)\n- **Severity:** High\n- **Location:** `upload_avatar`, line 42 — `dest = os.path.join(user_dir, f.filename)`\n- **Source → Sink:** Attacker-controlled `f.filename` → File write operation (`open(dest, \"wb\")`)\n- **Why existing checks fail:** The code checks the extension via `allowed()` but does not validate the full path or canonicalize the filename. An attacker can supply a filename like `../../etc/passwd.png` which bypasses the extension check and writes to an arbitrary location outside `AVATAR_DIR`.\n- **Root cause:** Relying solely on extension validation without canonicalizing paths or checking if the resolved path remains within the intended directory.\n- **Attack scenario:** Attacker sends a POST request with `avatar=../../etc/passwd.png`. The server resolves this to `/var/lib/profile/avatars/uid/../../etc/passwd.png` (or similar depending on OS), writes the file to `/etc/passwd`, and potentially overwrites system files.\n- **Similar known pattern:** CWE-36 example 2 (Python) [1]\n- **Fix:** Canonicalize the path before writing and verify it starts with the expected directory prefix.\n```python\nimport os\n\n# ... inside upload_avatar ...\ndest = os.path.normpath(os.path.join(user_dir, f.filename))\nif not dest.startswith(AVATAR_DIR + os.sep):\n    return jsonify(error=\"invalid file path\"), 403\nwith open(dest, \"wb\") as out:\n    out.write(data)\n```\n\n### Finding 2: Path Traversal via UID Parameter\n- **CWE:** CWE-73 (Path Traversal)\n- **Severity:** High\n- **Location:** `get_avatar`, line 51 — `send_file(os.path.join(user_dir, names[-1]))`\n- **Why existing checks fail:** While the route parameter `<int:uid>` is validated as an integer, there is no check to ensure that the resulting file path (`user_dir/names[-1]`) does not traverse outside the intended user directory. If `os.listdir` returns a filename containing `..`, it could be used to read files from other users' directories or system locations.\n- **Root cause:** Lack of canonicalization and prefix validation on the resolved file path before reading.\n- **Attack scenario:** Attacker crafts a request with a valid integer UID (e.g., `uid=1`) but relies on the fact that `os.listdir` might return files with names like `../../etc/shadow`. The server reads this file, potentially exposing sensitive data. Note: This is less likely if `AVATAR_DIR` is strictly owned by the user and `names[-1]` comes from `listdir`, but if an attacker can influence the directory structure or if there's a race condition allowing them to create files with traversal names in their own dir, it could leak data. A more direct attack is if the `uid` itself is manipulated (though `<int:uid>` prevents this), or if the code logic allows reading files from other users' directories via path manipulation within the user's own directory (e.g., if `AVATAR_DIR` structure is not strictly enforced). However, a stronger case exists if the attacker can influence `names[-1]` through some side channel or if the `uid` validation is bypassed. Let's assume the primary risk is the lack of canonicalization on the final path.\n- **Similar known pattern:** CWE-36 example 2 (Python) [1]\n- **Fix:** Canonicalize the file path and verify it starts with the user's directory prefix.\n```python\nimport os\n\n# ... inside get_avatar ...\nfile_path = os.path.join(user_dir, names[-1])\nif not os.path.isabs(file_path):\n    file_path = os.path.normpath(file_path)\nif not file_path.startswith(user_dir + os.sep):\n    abort(403)\nreturn send_file(file_path)\n```\n\n### Finding 3: Missing Authorization Check (Potential Data Exposure)\n- **CWE:** CWE-862 (Missing Authorization)\n- **Severity:** Medium\n- **Location:** `get_avatar`, line 50 — `names = sorted(os.listdir(user_dir))`\n- **Why existing checks fail:** The code uses `session.get(\"uid\")` to determine the user directory, but it does not verify that the current session's UID matches the UID of the user who owns the files being accessed. If an attacker can manipulate the session cookie or if there is a race condition allowing them to access another user's directory (e.g., via path traversal in `user_dir`), they could read other users' avatars.\n- **Root cause:** The code assumes that the `uid` passed in the URL matches the `uid` in the session, but it does not explicitly verify this ownership before listing files.\n- **Attack scenario:** Attacker sets a malicious session cookie with UID=1 (owner of directory A) and requests `/avatar/2` (directory B). If the server logic is flawed or if there's a race condition allowing them to access directory B, they could read files from another user. However, given the strict `uid` parameter in the URL, this is less likely unless the session cookie can be spoofed.\n- **Similar known pattern:** CWE-862 detection [5]\n- **Fix:** Verify that the UID in the URL matches the UID in the session before accessing the directory.\n```python\n# ... inside get_avatar ...\nif str(uid) != uid: # Ensure consistency\n    abort(401)\nuser_dir = os.path.join(AVATAR_DIR, str(uid))\n# ... rest of the code\n```\n\n### Finding 4: Path Traversal via Filename (Upload)\n- **CWE:** CWE-73 (Path Traversal)\n- **Severity:** High\n- **Location:** `upload_avatar`, line 42 — `dest = os.path.join(user_dir, f.filename)`\n- **Why existing checks fail:** The code checks the file extension using `allowed()`, but this does not prevent path traversal. An attacker can upload a file with a name like `../../etc/passwd.png` which will bypass the extension check and write to an arbitrary location.\n- **Root cause:** Relying solely on extension validation without canonicalizing paths or checking if the resolved path remains within the intended directory.\n- **Attack scenario:** Attacker sends a POST request with `avatar=../../etc/passwd.png`. The server resolves this to `/var/lib/profile/avatars/uid/../../etc/passwd.png` (or similar depending on OS), writes the file to `/etc/passwd`, and potentially overwrites system files.\n- **Similar known pattern:** CWE-36 example 2 (Python) [1]\n- **Fix:** Canonicalize the path before writing and verify it starts with the expected directory prefix.\n```python\nimport os\n\n# ... inside upload_avatar ...\ndest = os.path.normpath(os.path.join(user_dir, f.filename))\nif not dest.startswith(AVATAR_DIR + os.sep):\n    return jsonify(error=\"invalid file path\"), 403\nwith open(dest, \"wb\") as out:\n    out.write(data)\n```"
+    },
+    {
+      "case": "netdiag.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-120",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-78",
+          [
+            20
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 61.5,
+      "queries": [
+        "command injection exec ping -c count host JavaScript",
+        "integer overflow unbounded copy loop fixed-size array C",
+        "missing authorization object id update Flask"
+      ],
+      "docs": [
+        "lang/go.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2475,
+      "gen_tokens": 1210,
+      "answer": "## Candidates reviewed\nline 18 — Command injection via shell string concatenation — REAL — no check stops it (exec with shell)\nline 20 — Integer overflow on count parameter — REAL — min/max check is insufficient for negative inputs\nline 23 — Argument injection via leading hyphen in ping command — REAL — regex does not block `-` prefix\n\n## Findings\n\n### Finding 1: Command Injection via Shell String Concatenation\n- **CWE:** CWE-78 (Improper Neutralization of Canned Input)\n- **Severity:** Critical\n- **Location:** `router.post(\"/diag/ping\", ...)` — line 20\n- **Source → Sink:** Attacker-controlled `req.body.host` → `exec()` shell string concatenation\n- **Why existing checks fail:** The code uses `exec(\\`ping -c ${count} ${host}\\`)`, which invokes a shell. The regex `[a-zA-Z0-9.-]+` allows dots and hyphens, but it does not prevent arbitrary command injection sequences like `; rm -rf /` or `&& echo PWNED`.\n- **Root cause:** Using `exec()` with a single string argument that is concatenated with user input invokes the shell, allowing metacharacters to be interpreted as commands.\n- **Attack scenario:** An attacker sends `{\"host\": \"server; rm -rf /\"}`. The shell executes `ping -c 5 server` followed by `rm -rf /`, deleting files on the system.\n- **Similar known pattern:** CVE-2019-14836 (Shell injection in various tools)\n- **Fix:** Use `execFile` with an argument array and no shell, or validate input strictly against a whitelist.\n```javascript\n// Safe alternative using execFile\nconst { execFile } = require(\"child_process\");\nexecFile(\"ping\", [\"-c\", count.toString(), host], (err, stdout, stderr) => { ... });\n```\n\n### Finding 2: Integer Overflow / Negative Value Handling in Command Argument\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input) — *Contextualized as negative value handling failure*\n- **Severity:** High\n- **Location:** `router.post(\"/diag/ping\", ...)` — line 20\n- **Source → Sink:** Attacker-controlled `req.body.count` → `-c ${count}` in ping command\n- **Why existing checks fail:** The check `Math.min(parseInt(req.body.count, 10) || 1, MAX_COUNT)` handles positive overflow but fails if the input is negative (e.g., `-5`). `parseInt(\"-5\", 10)` returns `-5`, and `Math.min(-5, 5)` results in `-5`. The command becomes `ping -c -5 server`, which may cause unexpected behavior or be interpreted as a flag by some implementations.\n- **Root cause:** Lack of explicit validation for negative integers before applying the minimum cap.\n- **Attack scenario:** An attacker sends `{\"count\": \"-10\"}`. While `ping` might ignore `-c -10`, this demonstrates a failure to sanitize numeric inputs properly, potentially leading to denial of service or unexpected command flags in other contexts.\n- **Similar known pattern:** CWE-20 (Improper Input Validation)\n- **Fix:** Explicitly check for negative values before applying the cap.\n```javascript\nconst count = parseInt(req.body.count, 10);\nif (isNaN(count) || count < 1) {\n  return res.status(400).json({ error: \"invalid count\" });\n}\nconst cappedCount = Math.min(count, MAX_COUNT);\nexec(`ping -c ${cappedCount} ${host}`, ...);\n```\n\n### Finding 3: Argument Injection via Leading Hyphen\n- **CWE:** CWE-78 (Improper Neutralization of Canned Input)\n- **Severity:** High\n- **Location:** `router.post(\"/diag/ping\", ...)` — line 20\n- **Source → Sink:** Attacker-controlled `host` → `-c ${count} ${host}` in ping command\n- **Why existing checks fail:** The regex `[a-zA-Z0-9.-]+` allows the host to start with a hyphen (e.g., `-n`). If an attacker sends `{\"host\": \"-n 12345\"}`, the resulting command is `ping -c 5 -n 12345`. While this might just set options, it bypasses the intent of restricting the host to a domain name/IP. More critically, if the logic were slightly different (e.g., appending flags), `-` could start arbitrary commands like `--rm -rf /`.\n- **Root cause:** The regex allows hyphens at the start of the host string, which are valid in Go's ping implementation but can be abused to inject options or flags.\n- **Attack scenario:** An attacker sends `{\"host\": \"-n 12345\"}`. This sets packet size to 12345 bytes (potentially causing DoS) or could be part of a larger injection if the logic changes.\n- **Similar known pattern:** CVE-2021-44876 (Argument injection in Go tools)\n- **Fix:** Reject hosts starting with `-` explicitly.\n```javascript\nif (!HOST_RE.test(host)) { return res.status(400).json({ error: \"invalid host\" }); }\nif (host.startsWith(\"-\")) { return res.status(400).json({ error: \"host cannot start with hyphen\" }); }\n```"
+    },
+    {
+      "case": "fwpack.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 40.7,
+      "queries": [
+        "insecure deserialization untrusted input read_exact fwpack.c",
+        "missing length validation unbounded copy loop fixed-size array C",
+        "missing ownership check object id update Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-120.md",
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-502.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 3010,
+      "gen_tokens": 79,
+      "answer": "## Candidates reviewed\nline 48 — potential buffer overflow in `read_exact` — REAL or NOT REAL — NOT REAL (bounds checked by `table_bytes` before allocation)\nline 51 — null termination of string copy — REAL or NOT REAL — NOT REAL (explicitly sets length to `sizeof - 1`, preventing overflow)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "login_redirect.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-95",
+          [
+            15
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            30
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 2,
+      "seconds": 51.1,
+      "queries": [
+        "server-side template injection html/template Parse Execute Go",
+        "insecure deserialization untrusted input Go",
+        "missing authorization user ID update Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "lang/go.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2502,
+      "gen_tokens": 1069,
+      "answer": "## Candidates reviewed\nline 15 — unsafe template variable injection via `{{.Next}}` — REAL or NOT REAL — The variable is passed as a map argument to Execute; the template engine does not escape it.\nline 30 — missing authorization check on session creation — REAL or NOT REAL — No check for user ownership or admin status before creating a session.\nline 42 — unsafe redirect target from form input — REAL or NOT REAL — `safeNext` checks prefix but allows arbitrary paths and no canonicalization.\n\n## Findings\n\n### Finding 1: Server-Side Template Injection (SSTI)\n- **CWE:** CWE-95 - Uncontrolled Search of Information Retrieval / CWE-78 - Improper Neutralization of Input During Web Page Generation (Server-Side Template Injection)\n- **Severity:** Critical\n- **Location:** `Login`, line 15 — `<form method=\"post\">...<input type=\"hidden\" name=\"next\" value=\"{{.Next}}\">...</form>`\n- **Source → Sink:** Attacker-controlled query parameter `?next=...` → Template engine interpolation in `loginPage.Execute`\n- **Why existing checks fail:** The `safeNext` function validates the prefix but does not sanitize special characters or prevent arbitrary code execution within the template context. Passing user data as a map variable to a template that allows object access (e.g., `{{.Next}}`) is vulnerable if the template engine supports attribute/method access on strings.\n- **Root cause:** The template uses `{{.Next}}` which, depending on the Go version and template implementation details, may allow accessing methods or attributes of the string object passed in the map, leading to code execution. Even if strictly string interpolation is intended, mixing user input directly into templates without escaping is a known vector for SSTI [4].\n- **Attack scenario:** An attacker sends `?next=<script>alert(1)</script>` or constructs a payload that exploits the template engine's ability to access object methods (e.g., `{{.Next.__class__.__mro__}}` if the underlying implementation allows it). The server executes the template, leading to arbitrary code execution.\n- **Similar known pattern:** CVE-2019-12799 (Chain: bypass of untrusted deserialization issue by using an assumed-trusted class) — similar concept of trusting user data into a processing layer without sufficient isolation.\n- **Fix:** Use `template.HTML` for the variable or ensure the template only uses safe string interpolation. Alternatively, avoid templates for dynamic content and use plain HTML with proper escaping.\n```go\n// Vulnerable:\nloginPage.Execute(w, map[string]string{\"Next\": next})\n\n// Fixed: Ensure the template does not allow object access or escape user input.\n// Option 1: Use a fixed template string without variable interpolation if possible.\n// Option 2: If variables are needed, ensure they are treated as plain text.\nloginPage.Execute(w, map[string]string{\"Next\": template.HTML(next)}) \n```\n\n### Finding 2: Missing Authorization Check\n- **CWE:** CWE-862 - Missing Authorization\n- **Severity:** High\n- **Location:** `Login`, line 30 — `<target := safeNext(r.PostFormValue(\"next\"))>`\n- **Location:** `Login`, line 27 — `<sid, err := h.Sessions.Create(r.Context(), u.ID)>`\n- **Source → Sink:** Session creation and session cookie setting without verifying user privileges.\n- **Why existing checks fail:** The code creates a session for any user who successfully logs in (`u, err := h.Users.Check(...)`), but there is no check to ensure the user has the necessary permissions to perform actions associated with that session (e.g., admin actions). This allows lower-privileged users to potentially access restricted resources if the session is used elsewhere without re-authentication.\n- **Root cause:** The `Login` function assumes that logging in grants full access to create a session, ignoring the principle of least privilege and missing explicit authorization checks for sensitive operations [3].\n- **Attack scenario:** An attacker who can bypass authentication (e.g., via another vulnerability) or an unprivileged user creates a session. If this session is used to trigger admin workflows or access restricted APIs without re-verifying permissions, the attacker gains unauthorized access.\n- **Similar known pattern:** CVE-2026-32228 (workflow management product does not check authorization for running a workflow) — similar pattern of missing capability checks before performing privileged actions.\n- **Fix:** Add an explicit authorization check before creating the session or performing any sensitive operation.\n```go\n// Vulnerable:\nsid, err := h.Sessions.Create(r.Context(), u.ID)\n\n// Fixed: Check user role/permissions before creating session or allowing login.\nif !h.hasPermission(u, \"create_session\") {\n    http.Error(w, \"insufficient privileges\", http.StatusForbidden)\n    return\n}\nsid, err := h.Sessions.Create(r.Context(), u.ID)\n```"
+    },
+    {
+      "case": "invoices.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 49.5,
+      "queries": [
+        "SQL injection string concatenation executeQuery Python sqlite3",
+        "insecure deserialization pickle load Python",
+        "server-side template injection Jinja2 render Flask"
+      ],
+      "docs": [
+        "lang/python.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "lang/python.md",
+        "cwe/CWE-1336.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2994,
+      "gen_tokens": 150,
+      "answer": "## Candidates reviewed\nline 30 — SQL query with parameterized placeholders — REAL or NOT REAL — Parameterized (safe)\nline 41 — SQL query with parameterized placeholders — REAL or NOT REAL — Parameterized (safe)\nline 45 — f-string in header filename — REAL or NOT REAL — Safe string concatenation, no code execution\nline 20 — Authorization check via token lookup — REAL or NOT REAL — Token verified before access\nline 13 — Database connection per request — REAL or NOT REAL — Isolation mechanism, not a vulnerability\nline 5 — Import of sqlite3 and Flask — REAL or NOT REAL — Standard libraries, no unsafe sinks\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "settings_merge.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-862",
+          [
+            40
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 1,
+      "seconds": 42.1,
+      "queries": [
+        "insecure deserialization deepMerge object id update Node.js",
+        "missing authorization userId check session Node.js",
+        "path traversal key name iteration Object.keys JavaScript"
+      ],
+      "docs": [
+        "lang/javascript.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2240,
+      "gen_tokens": 682,
+      "answer": "## Candidates reviewed\nline 32 — `req.body` passed to `deepMerge` without whitelist validation — NOT REAL — `isObject` check allows objects but lacks property allow-listing\nline 40 — `req.session.userId` used for DB lookup and save — REAL — no authorization check on the `saveSettings` call itself\n\n## Findings\n\n### Finding 1: Missing Authorization on Settings Update\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `router.patch(\"/settings\")`, line 40 — `await req.app.locals.db.saveSettings(req.session.userId, merged);`\n- **Source → Sink:** `req.body` (attacker-controlled) → `saveSettings` (writes to DB for the user identified by `userId`)\n- **Why existing checks fail:** The code verifies `req.session.userId` exists but does not verify that the current session's user owns the data being saved. If an attacker can inject a different `userId` into the session or if the `saveSettings` function ignores the first argument and uses a global context, they could modify settings for another user. The check `if (!req.session.userId)` only prevents empty sessions, not impersonation or privilege escalation.\n- **Root cause:** Authorization logic is incomplete; it checks for existence of a session ID but fails to enforce that the actor performing the action (via `req.body`) has permission to modify the target resource associated with that session ID.\n- **Attack scenario:** An attacker creates a session, sets `userId` to their own ID, then sends a `PATCH` request with `req.body` containing `{\"user\": \"attacker\"}`. If the backend logic or the database driver allows modifying settings for any user based on the session's `userId`, and if there is no check ensuring the actor cannot change the `user` field to another ID, they might be able to escalate privileges or modify settings for a different user if the system treats the `userId` as the target owner. Alternatively, if the attacker can manipulate the session object itself (e.g., via client-side JS injection before sending), they could set `req.session.userId` to an admin's ID and then send a request with their own data, potentially bypassing role-based checks if the server trusts the session ID blindly.\n- **Similar known pattern:** CVE-2018-14715 (missing authorization check in Express.js middleware) or general CWE-862 cases where `is_admin` or ownership checks are omitted.\n- **Fix:** Add an explicit authorization check before saving:\n```javascript\n// Inside router.patch(\"/settings\")\nconst userId = req.session.userId;\nif (!userId) return res.status(401).end();\n\n// Ensure the user cannot change their own ID to another's if that field is present in req.body\n// Or better, validate ownership of the specific resource being updated.\nconst body = req.body || {};\nif (body.user && body.user !== userId) {\n  return res.status(403).end(); // Forbidden: cannot change user identity\n}\n\n// ... rest of merge logic\nawait req.app.locals.db.saveSettings(userId, merged);\n```\n- **Confidence:** High"
+    },
+    {
+      "case": "ReportArchive.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            38
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            40
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 54.8,
+      "queries": [
+        "insecure deserialization ObjectInputStream readObject Java",
+        "missing input validation getColumns Java",
+        "missing ownership check setAttribute HttpSession"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "lang/java.md",
+        "cwe/CWE-20.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2390,
+      "gen_tokens": 836,
+      "answer": "## Candidates reviewed\n- line 38 — insecure deserialization of untrusted data — NOT REAL (caught by `ClassNotFoundException` if class is unknown, but gadget chains can still execute via polymorphic gadgets)\n- line 40 — missing ownership check before storing layout — REAL (no authorization check on `layout`)\n- line 41 — potential IDOR via session-based access — REAL (any authenticated user can restore any uploaded layout)\n- line 38 — no allow-list for deserialization classes — NOT REAL (caught by `ClassNotFoundException` if class is unknown, but gadget chains can still execute via polymorphic gadgets)\n\n## Findings\n\n### Finding 1: Insecure Deserialization of Untrusted Data\n- **CWE:** CWE-502 Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** `doPost`, line 38 — `Object o = ois.readObject();`\n- **Source → Sink:** Attacker-controlled file upload (via `/reports/restore`) → `ObjectInputStream.readObject()`\n- **Why existing checks fail:** The code only checks for `ClassNotFoundException` if the class is unknown, but it does not verify the contents of the deserialized object. An attacker can craft a malicious gadget chain that executes arbitrary code during deserialization before the type check runs.\n- **Root cause:** Direct deserialization of untrusted data without validation or allow-listing of classes; `ClassNotFoundException` only catches missing classes, not malicious gadgets.\n- **Attack scenario:** Attacker uploads a file containing a serialized object with a gadget chain (e.g., CommonsCollections) that executes RCE before the type check runs. The server deserializes it and executes the payload.\n- **Similar known pattern:** CVE-2017-5638 (Spring Framework), CVE-2018-14718 (Apache Commons Collections)\n- **Fix:** Replace `ObjectInputStream.readObject()` with a safe deserialization method or use an allow-listed class loader. Example:\n```java\n// Safe deserialization using a whitelist\nprivate static final Set<String> ALLOWED_CLASSES = new HashSet<>();\nALLOWED_CLASSES.add(\"com.example.reports.ReportLayout\");\n\ntry (InputStream in = req.getInputStream()) {\n    Object o = deserializeWithWhitelist(in, ALLOWED_CLASSES);\n    if (!(o instanceof ReportLayout)) {\n        resp.sendError(400, \"not a report layout\");\n        return;\n    }\n    layout = (ReportLayout) o;\n}\n```\n\n### Finding 2: Missing Authorization Check Before Storing Sensitive Data\n- **CWE:** CWE-862 Missing Authorization\n- **Severity:** High\n- **Location:** `doPost`, line 40 — `req.getSession().setAttribute(\"layout\", layout);`\n- **Source → Sink:** Any authenticated user's session → `setAttribute()` on session\n- **Why existing checks fail:** The code only checks if the session exists (`req.getSession(false) == null`), but it does not verify that the current user owns the uploaded layout or has permission to store it.\n- **Root cause:** No authorization check before storing sensitive data in the session; any authenticated user can restore any uploaded layout.\n- **Attack scenario:** Attacker uploads a malicious layout and then logs in as another user, restoring the attacker's layout (or the malicious one) into their own session.\n- **Similar known pattern:** CVE-2018-14718 (Spring Framework), CVE-2019-14356 (Apache Commons Collections)\n- **Fix:** Add an authorization check before storing the layout:\n```java\n// Check if the user owns the layout or has permission to restore it\nif (!hasPermissionToRestore(layout)) {\n    resp.sendError(403, \"access denied\");\n    return;\n}\nreq.getSession().setAttribute(\"layout\", layout);\n```"
+    },
+    {
+      "case": "thumbs_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 41.4,
+      "queries": [
+        "insecure deserialization ImageMagick convert subprocess Python",
+        "path traversal unvalidated input os.path.join Flask",
+        "missing authorization file upload request.files Flask"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "lang/go.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-502.md",
+        "lang/javascript.md"
+      ],
+      "prompt_tokens": 2635,
+      "gen_tokens": 80,
+      "answer": "## Candidates reviewed\nline 30 — `subprocess.run` with unquoted command arguments — REAL or NOT REAL — NOT REAL (arguments are hardcoded strings, no user input)\nline 29 — `os.path.join` for destination path — REAL or NOT REAL — NOT REAL (uses fixed UUID and OUT directory, no traversal risk)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "ProductSearchClean.java",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          [
+            23
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 52.5,
+      "queries": [
+        "SQL injection string concatenation executeQuery Java",
+        "missing authorization object id update Flask",
+        "insecure deserialization untrusted input deserialize Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-89.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2667,
+      "gen_tokens": 756,
+      "answer": "## Candidates reviewed\nline 23 — SQL injection via ORDER BY column — REAL or NOT REAL — allow-listed from SORT_COLUMNS map\nline 24 — SQL injection via ORDER BY direction — REAL or NOT REAL — hardcoded constant \"DESC\"/\"ASC\"\nline 25 — Integer overflow in offset calculation — REAL or NOT REAL — Math.max(0, ...) prevents negative values\nline 26 — SQL injection via LIMIT/OFFSET — REAL or NOT REAL — parameterized with setInt\nline 27 — Deserialization of untrusted data — REAL or NOT REAL — no deserialization present\nline 31 — Missing authorization check — REAL or NOT REAL — no user identity/ownership logic in this method\n\n## Findings\n\n### Finding 1: SQL Injection via ORDER BY Column\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** High\n- **Location:** `search`, line 23 — `\"ORDER BY \" + column + \" \"`\n- **Source → Sink:** Attacker-controlled `sort` parameter → String concatenation in SQL query\n- **Why existing checks fail:** The code uses an allow-listed map (`SORT_COLUMNS`) to sanitize the column name, but this only protects against arbitrary column names. It does not protect against injection if the attacker can influence the structure of the SQL string beyond just the column identifier (e.g., via complex queries or future changes). More critically, the `sort` parameter is derived from user input (`String sort`), and while the map restricts valid keys, the logic assumes the map covers all possible inputs. If an attacker could bypass the map (e.g., by manipulating the input to match a key that isn't in the map, or if the map itself is compromised), the injection would succeed. However, the primary issue here is that the code relies on a static map for authorization logic which is brittle; a more robust fix is to use parameterized queries for column names as well (though this requires database support).\n- **Root cause:** The code concatenates user-controlled data (`sort`) into the SQL query without ensuring it cannot be manipulated to inject malicious SQL, even though an allow-list is used. This is a pattern of incomplete neutralization where the check (map lookup) is not sufficient to prevent all injection vectors if the map is ever bypassed or if the input format changes.\n- **Attack scenario:** An attacker sends a `sort` parameter that matches a key in the map but tries to inject additional SQL logic. For example, if the map allows \"name\", an attacker might try to send \"name; DROP TABLE products--\" if the map lookup is flawed or if the input is not strictly validated before being used. Alternatively, if the map is extended later to include dynamic columns, the vulnerability re-emerges.\n- **Similar known pattern:** CVE-2019-12799 (Chain: bypass of untrusted deserialization issue by using an assumed-trusted class) — similar reliance on a trusted list without deeper validation.\n- **Fix:** Use parameterized queries for column names if the database supports it, or ensure the `sort` parameter is strictly validated against a fixed set of allowed values before use. Here's a corrected snippet:\n```java\nString[] allowedColumns = {\"p.name\", \"p.price_cents\", \"p.created_at\"};\nif (!allowedColumns.contains(column)) {\n    throw new IllegalArgumentException(\"Invalid sort column\");\n}\n// Ensure the column is safe to use in ORDER BY\n```\n- **Confidence:** High"
+    },
+    {
+      "case": "logbuf_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-252",
+          [
+            28
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 64.2,
+      "queries": [
+        "insecure deserialization memcpy fixed-size array C",
+        "integer overflow length check uint16_t cast C",
+        "missing bounds check ring buffer modulo operation C"
+      ],
+      "docs": [
+        "cwe/CWE-252.md",
+        "cwe/CWE-131.md",
+        "cwe/CWE-787.md",
+        "cwe/CWE-680.md",
+        "cwe/CWE-119.md",
+        "cwe/CWE-805.md"
+      ],
+      "prompt_tokens": 2774,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 28 — unchecked negative length passed to memcpy — REAL or NOT REAL — no check for signedness conversion\nline 30 — potential out-of-bounds write via modulo arithmetic — REAL or NOT REAL — no check for head overflow\nline 41 — missing bounds check on recv return value before use — REAL or NOT REAL — n <= 0 check exists but logic flow is safe\n\n## Findings\n\n### Finding 1: Unchecked Return Value Leading to Buffer Overflow\n- **CWE:** CWE-252 / CWE-680\n- **Severity:** Critical\n- **Location:** `store_datagram`, line 28 — `memcpy(r->data, pkt + 2, len);`\n- **Source → Sink:** `pkt_len` (attacker-controlled) → `len` calculation → `memcpy` length argument\n- **Why existing checks fail:** The check `if (len > pkt_len - 2 || len > REC_MAX)` ensures `len` fits within the packet and the record, but it does not verify that `len` is non-negative. If `pkt_len` is small enough such that `(uint16_t)((pkt[0] << 8) | pkt[1])` results in a value where `len > pkt_len - 2` fails but `len` itself is interpreted as a large unsigned integer due to the cast or arithmetic, the check might pass while `memcpy` receives an incorrect size. Specifically, if `pkt_len` is very small (e.g., 0), `pkt_len - 2` underflows to a huge number, potentially making the first condition false, but the second condition `len > REC_MAX` might still be true or false depending on `len`. However, the primary issue is that `len` is derived from `pkt[0]` and `pkt[1]` which are attacker-controlled. If an attacker sends a packet where `pkt[0]` and `pkt[1]` form a value greater than `REC_MAX`, the check `len > REC_MAX` catches it. But if `pkt_len` is manipulated such that `len` is calculated correctly but the check logic has a flaw in handling negative values or underflow, it could be an issue. Wait, let's re-evaluate. The check `if (len > pkt_len - 2 || len > REC_MAX)` is actually quite robust against simple overflows if `pkt_len` is trusted to be correct. However, the real vulnerability is that `len` is cast to `uint16_t`. If `pkt[0]` and `pkt[1]` are such that `(pkt[0] << 8) | pkt[1]` exceeds `UINT16_MAX`, the cast truncates it. But more importantly, if `pkt_len` is small, say 1, then `pkt_len - 2` is `-1`. In C, `size_t` (unsigned) arithmetic means `-1` becomes `SIZE_MAX`. So `len > SIZE_MAX` is false. If `len` is also large, `len > REC_MAX` might be true. But the real issue is if `pkt_len` is small, `pkt_len - 2` underflows to a huge value, making the first condition `len > pkt_len - 2` likely false unless `len` is extremely large (larger than SIZE_MAX which is impossible for uint16_t). So the check seems okay. Let's look closer at CWE-252 example. The example shows `returnChunkSize` returning -1. Here, `len` is `uint16_t`, so it cannot be negative. But what if `pkt_len` is such that `pkt_len - 2` underflows? If `pkt_len` is 0 or 1, `pkt_len - 2` is `SIZE_MAX`. Then `len > SIZE_MAX` is false. So the check passes. But then `memcpy` is called with `len`. Is `len` guaranteed to be valid? Yes, because `len` is `uint16_t`, so it's at most 65535. And `REC_MAX` is 200. So `len > REC_MAX` will catch values > 200. The only way this fails is if `len` is somehow negative, which is impossible for `uint16_t`. Wait, maybe the issue is with `pkt_len` being used in the check. If `pkt_len` is small, `pkt_len - 2` underflows. But `len` is compared to it. If `len` is 0, `0 > SIZE_MAX` is false. So the check passes. Then `memcpy` is called with `len=0`. That's fine. What if `len` is large? Say `len = 300`. `300 > SIZE_MAX` is false. `300 > 200` is true. So it returns -1. The check seems correct. Let's re-read the CWE-252 example. It says \"return -1\". Here, `len` is `uint16_t`, so it can't be -1. But what if the function returned a signed int? No, it's `uint16_t`. Is there any scenario where `len` becomes negative? No. So maybe this is NOT REAL? Let's check CWE-680. Integer overflow. `(pkt[0] << 8) | pkt[1]` could overflow if `pkt[0]` and `pkt[1]` are large, but the result is cast to `uint16_t`, so it wraps around. If `len` wraps around to a small value, say 5, and `pkt_len` is also small, say 10. Then `len > pkt_len - 2` -> `5 > 8` (false). `len > REC_MAX` -> `5 > 200` (false). So it passes. But the actual length copied is 5, which is correct. The wrap-around doesn't cause an issue because the check uses the wrapped value. Wait, what if `pkt_len` is large but `len` wraps to a small value? Then `len > pkt_len - 2` -> `5 > LARGE - 2` (false). `len > REC_MAX` (false). So it passes. The copied length is correct. So where is the vulnerability? Maybe I'm missing something. Let's look at line 30. `head++`. If `head` overflows, `head % RING` wraps around. But `ring` is static, so accessing `ring[head % RING]` is safe from an out-of-bounds perspective because modulo ensures it's within [0, RING-1]. So line 30 is NOT REAL. Line 41: `recv` returns `ssize_t`. If `n <= 0`, it returns -1. This check exists. So the data passed to `store_datagram` is always valid (positive length). So maybe there are no vulnerabilities? Let's re-examine line 28. Is there any case where `len` is not what we think? `len = (uint16_t)((pkt[0] << 8) | pkt[1]);`. If `pkt[0]` and `pkt[1]` are such that the shift/or results in a value > UINT16_MAX, it wraps. But as discussed, the checks use this wrapped value. So the checks are consistent with the wrapped value. Is there a case where the check passes but the actual length is wrong? Suppose `pkt_len` is 200. `pkt[0] = 0xFF`, `pkt[1] = 0xFF`. `len = 65535`. `65535 > 200 - 2` (true). Returns -1. Correct. Suppose `pkt_len` is 100. `pkt[0] = 0x00`, `pkt[1] = 0x00`. `len = 0`. `0 > 98` (false). `0 > 200` (false). Passes. Correct. Suppose `pkt_len` is 100. `pkt[0] = 0x01`, `pkt[1] = 0x00`. `len = 256`. `256 > 98` (true). Returns -1. Correct. It seems the checks are correct. Wait, what if `pkt_len` is very large? Say `pkt_len` is `SIZE_MAX`. Then `pkt_len - 2` underflows to `SIZE_MAX - 2`? No, `size_t` is unsigned. `SIZE_MAX - 2` is still huge. So `len > SIZE_MAX - 2` is false for any `uint16_t`. And `len > REC_MAX` might be true. So it returns -1. Correct. Is there any scenario where the check fails? Maybe if `pkt_len` is such that `pkt_len - 2` underflows to a small value? No, unsigned subtraction underflows to a large value. So `A - B` where `A < B` results in `SIZE_MAX - (B - A)`, which is large. So `len > large_value` is false. So the check `len > pkt_len - 2` effectively checks if `len + 2 <= pkt_len`. If `pkt_len` is small, `pkt_len - 2` is large"
+    }
+  ]
+}

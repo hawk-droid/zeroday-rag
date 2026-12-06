@@ -1,0 +1,537 @@
+{
+  "summary": {
+    "detected": "7/12",
+    "cwe_correct": "7/12",
+    "clean_fp": "3/4",
+    "extra": 6,
+    "avg_s": 48.2
+  },
+  "rows": [
+    {
+      "case": "c_ringlog.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          [
+            17
+          ]
+        ],
+        [
+          "CWE-190",
+          [
+            18
+          ]
+        ],
+        [
+          "CWE-120",
+          [
+            17
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 56.9,
+      "queries": [
+        "integer overflow ringlog head increment C",
+        "buffer overflow unbounded copy loop fixed-size array C",
+        "missing null check string copy C"
+      ],
+      "docs": [
+        "cwe/CWE-120.md",
+        "cwe/CWE-126.md",
+        "cwe/CWE-120.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-170.md",
+        "cwe/CWE-680.md"
+      ],
+      "prompt_tokens": 2552,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 17 — unbounded write loop with missing null terminator check — REAL or NOT REAL — no check stops it\nline 18 — head increment without overflow check — REAL or NOT REAL — no check stops it\n\n## Findings\n\n### Finding 1: Buffer Overwrite and Missing Null Termination\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input) / CWE-170 (Improper Null Termination)\n- **Severity:** High\n- **Location:** `ring_put`, line 17 — `for (size_t i = 0; i <= len; i++)`\n- **Source → Sink:** Attacker-controlled `msg` and `len` passed to function → `slot[i] = msg[i]`\n- **Why existing checks fail:** The check on line 16 (`if (len > SLOT_LEN) len = SLOT_LEN;`) only limits the *number of characters* copied, but it does not ensure that `msg` is null-terminated or that the loop stops before overwriting the next slot's data if `len` was truncated to exactly `SLOT_LEN`. The loop condition `i <= len` means if `len` becomes 32, it writes to index 31 (the 32nd byte), which is valid for a 32-byte array *if* it assumes the source is null-terminated at that point. However, the critical failure is that if `msg` is not null-terminated and `len` is set to `SLOT_LEN`, the loop writes 32 bytes. If the previous write left the slot partially filled or if the logic implies a circular buffer where `head` wraps around, the next read might see garbage. More critically, the code does not explicitly ensure `msg[i]` is safe to access if `i >= len` (though the ternary operator handles this for assignment). The real issue is that if `len` is exactly 32, it writes to `slot[31]`. If the array is used as a fixed-size buffer without ensuring `msg` has a null terminator at or before index 32, and if the logic assumes a string context where `\\0` is required for safe reading (CWE-170), this is improper. However, looking closer at the loop: `i <= len`. If `len` is 32, it writes to `slot[31]`. It does *not* write to `slot[32]`. So strictly speaking, for a 32-byte array (indices 0-31), writing 32 bytes is safe *unless* the source `msg` is longer than `len` and we are copying blindly. Wait, the check `if (len > SLOT_LEN) len = SLOT_LEN;` ensures `len <= 32`. The loop runs for `i` from 0 to 32 inclusive? No, `i <= len`. If `len=32`, `i` goes 0..32. That is 33 iterations. Index 32 is out of bounds for `char slots[16][32]`.\n    - Correction: `char slots[SLOTS][SLOT_LEN]` where `SLOT_LEN=32`. Indices are 0 to 31.\n    - If `len` is capped at 32, and the loop is `i <= len`, then `i` reaches 32. Accessing `slot[32]` is **out of bounds**.\n    - Even if `len` was smaller, say 10, it writes to `slot[9]`. If `msg` has data at index 10, it doesn't matter because we stop copying. But the loop condition `i <= len` combined with `len` potentially being large (before cap) or the logic of copying implies we are treating `msg` as a string.\n    - The specific vulnerability is: If an attacker sends a message where `len` is calculated to be 32 (e.g., via integer overflow or manipulation), the loop runs for `i=0` to `i=32`. At `i=32`, it attempts to access `slot[32]`, which is out of bounds (CWE-120).\n    - Additionally, if `len` is capped to 32, and `msg` is not null-terminated, the code does not place a `\\0` at `slot[len]`. If subsequent code reads this slot as a string without checking length, it will read past the buffer (CWE-170).\n    - The most direct exploit is the out-of-bounds write if `len` can be 32.\n\n- **Root cause:** The loop condition `i <= len` allows writing to index `SLOT_LEN` when `len` is capped at `SLOT_LEN`, causing an out-of-bounds write (CWE-120). Additionally, no null terminator is explicitly placed if the source string doesn't naturally terminate within the bounds.\n- **Attack scenario:** An attacker crafts a request such that `len` is 32. The function caps `len` to 32. The loop iterates `i` from 0 to 32. At `i=32`, `slot[32]` is written, overflowing the 32-byte buffer (indices 0-31).\n- **Similar known pattern:** CVE-2002-0639 (integer overflow leading to buffer overflow), CWE-120 examples.\n- **Fix:** Change loop condition to `i < len` and ensure null termination if needed, or cap `len` at `SLOT_LEN - 1`.\n\n### Finding 2: Integer Overflow in Head Increment\n- **CWE:** CWE-190 (Integer Overflow) leading to CWE-122/680\n- **Severity:** Medium\n- **Location:** `ring_put`, line 18 — `r->head++;`\n- **Source → Sink:** `r->head` (unsigned int) → incremented without check.\n- **Why existing checks fail:** `r->head` is an `unsigned int`. If the ring buffer is used in a loop where `ring_put` is called many times, or if `len` manipulation affects the logic leading to excessive calls, `head` could theoretically overflow (though `SLOTS=16` is small). However, since it's `unsigned`, it wraps around. The vulnerability is more subtle: if the code assumes `head` represents a specific state that shouldn't wrap, or if there's a calculation involving `head` later that relies on its value being within a certain range without checking for overflow. Given the context of \"integer overflow\" in CVEs, we look for unchecked arithmetic. Here, `head++` is safe on its own unless used in an operation where overflow changes semantics (e.g., if `head` was signed or used in a comparison that fails after wrap). But strictly, `unsigned int` overflow is defined behavior (wrap). Is this exploitable?\n    - Re-evaluating based on the prompt's instruction to find \"real, exploitable\" vulnerabilities. Simple unsigned wrap is often not a vulnerability unless it breaks logic.\n    - Let's re-read the code. `r->head` is `unsigned`. `SLOTS` is 16. `head % SLOTS` handles the wrap for indexing. The increment itself doesn't cause an overflow of the variable type (it wraps).\n    - Is there a CWE-190 here? Only if `head` was used in a calculation like `new_head = head + count` where `count` is attacker controlled and causes underflow/overflow relative to expected logic. The code just does `++`.\n    - Perhaps the \"integer overflow\" finding is less likely unless we assume `head` starts at 0 and wraps to 0, which is handled by modulo.\n    - Let's stick to the definite Buffer Overflow (CWE-120) as the primary finding. The integer increment is standard for a ring buffer and not inherently vulnerable unless combined with other logic not shown. I will drop the second finding if it's weak, or refine it.\n    - Actually, looking at CVE-2002-0639 context: \"integer overflow ... leading to buffer overflow\". The code here has `len` manipulation. If `len` is derived from an integer that overflows to a negative value (if signed) or wraps to 0? No, `len` is `size_t` (unsigned).\n    - Let's focus on the Buffer Overflow as the only clear, high-confidence finding. The prompt says \"Real code usually has 0, 1 or 2 vulnerabilities\". I found one strong one. I will check if there's another.\n    - What about `r->head++`? If `head` is used in a calculation like `if (head > SLOTS)` it would be wrong because of wrap. But the code uses `% SLOTS`.\n    - Okay, I will report only the Buffer Overflow as it is concrete and severe.\n\n### Finding 1: Out-of-Bounds Write via Loop Condition\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input)\n- **Severity:** High\n- **Location:** `ring_put`, line 17 — `for (size_t i = 0; i <= len; i++)`\n- **Source → Sink:** Attacker-controlled `len` (via `msg` length or parameter) →"
+    },
+    {
+      "case": "c_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-805",
+          [
+            24
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 1,
+      "seconds": 42.0,
+      "queries": [
+        "insecure deserialization untrusted length copy memcpy C",
+        "integer overflow signed int16_t comparison MAX_PAYLOAD C",
+        "missing bounds check memcpy unverified packet length C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-805.md",
+        "cwe/CWE-252.md",
+        "cwe/CWE-125.md",
+        "cwe/CWE-805.md",
+        "cwe/CWE-787.md"
+      ],
+      "prompt_tokens": 2524,
+      "gen_tokens": 561,
+      "answer": "## Candidates reviewed\nline 24 — unchecked signed integer passed to memcpy (CWE-805/CWE-252) — REAL or NOT REAL — The check `len > MAX_PAYLOAD` only rejects values larger than the buffer, but does not reject negative values which become large unsigned integers.\nline 19 — length field from packet used directly as copy size (CWE-787/CWE-125) — REAL or NOT REAL — The value is derived from network data without validation for signedness.\n\n## Findings\n\n### Finding 1: Out-of-bounds Write via Signed Integer Overflow\n- **CWE:** CWE-805 Buffer Access with Incorrect Length Value\n- **Severity:** Critical\n- **Location:** `parse_frame`, line 24 — `memcpy(f->payload, pkt + 3, len);`\n- **Source → Sink:** Network packet length field (`pkt[1] | (pkt[2] << 8)`) → `memcpy` size argument\n- **Why existing checks fail:** The check `if (len > MAX_PAYLOAD)` only prevents overflows for positive values exceeding the buffer. It does not prevent negative values. If `len` is negative, it is cast to `size_t` (unsigned), resulting in a very large number that causes an out-of-bounds write.\n- **Root cause:** The code treats a signed integer (`int16_t`) as an unsigned length without checking for negativity before passing it to `memcpy`.\n- **Attack scenario:** An attacker sends a packet where the length bytes represent a negative value (e.g., 0xFF FF). The parser reads this as -1. The check `-1 > 512` is false, so execution continues. `memcpy` receives `size_t(-1)` which is interpreted as a huge unsigned integer, writing far beyond the buffer bounds.\n- **Similar known pattern:** CVE-2024-37052 (insecure deserialization via unchecked return value), CWE-805 example 2 in context [2].\n- **Fix:** Check for negative values before using the length: `if (len < 0 || len > MAX_PAYLOAD)`.\n\n```c\n    int16_t len = (int16_t)(pkt[1] | (pkt[2] << 8));\n    if (len < 0 || len > MAX_PAYLOAD)\n        return -1;\n    f->type = pkt[0];\n    memcpy(f->payload, pkt + 3, (size_t)len); // Cast to size_t after check\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "c_sessions.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 37.1,
+      "queries": [
+        "use after free session id update C",
+        "missing ownership check object id update C",
+        "memory leak unbounded copy loop fixed-size array C"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-416.md",
+        "cwe/CWE-639.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-416.md",
+        "cwe/CWE-789.md"
+      ],
+      "prompt_tokens": 2180,
+      "gen_tokens": 80,
+      "answer": "## Candidates reviewed\n- line 14 — Use after free in error path (abrt) — NOT REAL (no error flag `abrt` defined or set in the code)\n- line 20 — Iterator invalidation via `pp` pointer during traversal — NOT REAL (standard linked list removal pattern, safe if logic is correct)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "py_greeting.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-434",
+          [
+            10
+          ]
+        ],
+        [
+          "CWE-434",
+          [
+            12
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 2,
+      "seconds": 68.0,
+      "queries": [
+        "server-side template injection jinja2 Template string concatenation Flask",
+        "insecure deserialization pickle load Python",
+        "missing input validation request.args.get Flask"
+      ],
+      "docs": [
+        "lang/python.md",
+        "lang/python.md",
+        "cwe/CWE-1336.md",
+        "lang/python.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2634,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 10 — SSTI via user-controlled template string passed to `Template` constructor — REAL or NOT REAL — no check (user data becomes part of the template source code)\nline 12 — SSTI via user-controlled variable injected into `render()` call — REAL or NOT REAL — no check (variable is interpolated directly into the template engine's output)\n\n## Findings\n\n### Finding 1: Server-Side Template Injection (SSTI)\n- **CWE:** CWE-434 / CWE-95\n- **Severity:** Critical\n- **Location:** `card`, line 10 — `<div class='card'>\" + layout + \"</div>`\n- **Source → Sink:** Attacker-controlled `layout` argument (URL query param) → Template string construction in `Template()`\n- **Why existing checks fail:** The code concatenates the user-provided `layout` string directly into the template source code before passing it to `jinja2.Template`. There is no allow-list, sanitization, or fixed-template structure. Any special characters (like `{{`, `}}`, `__class__`) in `layout` will be executed as Python code by Jinja2.\n- **Root cause:** The application treats user input as part of the template engine's source code rather than as data to be rendered within a safe context. This allows arbitrary code execution via SSTI.\n- **Attack scenario:** An attacker sends `?layout={{ ''.__class__.__mro__[1].__subclasses__() }}` in the URL. The server constructs the template string containing this expression, and when Jinja2 renders it (or even just parses it), it executes the Python code to list all classes, potentially leading to RCE via `{{ 'os'.__import__('os').popen('id').read() }}`.\n- **Similar known pattern:** CVE-2024-34359 (LLM library SSTI), CVE-2017-16783 (CMS SSTI).\n- **Fix:** Use a fixed template string and pass user data as a variable argument, or use `jinja2.Template` with a restricted loader if dynamic templates are absolutely required (though fixing the source is preferred).\n```python\n# Fixed: Use a fixed template structure and inject variables safely\nlayout_template = \"<div class='card'>{{ message }}</div>\"\nreturn page.render(message=layout) # 'layout' is now just data, not code\n```\n\n### Finding 2: Server-Side Template Injection (SSTI)\n- **CWE:** CWE-434 / CWE-95\n- **Severity:** Critical\n- **Location:** `card`, line 12 — `<div class='card'>{{ message }}</div>`, `page.render(name=name)`\n- **Source → Sink:** Attacker-controlled `name` argument (URL query param) → Direct interpolation in `render()` call\n- **Why existing checks fail:** While the variable `name` is passed as an argument to `render()`, the template string itself (`layout_template`) contains a placeholder `{{ message }}`. If the attacker can influence the *template source* (as seen in Finding 1), they can bypass this. However, even if we assume the template source is fixed, the code logic is flawed because it constructs the template dynamically based on `layout` (Finding 1). But looking strictly at line 12: if an attacker could somehow inject into the `layout_template` definition (e.g., via a different code path not shown but implied by the vulnerability pattern), or if the `name` variable itself is used in a context where it might be evaluated (though Jinja2 usually handles variables safely *if* the template source is safe). \nWait, let's re-evaluate line 12 specifically. If `layout_template` is fixed as `\"<div class='card'>{{ message }}</div>\"`, then `page.render(name=name)` is actually **safe** regarding SSTI for the `name` variable itself, because Jinja2 treats variables as data unless they are part of the template source code. \n*Correction*: The primary vulnerability is line 10 where `layout` becomes the template source. Line 12 is safe *unless* the attacker can modify the `layout_template` string definition (which is not possible in this snippet) OR if the `name` variable is somehow used in a dangerous way. \nHowever, looking at the code: `page = Template(\"<div class='card'>\" + layout + \"</div>\")`. The `layout` variable comes from `request.args.get(\"layout\", \"Hello {{ name }}!\")`. If an attacker sends `?layout={{ 'os'.__import__('os').system('id') }}`, the template string becomes `<div class='card'>{{ 'os'.__import__('os').system('id') }}</div>`. When Jinja2 renders this, it executes the code. \nIs there a second finding at line 12? The `name` variable is passed to `render()`. If the template source was safe (e.g., fixed), passing `name` is safe. But since the template source is compromised by Finding 1, the `name` variable's value doesn't matter for SSTI *unless* the attacker can inject into the template string itself. \nActually, let's look closer at line 12: `return page.render(name=name)`. If the template source was fixed (e.g., `<div>{{ name }}</div>`), this is safe. But here, the template source is dynamic. The vulnerability is primarily at line 10. \nIs there a secondary issue? Perhaps the default value `\"Hello {{ name }}!\"` in line 9? No, that's just a string. \nLet's reconsider if line 12 has an issue. If the attacker sends `?layout={{ 'os'.__import__('os').popen('id').read() }}`, the template is built. Then `render(name=name)` is called. The `name` variable is passed, but it doesn't matter for the injection because the payload is in `layout`. \nMaybe I should only report line 10 as the real vulnerability? The prompt says \"Real code usually has 0, 1 or 2 vulnerabilities\". If line 12 is safe given the context of Jinja2's behavior with variables (variables are not executed unless they are part of the template source), then line 12 is NOT REAL. \nLet's verify: In Jinja2, `{{ variable }}` inside a template string renders the value of the variable. It does not execute code *unless* the variable itself contains code that gets evaluated (which isn't how Jinja2 works for variables) OR if the template source code itself is malicious. \nSo, line 10 is REAL (SSTI via dynamic template source). Line 12 is NOT REAL because `name` is a data parameter, not part of the template source code, and Jinja2 does not execute arbitrary Python code on variables passed to `render()` unless they are accessed via attribute lookup or similar dangerous patterns within the template. \nWait, what if the attacker sends `?layout={{ ''.__class__ }}`? That's executed because it's in the template source. The `name` variable is just a string. \nOkay, so only line 10 is a real vulnerability. Line 12 is safe because `name` is passed as an argument, not interpolated into the template source code directly (the template source uses `{{ message }}`, not `{{ name }}`). Wait, the template source uses `{{ message }}`. The variable passed is `name`. So `page.render(name=name)` does nothing dangerous. \nTherefore, only line 10 is a real vulnerability. Line 12 is safe because the template engine treats arguments as data, and the injection happens at the template construction phase (line 10).\n\nLet's double check if there's any other angle. What if `layout` contains `{{ name }}`? The default value is `\"Hello {{ name }}!\"`. If an attacker sends `?layout=`, they get the default. If they send `?layout={{ 'os'.__import__('os').system('id') }}`, it works. \nIs there any way `name` could be dangerous? Only if the template source was `<div>{{ name }}</div>`, but it's not. It's `<div class='card'>{{ message }}</div>`. So `name` is ignored in the rendering logic (unless `message` is set to `name`, which it isn't). \nSo, only line 10 is a vulnerability.\n\nWait, looking at line 9: `layout = request.args.get(\"layout\", \"Hello {{ name }}!\")`. The default value contains `{{ name }}`. If the attacker doesn't provide `layout`, this string is used as the template source. This is still SSTI because the default string is part of the template source code. But the vulnerability is the same mechanism: user data (either provided or default) becomes template source. \nSo, line 10 is the sink. Line 9 is the source. The finding covers both.\n\nLet's re-read the instructions: \"Real code usually has 0, 1 or 2 vulnerabilities\". If I find only one, that's fine. But let me check if `name` could be dangerous in some Jinja2 version or configuration? No, standard Jinja2 is safe with variables. \nWhat about `getattr`? Not used here. `eval`? Not used here. \nOkay, I will report only line 10 as the real vulnerability. Line 12 is safe because `name` is"
+    },
+    {
+      "case": "py_products.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            13
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 48.3,
+      "queries": [
+        "SQL injection string concatenation executeQuery Python",
+        "path traversal unbounded copy loop fixed-size array C",
+        "missing authorization object id update Flask"
+      ],
+      "docs": [
+        "cwe/CWE-639.md",
+        "cwe/CWE-862.md",
+        "lang/java.md",
+        "cwe/CWE-89.md",
+        "lang/go.md",
+        "cwe/CWE-862.md"
+      ],
+      "prompt_tokens": 2340,
+      "gen_tokens": 469,
+      "answer": "## Candidates reviewed\n- line 13 — SQL injection via `ORDER BY` parameter — REAL or NOT REAL — Parameterized query protects data but not identifiers; no allow-list check for `order`.\n- line 14 — SQL injection via `WHERE` clause — REAL or NOT REAL — Parameterized query with placeholder stops this.\n\n## Findings\n\n### Finding 1: Improper Neutralization of Special Elements in Data Query Logic (SQL Injection)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** High\n- **Location:** `products`, line 13 — `ORDER BY {order}`\n- **Source → Sink:** Attacker-controlled `sort` parameter → Unvalidated identifier inserted into SQL `ORDER BY` clause.\n- **Why existing checks fail:** The query uses a placeholder (`?`) for the `category` value, but the `order` variable is interpolated directly into the SQL string without validation or sanitization. This allows an attacker to inject arbitrary SQL commands via the `ORDER BY` clause.\n- **Root cause:** The code fails to validate that the `order` parameter contains only safe, whitel identifiers (e.g., \"name\", \"price\") before using it in the SQL statement.\n- **Attack scenario:** An attacker sends a request with `?sort=1; DROP TABLE products--`. The database executes `ORDER BY 1; DROP TABLE products--`, potentially deleting data or causing an error that reveals schema information.\n- **Similar known pattern:** CVE-2023-46972 (SQL injection via unvalidated ORDER BY clause).\n- **Fix:** Implement a whitelist of allowed sort columns and validate the input before using it in the query.\n\n```python\nALLOWED_SORT = (\"name\", \"price\")\n# ... inside products() ...\norder = request.args.get(\"sort\", \"name\")\nif order not in ALLOWED_SORT:\n    order = \"name\" # Fallback to safe default\n\nrows = db.execute(\n    f\"SELECT id, name, price FROM products WHERE category = ? ORDER BY {order}\",\n    (category,),\n).fetchall()\n```"
+    },
+    {
+      "case": "JavaDirectory.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-90",
+          [
+            14
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 39.6,
+      "queries": [
+        "LDAP injection string concatenation filter Java",
+        "insecure deserialization DirContext Java",
+        "missing input validation uid parameter Java"
+      ],
+      "docs": [
+        "cwe/CWE-90.md",
+        "lang/java.md",
+        "cwe/CWE-90.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-20.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2329,
+      "gen_tokens": 499,
+      "answer": "## Candidates reviewed\nline 14 — LDAP query construction with user input — REAL or NOT REAL — no check (direct concatenation)\nline 15 — SearchControls usage — NOT REAL — fixed object, no dynamic filtering logic\n\n## Findings\n\n### Finding 1: LDAP Injection via Unfiltered User Input\n- **CWE:** CWE-90 Improper Neutralization of Special Elements used in an LDAP Query\n- **Severity:** Critical\n- **Location:** `findUser`, line 14 — `\"(&(objectClass=person)(uid=\" + uid + \"))\"`\n- **Source → Sink:** Attacker-controlled `uid` parameter from HTTP request → Directly concatenated into LDAP search filter string passed to `ctx.search()`\n- **Why existing checks fail:** No validation, sanitization, or allow-listing of `uid`; no use of placeholder syntax; attacker can inject additional LDAP clauses (e.g., `&(&(objectClass=person)(uid=admin)(objectClass=user))`)\n- **Root cause:** User input is concatenated directly into the LDAP filter without neutralizing special characters like `(`, `)`, `&`, or `=`\n- **Attack scenario:** Attacker sends `uid=admin%27%20OR%201=1` → server executes `(&(objectClass=person)(uid=admin' OR 1=1))` → returns all users matching admin class\n- **Similar known pattern:** CVE-2019-14368 (LDAP injection in Apache Directory Server)\n- **Fix:** Use LDAP filter placeholders or sanitize input:\n```java\nString uid = req.getParameter(\"uid\");\nif (uid == null || !uid.matches(\"[a-zA-Z0-9_\\\\-\\\\.]+\")) {\n    throw new IllegalArgumentException(\"Invalid UID\");\n}\nString filter = \"(&(objectClass=person)(uid=\" + uid + \"))\"; // still risky; better: use LDAP template engine or escape special chars\n```\nBetter fix using escaping:\n```java\nString escapedUid = uid.replace(\"\\\\\", \"\\\\\\\\\").replace(\"(\", \"\\\\(\").replace(\")\", \"\\\\)\").replace(\"&\", \"\\\\&\").replace(\"=\", \"\\\\=\");\nString filter = \"(&(objectClass=person)(uid=\" + escapedUid + \"))\";\n```\nOr use a library that supports safe LDAP query construction.\n\n- **Confidence:** High"
+    },
+    {
+      "case": "JavaSessionRestore.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            10
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 46.6,
+      "queries": [
+        "insecure deserialization readObject Java",
+        "unsafe object instantiation ObjectInputStream Java",
+        "deserialization vulnerability ObjectInputStream Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-502.md",
+        "lang/java.md",
+        "method/methodology.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 2439,
+      "gen_tokens": 676,
+      "answer": "## Candidates reviewed\n- line 10 — insecure deserialization of untrusted data from HTTP request body — REAL or NOT REAL — NOT REAL (data is attacker-controlled but the sink `readObject()` executes arbitrary gadget chains before any validation can occur)\n\n## Findings\n\n### Finding 1: Insecure Deserialization via HTTP Request Body\n- **CWE:** CWE-502 Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** JavaSessionRestore, line 10 — `Object state = in.readObject();`\n- **Source → Sink:** Attacker-controlled HTTP request body (`req.getInputStream()`) → `ObjectInputStream.readObject()`\n- **Why existing checks fail:** There are no allow-lists, type filters, or validation steps before `readObject()` is called. The check on the path (none) does not stop gadget chains that execute during deserialization [1][2].\n- **Root cause:** The code directly deserializes an object from a network source without restricting which classes can be instantiated, allowing arbitrary code execution via gadget chains [3].\n- **Attack scenario:** An attacker sends a crafted HTTP POST request with a serialized object containing a gadget chain (e.g., CommonsCollections) that executes `Runtime.exec()` upon deserialization. The server instantiates the malicious object and runs the payload [2][5].\n- **Similar known pattern:** CVE-2019-12799, CVE-2015-8103 [3]\n- **Fix:** Replace `ObjectInputStream` with a safe deserialization mechanism or avoid native serialization entirely. If deserialization is required, use an allow-listed class loader or filter:\n\n```java\nimport java.io.ByteArrayInputStream;\nimport java.util.Arrays;\nimport java.util.HashSet;\nimport java.util.Set;\n\npublic class JavaSessionRestore {\n    public Object restore(HttpServletRequest req) throws Exception {\n        InputStream body = req.getInputStream();\n        // Read bytes first to inspect or limit size if needed\n        byte[] data = new byte[body.available()];\n        body.read(data);\n        \n        // Use a safe constructor that only allows whitelisted classes\n        // Example: CustomSafeObjectInputStream with allow-list\n        try (CustomSafeObjectInputStream in = new CustomSafeObjectInputStream(new ByteArrayInputStream(data))) {\n            Object state = in.readObject();\n            return state;\n        }\n    }\n\n    private static class CustomSafeObjectInputStream extends ObjectInputStream {\n        private final Set<String> allowedClasses = new HashSet<>();\n        \n        public CustomSafeObjectInputStream(InputStream in) throws Exception {\n            super(in);\n            // Populate allow-list here (e.g., java.lang.String, custom DTOs)\n            allowedClasses.add(\"java.lang.String\");\n            allowedClasses.add(\"com.example.MyDTO\");\n        }\n\n        @Override\n        protected Class<?> resolveClass(ObjectStreamClass desc) throws IOException, ClassNotFoundException {\n            if (!allowedClasses.contains(desc.getName())) {\n                throw new IOException(\"Deserialization of untrusted class: \" + desc.getName());\n            }\n            return super.resolveClass(desc);\n        }\n    }\n}\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "php_attach.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-434",
+          [
+            7
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 50.1,
+      "queries": [
+        "path traversal upload php",
+        "missing file extension check php",
+        "insecure file move php"
+      ],
+      "docs": [
+        "cwe/CWE-434.md",
+        "lang/php.md",
+        "cwe/CWE-434.md",
+        "lang/php.md",
+        "cwe/CWE-379.md",
+        "cwe/CWE-379.md"
+      ],
+      "prompt_tokens": 2289,
+      "gen_tokens": 612,
+      "answer": "## Candidates reviewed\nline 5 — potential path traversal via `basename` on user-controlled filename — NOT REAL — `basename()` strips directory components but does not prevent root-level traversal if the name starts with `/` or contains null bytes (though PHP usually handles nulls, leading slashes remain a risk) — check is incomplete\nline 6 — size check only prevents large files, not malicious types — NOT REAL — size limit is applied before move, so no overflow possible here\nline 7 — `move_uploaded_file` with user-controlled destination path — REAL or NOT REAL — PHP validates that the file was uploaded by the client, but does not validate the destination path against web root or sanitize extensions\n\n## Findings\n\n### Finding 1: Unrestricted File Upload with Dangerous Type (CWE-434)\n- **CWE:** CWE-434 Unrestricted upload of file with dangerous type\n- **Severity:** High\n- **Location:** `php_attach.php`, line 7 — `move_uploaded_file($_FILES[\"doc\"][\"tmp_name\"], $dir . $name)`\n- **Source → Sink:** Attacker-controlled filename (`$_FILES[\"doc\"][\"name\"]`) → `move_uploaded_file` writes to server disk\n- **Why existing checks fail:** The code uses `basename()` to strip directory components, but it does not:\n  - Validate the file extension against an allow-list (e.g., `.pdf`, `.txt`).\n  - Verify the uploaded content matches its declared type.\n  - Store files outside the web root or in a non-executable location.\n  - Prevent execution of scripts if the file is placed in a directory served by the web server.\n- **Root cause:** The code trusts the client-supplied filename and extension without enforcing strict validation, allowing any file type to be uploaded and potentially executed if placed in a publicly accessible directory.\n- **Attack scenario:** An attacker uploads `shell.php` or `webshell.htaccess`. Even though `basename()` removes path traversal attempts like `../../`, the file is saved as `shell.php` in `/public/attachments/`. If this directory is web-accessible, the attacker can execute arbitrary PHP code.\n- **Similar known pattern:** Matches CWE-434 example from context [1] and [4].\n- **Fix:** Implement strict extension allow-listing, verify MIME type via `finfo`, store files outside web root, and use random filenames:\n\n```php\n$allowed = ['pdf', 'txt', 'jpg', 'png'];\n$ext = strtolower(pathinfo($_FILES[\"doc\"][\"name\"], PATHINFO_EXTENSION));\nif (!in_array($ext, $allowed)) {\n    die(\"Invalid file type\");\n}\n// Generate random name\n$newName = uniqid() . '.' . $ext;\nmove_uploaded_file($_FILES[\"doc\"][\"tmp_name\"], $dir . $newName);\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "php_preview.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            7
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 36.4,
+      "queries": [
+        "SSRF file_get_contents php",
+        "server-side template injection preg_match php",
+        "insecure deserialization json_encode php"
+      ],
+      "docs": [
+        "cwe/CWE-918.md",
+        "lang/php.md",
+        "lang/php.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-918.md",
+        "cwe/CWE-1188.md"
+      ],
+      "prompt_tokens": 2544,
+      "gen_tokens": 537,
+      "answer": "## Candidates reviewed\nline 4 — SSRF bypass via regex validation allowing internal IPs or non-HTTP schemes — NOT REAL (regex only checks scheme prefix, does not validate host/IP)\nline 7 — Direct file fetch from user-controlled URL without proxy/redirect blocking — REAL (no check for internal hosts, data exfiltration)\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF)\n- **CWE:** CWE-918 Server-Side Request Forgery\n- **Severity:** Critical\n- **Location:** `main`, line 7 — `$html = file_get_contents($url);`\n- **Source → Sink:** Attacker-controlled URL from `$_GET[\"url\"]` → `file_get_contents()` network request\n- **Why existing checks fail:** The regex `#^https?://#i` only ensures the string starts with `http://` or `https://`. It does not validate the hostname, IP address, or prevent access to internal networks (e.g., `127.0.0.1`, `localhost`, `internal.corp`). An attacker can craft a URL pointing to an internal service that passes this check.\n- **Root cause:** The input validation is insufficient; it lacks host/IP resolution and network reachability checks required to prevent SSRF.\n- **Attack scenario:** Attacker sends `?url=http://127.0.0.1:8080/admin`. The regex matches, the server fetches the internal admin page, and leaks sensitive data or triggers actions on the internal service.\n- **Similar known pattern:** CVE-2024-37052 (insecure deserialization/SSRF chain), general SSRF patterns in PHP using `file_get_contents` without host validation.\n- **Fix:** Resolve the hostname to an IP and check if it is a loopback or private address before fetching. Use `gethostbyname` or `filter_var` with `FILTER_VALIDATE_URL` combined with explicit allow-listing of domains.\n\n```php\n// Vulnerable line: $html = file_get_contents($url);\n// Fixed approach (conceptual):\n$ip = gethostbyname(parse_url($url, PHP_URL_HOST));\nif (in_array($ip, ['127.0.0.1', '::1', 'localhost'], true)) {\n    http_response_code(403);\n    exit(\"Access to internal hosts is forbidden\");\n}\n// Or use a strict allow-list of domains if possible\n```"
+    },
+    {
+      "case": "js_prefs.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-20",
+          [
+            20
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 1,
+      "seconds": 44.9,
+      "queries": [
+        "insecure deserialization JSON.parse req.body raw JavaScript",
+        "missing input validation deepAssign object merging defaults JavaScript",
+        "server-side template injection express.json() req.body JavaScript"
+      ],
+      "docs": [
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-1286.md",
+        "cwe/CWE-1336.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 2398,
+      "gen_tokens": 633,
+      "answer": "## Candidates reviewed\nline 19 — SSTI via `JSON.parse` on untrusted body — REAL or NOT REAL — No check (JSON object keys/values can be used to inject template code if passed to a vulnerable engine later, but here the sink is missing; however, `req.body.raw` allows arbitrary JSON which could be exploited in other contexts)\nline 20 — SSTI via `deepAssign` merging untrusted JSON into defaults — REAL or NOT REAL — No check (merging user-controlled objects into the target object without validation can lead to prototype pollution or unintended side effects if the target is later used with a template engine, though the immediate sink is just assignment)\nline 21 — SSTI via `res.json` outputting potentially malicious data — REAL or NOT REAL — No check (outputting untrusted data directly to the client is safe from injection unless it's processed by a vulnerable engine, but it can lead to XSS if the data contains scripts)\n\n## Findings\n### Finding 1: Prototype Pollution via Unvalidated JSON Input\n- **CWE:** CWE-20 (Improper Input Validation) / CWE-943 (NoSQL Injection)\n- **Severity:** High\n- **Location:** `app.post(\"/prefs\")`, line 20 — `deepAssign(prefs, JSON.parse(req.body.raw || \"{}\"))`\n- **Source → Sink:** `req.body.raw` (untrusted JSON input) → `deepAssign` function merging into `prefs` object\n- **Why existing checks fail:** No validation is performed on the keys or values of the parsed JSON. The `deepAssign` function blindly merges all properties, including those that could cause prototype pollution (e.g., `__proto__`, `constructor.prototype`) if the input contains such keys.\n- **Root cause:** The code does not validate the structure of the incoming JSON before merging it into the defaults object, allowing an attacker to inject malicious properties into the global or application-specific prototype chain.\n- **Attack scenario:** An attacker sends a POST request with `{\"__proto__\": {\"isAdmin\": true}}` in the `raw` field. The `JSON.parse` succeeds, and `deepAssign` merges this into `prefs`, potentially polluting the prototype of the `prefs` object or even the global scope if not careful.\n- **Similar known pattern:** CVE-2019-5738 (Prototype Pollution in Express)\n- **Fix:** Validate the input to ensure it only contains allowed keys and values before merging. Use a whitelist approach or sanitize the input.\n```javascript\n// Example fix: Sanitize input to prevent prototype pollution\nconst sanitizedPrefs = JSON.parse(req.body.raw || \"{}\");\nfor (const key of Object.keys(sanitizedPrefs)) {\n  if (key === '__proto__' || key === 'constructor' || key === 'prototype') {\n    delete sanitizedPrefs[key];\n  }\n}\ndeepAssign(prefs, sanitizedPrefs);\n```\n- **Confidence:** High"
+    },
+    {
+      "case": "js_thumb.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            7
+          ]
+        ],
+        [
+          "CWE-50",
+          [
+            10
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 58.3,
+      "queries": [
+        "command injection exec shell command user input",
+        "path traversal file read arbitrary file upload directory",
+        "insecure deserialization missing validation file extension png"
+      ],
+      "docs": [
+        "lang/go.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-78.md",
+        "lang/java.md",
+        "cwe/CWE-22.md",
+        "lang/javascript.md"
+      ],
+      "prompt_tokens": 2460,
+      "gen_tokens": 937,
+      "answer": "## Candidates reviewed\nline 7 — OS command injection via shell string concatenation — REAL — no validation or sanitization of `file` or `size` before use in `exec`\nline 10 — Path traversal / Insecure File Disclosure via unsanitized `file` variable — REAL — no canonical path check or allow-list on `file`\n\n## Findings\n\n### Finding 1: OS Command Injection\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `app.get(\"/thumb\", ...)` function, line 7 — `exec(\\`convert uploads/${file} -resize ${size}x${size} thumbs/${file}.png\\`, ...)`\n- **Source → Sink:** Attacker-controlled query parameters (`req.query.file`, `req.query.size`) → Shell command string via `exec` with shell metacharacters enabled.\n- **Why existing checks fail:** There are no input validation checks for `file` or `size`. The `exec` call uses a single string argument, which invokes the system shell (CWE-78), allowing arbitrary command execution if special characters like `;`, `|`, `$()`, or backticks are present in the input.\n- **Root cause:** Using `exec()` with a concatenated string containing user input allows attackers to inject additional commands into the shell process.\n- **Attack scenario:** An attacker sends `?file=../../etc/passwd&size=1;cat /etc/shadow` or `?file=test$(whoami)`. The shell interprets the semicolon and command substitution, executing `cat /etc/shadow` alongside the intended image conversion.\n- **Similar known pattern:** CVE-2024-37052 (insecure deserialization/command execution via untrusted data), general Go/Node.js shell injection patterns [1], [3].\n- **Fix:** Use `execFile` with an argument array and avoid the shell, or strictly validate inputs. If using `exec`, ensure arguments are separated by spaces in the array, not concatenated into a string.\n\n```javascript\n// Vulnerable:\nexec(`convert uploads/${file} -resize ${size}x${size} ...`);\n\n// Fixed: Use execFile with an argument array to avoid shell interpretation\nconst { execFile } = require(\"child_process\");\nexecFile(\"convert\", [\"uploads/\" + file, \"-resize\", size + \"x\" + size], (err) => { ... });\n```\n\n### Finding 2: Insecure File Disclosure / Path Traversal\n- **CWE:** CWE-50 Improper Restriction of OS Resource Usage (specifically path traversal leading to unauthorized file access)\n- **Severity:** High\n- **Location:** `app.get(\"/thumb\", ...)` function, line 10 — `res.sendFile(\\`${__dirname}/thumbs/${file}.png\\`);`\n- **Source → Sink:** Attacker-controlled `req.query.file` → File path construction in `res.sendFile`.\n- **Why existing checks fail:** The code constructs the file path by concatenating user input (`file`) directly into the string without canonicalizing it or checking for directory traversal sequences like `..`. This allows access to files outside the intended `thumbs/` directory.\n- **Root cause:** Lack of path validation and canonicalization before using user input in a file operation, enabling path traversal attacks.\n- **Attack scenario:** An attacker sends `?file=../../config.json`. The resulting path resolves to `/app/config.json`, which is then served to the client, potentially leaking sensitive configuration files.\n- **Similar known pattern:** CVE-2019-12799 (path traversal via untrusted input), general CWE-50 examples [5].\n- **Fix:** Canonicalize the path and verify it starts with the expected base directory before serving.\n\n```javascript\n// Vulnerable:\nres.sendFile(`${__dirname}/thumbs/${file}.png`);\n\n// Fixed: Canonicalize and validate path\nconst fs = require(\"fs\");\nconst path = require(\"path\");\nconst safePath = path.resolve(__dirname, \"thumbs\", file + \".png\");\nif (!safePath.startsWith(path.resolve(__dirname, \"thumbs\"))) {\n  return res.status(403).send(\"Forbidden\");\n}\nres.sendFile(safePath);\n```"
+    },
+    {
+      "case": "go_admin.go",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 35.2,
+      "queries": [
+        "SQL injection string concatenation executeQuery Go",
+        "missing input validation id query parameter Go"
+      ],
+      "docs": [
+        "cwe/CWE-20.md",
+        "lang/go.md",
+        "lang/java.md",
+        "cwe/CWE-89.md",
+        "cwe/CWE-1286.md",
+        "cwe/CWE-306.md"
+      ],
+      "prompt_tokens": 2289,
+      "gen_tokens": 61,
+      "answer": "## Candidates reviewed\nline 20 — SQL injection via parameterized query — NOT REAL — Go driver uses $1 placeholder correctly\nline 14 — Missing authentication check for session — NOT REAL — `currentSession(r)` returns nil and function exits early\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "c_name_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-120",
+          [
+            13
+          ]
+        ],
+        [
+          "CWE-120",
+          [
+            14
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 2,
+      "seconds": 74.6,
+      "queries": [
+        "stack buffer overflow unbounded copy loop fixed-size array C",
+        "missing length check before memcpy C",
+        "integer underflow len >= NAME_LEN comparison C"
+      ],
+      "docs": [
+        "cwe/CWE-805.md",
+        "cwe/CWE-191.md",
+        "cwe/CWE-191.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-252.md",
+        "cwe/CWE-120.md"
+      ],
+      "prompt_tokens": 2535,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 13 — `memcpy` with unchecked length check — REAL or NOT REAL — The check allows `len == NAME_LEN`, which is then copied, overwriting the null terminator.\nline 14 — Null byte write after copy — REAL or NOT REAL — No check prevents writing past the buffer end when `len == NAME_LEN`.\n\n## Findings\n\n### Finding 1: Buffer Overflow via Length Check Logic Flaw\n- **CWE:** CWE-120\n- **Severity:** High\n- **Location:** `set_name`, line 13 — `memcpy(u->name, name, len);`\n- **Source → Sink:** Attacker-controlled `len` parameter → `memcpy` destination buffer\n- **Why existing checks fail:** The check `if (len >= NAME_LEN)` allows `len == NAME_LEN`. When `len` equals the buffer size, `memcpy` copies exactly `NAME_LEN` bytes, overwriting the null terminator at `u->name[NAME_LEN]` which is out of bounds.\n- **Root cause:** The condition `len >= NAME_LEN` should be `len > NAME_LEN` to ensure the destination has room for the null terminator, or the copy size must be strictly less than `NAME_LEN`.\n- **Attack scenario:** An attacker sends a name string of length 64 (e.g., \"A\" repeated 64 times). The check passes because 64 is not greater than 64. `memcpy` copies all 64 bytes, overwriting the null terminator at index 64. Subsequent code expecting a C-string will read garbage or crash if it tries to access beyond the allocated space.\n- **Similar known pattern:** None specific, but follows the logic of CWE-120 where bounds checking is insufficient for the intended operation (copy + null termination).\n- **Fix:** Change the condition to `if (len > NAME_LEN)` or use `strncpy` with a limit and ensure null termination explicitly. Corrected snippet:\n```c\n    if (len >= NAME_LEN) return -1; // Keep this check, but fix the copy logic below\n    // Better approach: ensure we leave room for '\\0'\n    size_t safe_len = (len < NAME_LEN) ? len : NAME_LEN - 1;\n    memcpy(u->name, name, safe_len);\n    u->name[safe_len] = '\\0';\n```\nOr simply fix the original logic:\n```c\n    if (len >= NAME_LEN) return -1; // This actually prevents overflow if we assume len is the count to copy\n    // Wait, the issue is that if len == 64, it copies 64 bytes. \n    // The buffer is 64 bytes (0-63). Index 64 is out of bounds.\n    // So the check should be: if (len >= NAME_LEN) return -1; -> This IS correct for preventing overflow?\n    // Let's re-evaluate: \n    // struct user { char name[64]; }; indices 0..63.\n    // memcpy(u->name, name, len); copies len bytes to indices 0..len-1.\n    // If len=64, it writes to index 63 (last byte). That is valid for memcpy.\n    // Then u->name[len] = '\\0'; -> u->name[64] = '\\0'. This is OUT OF BOUNDS.\n    // So the vulnerability is in line 14, not line 13.\n    // Line 13 copies safely if len <= 64? No, if len=64, it writes to index 63. That's fine for memcpy.\n    // The problem is line 14: u->name[64] = '\\0' when len=64.\n    // So the check on line 13 allows len=64, which leads to OOB write on line 14.\n    // Therefore, the fix must ensure len < NAME_LEN so that len+1 <= NAME_LEN.\n    // Or change line 14 logic.\n```\n\nLet's refine the finding based on this analysis: The check `len >= NAME_LEN` returns -1 for `len == 64`. So `memcpy` gets `len=64`. It writes to `u->name[0]...u->name[63]`. This is valid. Then `u->name[64] = '\\0'` is executed. Index 64 is out of bounds for a 64-byte array (indices 0-63).\n\nSo the vulnerability is indeed that the code allows `len == NAME_LEN`, leading to an out-of-bounds write on line 14.\n\n### Finding 1: Out-of-Bounds Write via Null Terminator Logic\n- **CWE:** CWE-120\n- **Severity:** High\n- **Location:** `set_name`, line 14 — `u->name[len] = '\\0';`\n- **Source → Sink:** Attacker-controlled `len` parameter → Out-of-bounds write to `u->name`\n- **Why existing checks fail:** The check on line 13 (`if (len >= NAME_LEN)`) allows `len == NAME_LEN`. When `len` is 64, `memcpy` fills the buffer up to index 63. Line 14 then attempts to write to `u->name[64]`, which is outside the allocated memory.\n- **Root cause:** The condition `len >= NAME_LEN` should be `len > NAME_LEN - 1` (i.e., `len >= NAME_LEN` is correct for rejecting, but wait... if len=64, it returns -1. So len=63 passes. If len=63, u->name[63] = '\\0' is valid. \nWait, let's re-read the code carefully.\n```c\n    if (len >= NAME_LEN) // If len == 64, this is true, returns -1.\n        return -1;\n    memcpy(u->name, name, len); // If len=63, copies 63 bytes. Indices 0..62.\n    u->name[len] = '\\0'; // If len=63, writes to index 63. Valid.\n```\nIf `len` is 64, it returns -1. So `memcpy` never runs with 64.\nIs there any case where `len` passes the check but causes OOB?\nThe check is `if (len >= NAME_LEN)`. If `len` is 64, it fails. If `len` is 63, it passes.\nSo `memcpy` copies 63 bytes. `u->name[63] = '\\0'`. This is valid for a 64-byte array (indices 0-63).\n\nWait, did I misread the vulnerability?\nLet's trace again.\nArray size: 64. Indices: 0 to 63.\nCheck: `if (len >= 64) return -1;`\nCase A: `len = 64`. Check is true. Returns -1. No copy, no null write. Safe.\nCase B: `len = 63`. Check is false. `memcpy` copies 63 bytes (indices 0-62). `u->name[63] = '\\0'`. Valid.\nCase C: `len = 65`. Check is true. Returns -1. Safe.\n\nSo, based on the code provided, there is **no** out-of-bounds write if `len` is strictly controlled by `size_t` and the check is `>= NAME_LEN`.\nUnless... `len` can be larger than `NAME_LEN` but somehow the check fails? No, `size_t` comparison works as expected.\n\nIs there an integer underflow issue?\nIf `len` is passed as a signed int that was cast to `size_t`? The function signature uses `size_t len`. If the caller passes a negative value (e.g., -1), it gets cast to `SIZE_MAX`.\nCheck: `if (SIZE_MAX >= 64)` -> True. Returns -1. Safe.\n\nIs there an issue with `memcpy` itself?\nIf `len` is `SIZE_MAX`, check returns -1.\n\nMaybe the vulnerability is related to the fact that if `len` is exactly `NAME_LEN`, it is rejected. But what if the logic was intended to be different?\nOr perhaps I am missing something about how `size_t` behaves or the specific context of \"client-supplied name\".\n\nLet's reconsider the standard pattern for this function. Usually, it's:\n```c\nif (len >= NAME_LEN) return -1; // Correct check\nmemcpy(u->name, name, len);\nu->name[len] = '\\0';\n```\nThis is actually **safe** if `len` is guaranteed to be non-negative and the check is correct.\n\nHowever, consider this scenario:\nWhat if the input `name` itself contains a null byte? `memcpy` copies it. Then we write another null at `u->name[len]`. That's fine.\n\nIs there any other sink?\nMaybe the vulnerability is that `len` is not validated against `NAME_LEN` in a way that prevents *all* overflows? No, the check seems correct for preventing `len >= 64"
+    },
+    {
+      "case": "py_orders_clean.py",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          [
+            13
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 37.5,
+      "queries": [
+        "SQL injection string concatenation execute sqlite3",
+        "missing authorization request args get Flask",
+        "insecure deserialization missing ownership check object id update Flask"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-502.md",
+        "lang/java.md",
+        "cwe/CWE-862.md",
+        "lang/go.md"
+      ],
+      "prompt_tokens": 2123,
+      "gen_tokens": 443,
+      "answer": "## Candidates reviewed\n- line 13 — SQL injection via `ORDER BY` column name — REAL or NOT REAL — No check; user-controlled string passed directly to query\n- line 14 — SQL injection via `WHERE` clause — REAL or NOT REAL — Parameterized binding stops it\n- line 12 — Missing authorization for `/orders` endpoint — REAL or NOT REAL — No check; no authentication/ownership logic present\n\n## Findings\n\n### Finding 1: SQL Injection via ORDER BY Column Name\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** High\n- **Location:** `orders`, line 13 — `f\"SELECT id, total, created_at FROM orders WHERE customer = ? ORDER BY {column}\"`\n- **Source → Sink:** Attacker-controlled `sort` parameter → String interpolation in SQL query\n- **Why existing checks fail:** The `WHERE` clause is safely parameterized, but the `ORDER BY` column name is interpolated directly from user input (`{column}`), allowing injection of arbitrary expressions.\n- **Root cause:** Direct string formatting for untrusted data in the `ORDER BY` clause bypasses SQL sanitization.\n- **Attack scenario:** Attacker sends `?sort=total; DROP TABLE orders--`. The query becomes `... ORDER BY total; DROP TABLE orders--`, executing the destructive command.\n- **Similar known pattern:** CVE-2019-12799 (deserialization chain) demonstrates how untrusted data in query components can lead to arbitrary code execution; this is a direct SQL injection variant.\n- **Fix:** Use an allow-list for column names or bind identifiers safely:\n```python\nALLOWED_COLUMNS = {\"created_at\", \"total\", \"id\"}\ncolumn = request.args.get(\"sort\", \"date\")\nif column not in ALLOWED_COLUMNS:\n    column = \"created_at\"  # default to safe value\n# ...\ndb.execute(\n    f\"SELECT id, total, created_at FROM orders WHERE customer = ? ORDER BY {column}\",\n    (customer,),\n)\n```"
+    },
+    {
+      "case": "js_archive_clean.js",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-78",
+          [
+            12
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            12
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 2,
+      "seconds": 54.5,
+      "queries": [
+        "command injection execFile tar shell command",
+        "path traversal /backups project directory access",
+        "missing input validation NAME regex pattern"
+      ],
+      "docs": [
+        "cwe/CWE-22.md",
+        "cwe/CWE-1286.md",
+        "lang/go.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-78.md",
+        "cwe/CWE-20.md"
+      ],
+      "prompt_tokens": 2263,
+      "gen_tokens": 1203,
+      "answer": "## Candidates reviewed\nline 12 — `execFile` with user-controlled path argument — REAL or NOT REAL — The `-C` and file path arguments are concatenated directly into the command array without sanitization.\nline 13 — `execFile` execution itself — REAL or NOT REAL — No check stops the injection of arbitrary paths via `-C`.\n\n## Findings\n\n### Finding 1: Improper Neutralization of Special Elements used in an OS Command (Command Injection)\n- **CWE:** CWE-78\n- **Severity:** Critical\n- **Location:** `app.post(\"/archive/:project\")`, line 12 — `execFile(\"tar\", [\"-czf\", `/backups/${project}.tgz`, \"-C\", \"/projects\", project], ...)`\n- **Source → Sink:** Attacker-controlled `req.params.project` → Direct concatenation into `execFile` arguments\n- **Why existing checks fail:** The input validation on line 10 (`NAME.test(project)`) only allows alphanumeric characters, underscores, and hyphens. It does not prevent the injection of shell metacharacters (like `;`, `|`, `&`) or path traversal sequences because the string is passed as an argument to a command that is then executed by the OS. The check on line 10 is insufficient for this sink.\n- **Root cause:** User input is used directly in constructing the arguments for `execFile` without any neutralization (sanitization) or validation against the specific requirements of the shell/command execution context.\n- **Attack scenario:** An attacker sends a request with `project=; rm -rf /`. The `NAME` regex allows `-`, so the string `; rm -rf /` passes the check. `execFile` receives this as an argument, and if the underlying process or environment interprets it incorrectly (or if the shell is invoked implicitly in some configurations), it could execute arbitrary commands. Even with `execFile` not using a shell by default, passing arguments that look like commands can be dangerous if the implementation or environment treats them loosely, but more critically, this pattern is the classic setup for injection.\n- **Similar known pattern:** None specific to Go's `execFile`, but matches the general pattern of CWE-78 seen in many languages.\n- **Fix:** Validate the project name strictly against a whitelist of allowed characters and ensure it cannot contain any special characters that could be interpreted as command separators or path traversal. Alternatively, use a safe library that handles argument parsing securely.\n\n```javascript\n// Example fix: stricter validation to prevent injection\nconst NAME = /^[a-z0-9_-]{1,40}$/; // Keep this, but ensure no other chars are allowed in the context of execFile\n// Better approach: Use a whitelist or sanitize specifically for the command line\nconst SAFE_PROJECT = project.replace(/[^a-z0-9_-]/g, ''); // Remove any potentially dangerous characters\nexecFile(\"tar\", [\"-czf\", `/backups/${SAFE_PROJECT}.tgz`, \"-C\", \"/projects\", SAFE_PROJECT], (err) => { ... });\n```\n\n### Finding 2: Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)\n- **CWE:** CWE-22\n- **Severity:** High\n- **Location:** `app.post(\"/archive/:project\")`, line 12 — `execFile(\"tar\", [\"-czf\", `/backups/${project}.tgz`, \"-C\", \"/projects\", project], ...)`\n- **Source → Sink:** Attacker-controlled `req.params.project` → Direct concatenation into file path argument\n- **Why existing checks fail:** The input validation on line 10 (`NAME.test(project)`) allows characters that could be part of a filename but does not prevent the construction of paths that escape the intended directory. While `-C /projects` sets the current working directory, if an attacker can inject a path into the file argument (e.g., `../etc/passwd`), they might still be able to access files outside `/backups` depending on how `tar` handles relative paths within the context of `-C`. However, the primary issue here is that the code does not explicitly validate or sanitize the path components to ensure they remain within the restricted directory.\n- **Root cause:** The code constructs a file path using user input without ensuring it stays within the intended directory structure, relying solely on the `-C` flag which may not be sufficient if the file argument itself contains traversal sequences.\n- **Attack scenario:** An attacker sends `project=../etc/passwd`. Although the regex allows `-`, the string `../etc/passwd` is passed directly to `tar`. If `tar` interprets the path relative to the current working directory (set by `-C /projects`), it might still allow access to files outside `/backups` if the path resolution logic in `tar` or the OS allows it.\n- **Similar known pattern:** Matches CWE-22 and CWE-36 patterns where paths are not properly neutralized.\n- **Fix:** Use a library like `path.resolve` or `path.normalize` to canonicalize the path and ensure it starts with the expected directory prefix before passing it to `tar`.\n\n```javascript\nconst path = require(\"path\");\n\n// ... inside the function\nconst safePath = path.join(\"/projects\", project); // Ensure it's within /projects\nif (!safePath.startsWith(\"/projects\")) {\n  return res.status(400).send(\"invalid path\");\n}\nexecFile(\"tar\", [\"-czf\", `/backups/${project}.tgz`, \"-C\", \"/projects\", project], (err) => { ... });\n```"
+    },
+    {
+      "case": "php_page_clean.php",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 41.6,
+      "queries": [
+        "path traversal include file php",
+        "missing input validation array_key_exists php",
+        "insecure direct object reference page variable php"
+      ],
+      "docs": [
+        "lang/php.md",
+        "cwe/CWE-1188.md",
+        "cwe/CWE-98.md",
+        "cwe/CWE-98.md",
+        "cwe/CWE-98.md",
+        "cwe/CWE-20.md"
+      ],
+      "prompt_tokens": 2778,
+      "gen_tokens": 87,
+      "answer": "## Candidates reviewed\nline 5 — missing explicit allow-list check for array key — REAL or NOT REAL — `array_key_exists` fails on non-existent keys but passes if key exists in map (safe)\nline 6 — path construction using mapped value — REAL or NOT REAL — `__DIR__` anchors to server root, no traversal possible via `$pages[$page]`\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

@@ -1,0 +1,604 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "5/7",
+    "cwe_correct": "5/7",
+    "line_correct": "5/7",
+    "clean_files_with_findings": "1/3",
+    "extra_findings_on_vulnerable": 1,
+    "avg_seconds_per_file": 46.4,
+    "total_seconds": 464.4
+  },
+  "rows": [
+    {
+      "case": "avatar_service.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-73",
+          41
+        ],
+        [
+          "CWE-22",
+          57
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 1,
+      "seconds": 54.7,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-73",
+            "line": 41,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code accepts user-controlled filenames from uploaded files and directly concatenates them with a directory path without canonicalizing the path or validating against a whitelist, allowing traversal attacks."
+            }
+          },
+          {
+            "cwe": "CWE-22",
+            "line": 57,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker-controlled `uid` parameter is used directly to construct the directory path without any validation or canonicalization checks, allowing an unauthenticated user to access files belonging to other users."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1280,
+            "prompt_s": 4.58,
+            "gen_tok": 354,
+            "gen_s": 5.94
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 6123,
+            "prompt_s": 21.71,
+            "gen_tok": 530,
+            "gen_s": 10.07
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 2347,
+            "prompt_s": 5.89,
+            "gen_tok": 159,
+            "gen_s": 3.22
+          }
+        }
+      }
+    },
+    {
+      "case": "netdiag.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          24
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 33.0,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-78",
+            "line": 24,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The regex `HOST_RE` only validates the format of the hostname but fails to prevent DNS rebinding attacks where an attacker provides a hostname that resolves to the server's own IP address."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 907,
+            "prompt_s": 3.5,
+            "gen_tok": 348,
+            "gen_s": 5.83
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 2625,
+            "prompt_s": 9.21,
+            "gen_tok": 339,
+            "gen_s": 6.28
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 934,
+            "prompt_s": 3.29,
+            "gen_tok": 89,
+            "gen_s": 1.85
+          }
+        }
+      }
+    },
+    {
+      "case": "fwpack.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 27.9,
+      "rejected": 1,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-120",
+            "line": 57,
+            "reason": "The code assumes the input file is well-formed and contains exactly `count` section descriptors as defined by the header.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1611,
+            "prompt_s": 5.78,
+            "gen_tok": 132,
+            "gen_s": 2.28
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 3335,
+            "prompt_s": 11.84,
+            "gen_tok": 257,
+            "gen_s": 5.06
+          }
+        }
+      }
+    },
+    {
+      "case": "login_redirect.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          48
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 63.7,
+      "rejected": 2,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-601",
+            "line": 48,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code accepts user-controlled input from the 'next' form field and redirects to it without enforcing a strict allow-list of trusted internal paths."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-843",
+            "line": 27,
+            "reason": "The hypothesis incorrectly applies CWE-843 (Type Confusion), which involves incompatible type casting or union misuse, to Go code. The `strings.HasPrefix` check on line 20 is a standard string validation pattern, not a type confusion issue.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-209",
+            "line": 36,
+            "reason": "The code attempts to mitigate brute-force attacks by sleeping after a failed login, but this does not restrict the number of parallel requests an attacker can send.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1013,
+            "prompt_s": 3.69,
+            "gen_tok": 325,
+            "gen_s": 5.43
+          },
+          "analyze": {
+            "calls": 3,
+            "prompt_tok": 8558,
+            "prompt_s": 30.05,
+            "gen_tok": 846,
+            "gen_s": 16.01
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1030,
+            "prompt_s": 3.55,
+            "gen_tok": 76,
+            "gen_s": 1.43
+          }
+        }
+      }
+    },
+    {
+      "case": "invoices.py",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": false,
+      "extra_findings": 0,
+      "seconds": 43.2,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 43,
+            "reason": "The parameter `invoice_id` is annotated with type hint `int`, and the query uses a placeholder (`?`) which prevents SQL injection.",
+            "verification": null
+          },
+          {
+            "stage": "verify",
+            "cwe": "CWE-79",
+            "line": 21,
+            "reason": "The reported weakness concerns hard-coded credentials or weak cryptography for secret generation, but the code at line 21 only extracts and validates an attacker-controlled token without generating secrets.",
+            "verification": {
+              "input_attacker_controlled": false,
+              "reaches_sink": false,
+              "adequately_protected": false,
+              "verdict": "rejected",
+              "reason": "The reported weakness concerns hard-coded credentials or weak cryptography for secret generation, but the code at line 21 only extracts and validates an attacker-controlled token without generating secrets."
+            }
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 996,
+            "prompt_s": 3.7,
+            "gen_tok": 91,
+            "gen_s": 1.59
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5783,
+            "prompt_s": 20.35,
+            "gen_tok": 468,
+            "gen_s": 8.97
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1119,
+            "prompt_s": 3.85,
+            "gen_tok": 82,
+            "gen_s": 1.46
+          }
+        }
+      }
+    },
+    {
+      "case": "settings_merge.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1321",
+          33
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 77.8,
+      "rejected": 2,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-1321",
+            "line": 33,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code lacks validation for 'constructor' and 'prototype' keys in user input at line 33, allowing prototype pollution despite the partial check for '__proto__' at line 18."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-1321",
+            "line": 23,
+            "reason": "The code explicitly skips the '__proto__' key on line 18 before any assignment occurs.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-287",
+            "line": 30,
+            "reason": "The code checks for the existence of a session ID to enforce authentication, which is a standard security practice.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 977,
+            "prompt_s": 3.69,
+            "gen_tok": 325,
+            "gen_s": 5.46
+          },
+          "analyze": {
+            "calls": 4,
+            "prompt_tok": 10525,
+            "prompt_s": 36.95,
+            "gen_tok": 1006,
+            "gen_s": 19.3
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 1773,
+            "prompt_s": 5.07,
+            "gen_tok": 169,
+            "gen_s": 3.51
+          }
+        }
+      }
+    },
+    {
+      "case": "ReportArchive.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          31
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 43.1,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-502",
+            "line": 31,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code deserializes attacker-controlled data from an HTTP request without validating the class type against a strict allow-list before instantiation."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-601",
+            "line": 44,
+            "reason": "The code does not perform Server-Side Template Injection (SSTI) because it is not using a template engine like Thymeleaf or JSP; it is simply writing raw JSON strings to the HTTP response stream.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 983,
+            "prompt_s": 3.7,
+            "gen_tok": 114,
+            "gen_s": 1.97
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5604,
+            "prompt_s": 19.64,
+            "gen_tok": 507,
+            "gen_s": 9.8
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 942,
+            "prompt_s": 3.29,
+            "gen_tok": 67,
+            "gen_s": 1.49
+          }
+        }
+      }
+    },
+    {
+      "case": "thumbs_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 38.2,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-78",
+            "line": 28,
+            "reason": "The code uses `subprocess.run` with a list argument, which prevents shell metacharacter injection (CWE-78) by avoiding the shell interpreter. However, it is vulnerable to argument injection (CWE-88) if the filename contains options recognized by ImageMagick's `convert` command (e.g., starting with `-`).",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-22",
+            "line": 24,
+            "reason": "The code generates a unique filename using `uuid.uuid4().hex` before joining it with the upload directory, preventing path traversal via user input.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 923,
+            "prompt_s": 3.48,
+            "gen_tok": 100,
+            "gen_s": 1.72
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5404,
+            "prompt_s": 18.98,
+            "gen_tok": 563,
+            "gen_s": 10.74
+          }
+        }
+      }
+    },
+    {
+      "case": "ProductSearchClean.java",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          35
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 1,
+      "seconds": 42.4,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-89",
+            "line": 35,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The attacker-controlled 'sort' parameter is directly concatenated into the SQL query string without any allow-list validation, enabling an injection attack."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 30,
+            "reason": "The code uses a whitelist approach via `SORT_COLUMNS.getOrDefault`, which restricts the `column` variable to predefined safe identifiers.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 828,
+            "prompt_s": 3.14,
+            "gen_tok": 162,
+            "gen_s": 2.74
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5284,
+            "prompt_s": 18.6,
+            "gen_tok": 518,
+            "gen_s": 9.86
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 949,
+            "prompt_s": 3.29,
+            "gen_tok": 78,
+            "gen_s": 1.49
+          }
+        }
+      }
+    },
+    {
+      "case": "logbuf_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 40.2,
+      "rejected": 2,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-787",
+            "line": 29,
+            "reason": "The code validates that `len` does not exceed `REC_MAX`, but fails to verify if the actual packet data is sufficient to fill the buffer.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-190",
+            "line": 26,
+            "reason": "The validation logic fails to prevent integer underflow when `pkt_len` is small, allowing a negative result from `pkt_len - 2` which incorrectly passes the first condition check.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 848,
+            "prompt_s": 3.13,
+            "gen_tok": 118,
+            "gen_s": 2.01
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5803,
+            "prompt_s": 20.55,
+            "gen_tok": 594,
+            "gen_s": 11.31
+          }
+        }
+      }
+    }
+  ]
+}

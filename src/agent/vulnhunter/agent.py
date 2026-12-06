@@ -372,17 +372,9 @@ def build_knowledge(index: Index, cand: dict, code_line: str, lang: str, budget:
     if cve_hits and sum(len(p) for p in parts) < budget + 1000:
         parts.append(cve_hits[0].chunk["text"][:1000])
         used.append(cve_hits[0].chunk["doc"])
-    # checks that look protective but do not fit the sink are the most common reason a real bug is dismissed
-    no_note = bool(os.environ.get("VH_NO_DEFENCE_NOTE"))   # experiment switch (ablation)
-    for hit in ([] if no_note else index.search(f"incomplete defence {query}", k=3,
-                                                bm25_query=f"incomplete defences {bm25_q}", kinds={"method"},
-                                                per_doc=3)):
-        if "incomplete defences" in hit.chunk["text"][:200]:
-            parts.append(hit.chunk["text"][:1200])
-            if hit.chunk["doc"] not in used:
-                used.append(hit.chunk["doc"])
-            break
-    return "\n\n---\n\n".join(parts)[: budget + (1200 if no_note else 2400)], used
+    # Note: always appending the methodology's "incomplete defences" chunk here was tried (v9c) and cost 2-3
+    # blind detections (the list of unrelated CWEs misled the CWE choice); it is only retrieved when relevant.
+    return "\n\n---\n\n".join(parts)[: budget + 1200], used
 
 
 _STEP.update({id(TRIAGE_SCHEMA): "triage", id(FINDING_SCHEMA): "analyze", id(VERIFY_SCHEMA): "verify"})
