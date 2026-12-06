@@ -139,11 +139,36 @@ Sink: {sink}
 
 You are a skeptical reviewer checking this finding for false positives. Answer carefully:
 1. Can an attacker (remote user, local user of a privileged program, or the provider of a file/packet/argument)
-   control the data at the source?
+   control the data at the source? A logged-in ordinary user can be the attacker, and data that users stored
+   earlier (database rows, saved URLs, uploaded files) is attacker-controlled.
 2. Does that data actually reach the sink at line {line} on some execution path?
 3. Is it adequately protected before the sink (complete allow-list validation, correct bounds check, proper
    escaping/parameterization, canonical path check)? Partial or bypassable checks are NOT adequate.
 verdict = "confirmed" if 1 and 2 are true and 3 is false; otherwise "rejected". Keep the reason to one sentence."""
+
+VERIFY_PROPERTY_PROMPT = """Language: {lang}
+Code:
+{code}
+
+Reported finding: {cwe} ({cwe_name}) at line {line}: {root_cause}
+
+You are a skeptical reviewer checking this finding for false positives. This kind of weakness is a missing or weak
+security property (predictable random values, hard-coded secrets, weak cryptography, missing authentication,
+authorization or ownership checks), not attacker data flowing into a sink. Answer carefully:
+1. input_attacker_controlled: would an attacker gain something from the weakness at line {line} (guess a token,
+   password-reset code, session id or key; use a secret; read or change another user's object or an admin action)?
+2. reaches_sink: is the weak behaviour really in the code shown (e.g. math/rand, random, Math.random or a time seed
+   used for that value; the query or handler does not restrict the object to its owner; the key is a constant)?
+3. adequately_protected: is it compensated in the code shown (a cryptographic RNG is what is actually used for
+   that value; the ownership or role check is done elsewhere on this path)? A login check or authentication
+   decorator only proves who the user is: it is NOT an ownership check.
+verdict = "confirmed" if 1 and 2 are true and 3 is false; otherwise "rejected". Keep the reason to one sentence."""
+
+# Weakness classes judged by the property prompt above.
+PROPERTY_CWES = {"CWE-330", "CWE-331", "CWE-335", "CWE-336", "CWE-337", "CWE-338", "CWE-340", "CWE-341", "CWE-342",
+                 "CWE-343", "CWE-640", "CWE-798", "CWE-321", "CWE-259", "CWE-327", "CWE-328", "CWE-916"}
+# (authorization findings stay with the data-flow prompt: in tests the property prompt let a login decorator
+#  count as an ownership check)
 
 
 # ------------------------------------------------------------------ helpers
@@ -214,11 +239,52 @@ def merge_candidates(cands: list[dict]) -> list[dict]:
     return kept
 
 
+# Narrow variants the small model sometimes picks from the knowledge base; report the base weakness instead
+# (e.g. CWE-40 "UNC share path traversal" for an ordinary ../ traversal in Java).
+PARENT_CWE = {**{f"CWE-{i}": "CWE-22" for i in range(24, 36)}, **{f"CWE-{i}": "CWE-22" for i in range(37, 41)},
+              **{f"CWE-{i}": "CWE-79" for i in range(80, 88)}}
+
+_FMT_POS = {"printf": 0, "vprintf": 0, "fprintf": 1, "vfprintf": 1, "dprintf": 1, "sprintf": 1, "vsprintf": 1,
+            "syslog": 1, "snprintf": 2, "vsnprintf": 2}
+_FMT_CALL = re.compile(r"\b(" + "|".join(_FMT_POS) + r")\s*\(")
+
+
+def literal_format(code_lines: list[str], line: int) -> bool:
+    """True when every printf-family call on the line (or the next one) has a string-literal format."""
+    for ln in (line, line + 1):
+        if not 1 <= ln <= len(code_lines):
+            continue
+        text = code_lines[ln - 1]
+        calls = list(_FMT_CALL.finditer(text))
+        if not calls:
+            continue
+        for m in calls:
+            args, depth, cur = [], 0, ""
+            for ch in text[m.end():]:
+                if ch in "([{":
+                    depth += 1
+                elif ch in ")]}":
+                    if depth == 0:
+                        break
+                    depth -= 1
+                if ch == "," and depth == 0:
+                    args.append(cur.strip()); cur = ""
+                else:
+                    cur += ch
+            args.append(cur.strip())
+            pos = _FMT_POS[m.group(1)]
+            if pos >= len(args) or not args[pos].startswith('"'):
+                return False
+        return True
+    return False
+
+
 # Sink classes where the scanner is precise enough that a sink the triage overlooked deserves one analysis call.
 BACKFILL_ORDER = ["CWE-502", "CWE-78", "CWE-89", "CWE-1336", "CWE-917", "CWE-94", "CWE-611", "CWE-918",
                   "CWE-338", "CWE-601"]
 MAX_BACKFILL = 1
 _DECL = re.compile(r"\s*(import|from\s+\S+\s+import|#\s*include|package|using|require\s*\(|const\s+\w+\s*=\s*require)\b")
+_NOARG = re.compile(r"\b(executeQuery|executeUpdate|execute|query)\s*\(\s*\)")   # runs an already-built statement
 _CONST_ARG = re.compile(r"\(\s*([A-Z][A-Z0-9_]{2,}\b|[\"'`][^\"'`$]*[\"'`]\s*[,)])")
 
 
@@ -232,7 +298,7 @@ def backfill(cands: list[dict], signals: list[Signal]) -> list[dict]:
         if not s.is_sink or any(abs(s.line - ln) <= 2 for ln in covered):
             continue
         ranks = [BACKFILL_ORDER.index(c) for c in s.cwes if c in BACKFILL_ORDER]
-        if not ranks or s.cwes[0] in covered_cwes or _DECL.match(s.text):
+        if not ranks or s.cwes[0] in covered_cwes or _DECL.match(s.text) or _NOARG.search(s.text):
             continue
         if _CONST_ARG.search(s.text):   # first argument is a constant (LAYOUT, "literal"): no input there
             continue
@@ -383,12 +449,17 @@ def analyze_file(path: Path, client: Ollama, index: Index, model: str, verify: b
                 log(f"[analyze] {cand.get('cwe')}@{ln}: not vulnerable", verbose)
                 rep.rejected.append({"candidate": cand, "stage": "analyze", "reason": f.get("root_cause", "")})
                 continue
-            f["cwe"] = norm_cwe(f.get("cwe", ""))
+            f["cwe"] = PARENT_CWE.get(norm_cwe(f.get("cwe", "")), norm_cwe(f.get("cwe", "")))
+            if f["cwe"] == "CWE-134" and literal_format(code_lines, _int(f.get("line")) or ln):
+                log(f"[analyze] CWE-134@{ln}: format argument is a string literal", verbose)
+                rep.rejected.append({"candidate": cand, "stage": "rule", "reason": "format argument is a literal"})
+                continue
             f["knowledge_used"] = [Path(u).stem for u in used]
             log(f"[analyze] {f['cwe']}@{f.get('line')}: {f.get('severity')} {f.get('title')}", verbose)
             # 5. verify
             if verify:
-                v = chat_json(client, model, VERIFY_PROMPT.format(
+                prompt = VERIFY_PROPERTY_PROMPT if f["cwe"] in PROPERTY_CWES else VERIFY_PROMPT
+                v = chat_json(client, model, prompt.format(
                     lang=LANG_NAME.get(lang, lang), name=path.name, code=win_code, cwe=f["cwe"], cwe_name=f.get("cwe_name", ""),
                     line=f.get("line"), root_cause=f.get("root_cause", ""), source=f.get("source", ""),
                     sink=f.get("sink", "")), VERIFY_SCHEMA, num_predict=500, stats=rep.llm)

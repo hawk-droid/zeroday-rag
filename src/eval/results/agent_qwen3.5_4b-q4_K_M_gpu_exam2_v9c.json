@@ -1,0 +1,503 @@
+{
+  "summary": {
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "verify": true,
+    "detected_cwe_and_line": "4/6",
+    "cwe_correct": "5/6",
+    "line_correct": "5/6",
+    "clean_files_with_findings": "0/1",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 72.8,
+    "total_seconds": 509.8
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          200
+        ],
+        [
+          "CWE-129",
+          106
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": true,
+      "line_hit": false,
+      "extra_findings": 2,
+      "seconds": 142.8,
+      "rejected": 2,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-120",
+            "line": 200,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "An attacker can control the input buffer via network datagrams, and the code blindly appends a null terminator without verifying that the input length fits within the allocated buffer size."
+            }
+          },
+          {
+            "cwe": "CWE-129",
+            "line": 106,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code accepts user-controlled input from the config file without validating that `atoi` does not overflow into a negative value or exceed bounds before checking `idx >= 0`, allowing an attacker to potentially corrupt memory via integer underflow."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-120",
+            "line": 95,
+            "reason": "The code validates the parsed integer against a safe range before assignment.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-120",
+            "line": 175,
+            "reason": "The code converts the first field to an integer without validating that it is non-negative before using it as an array index.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 3861,
+            "prompt_s": 13.77,
+            "gen_tok": 322,
+            "gen_s": 5.66
+          },
+          "analyze": {
+            "calls": 4,
+            "prompt_tok": 22376,
+            "prompt_s": 81.19,
+            "gen_tok": 1133,
+            "gen_s": 21.96
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 7471,
+            "prompt_s": 15.07,
+            "gen_tok": 180,
+            "gen_s": 3.65
+          }
+        }
+      }
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          56
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "line_hit": true,
+      "extra_findings": 1,
+      "seconds": 107.7,
+      "rejected": 3,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-79",
+            "line": 56,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The application accepts unvalidated user input for page content and stores it directly in the database without sanitization, allowing an attacker to inject malicious Markdown that renders HTML via the 'tables' extension."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 73,
+            "reason": "The user input is properly validated using a regex pattern before being passed to the database.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 75,
+            "reason": "The user-controlled markdown content is passed to the database using parameterized queries (placeholders), which neutralize special characters and prevent SQL injection.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-20",
+            "line": 90,
+            "reason": "The regex pattern explicitly allows only alphanumeric characters, underscores, and dots; it does not permit path traversal sequences like '../'. The validation logic is present and correctly restricts the input.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 2204,
+            "prompt_s": 7.4,
+            "gen_tok": 236,
+            "gen_s": 4.13
+          },
+          "analyze": {
+            "calls": 5,
+            "prompt_tok": 16956,
+            "prompt_s": 58.92,
+            "gen_tok": 1243,
+            "gen_s": 24.07
+          },
+          "verify": {
+            "calls": 2,
+            "prompt_tok": 3651,
+            "prompt_s": 8.04,
+            "gen_tok": 179,
+            "gen_s": 3.65
+          }
+        }
+      }
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-73",
+          34
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 44.1,
+      "rejected": 1,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-73",
+            "line": 34,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code only checks for the literal string '../' but fails to normalize paths or validate against absolute traversal sequences like '..\\' on Windows."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-611",
+            "line": 44,
+            "reason": "The code does not process XML documents, so the XXE pattern described in the knowledge base is not applicable here.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1368,
+            "prompt_s": 4.46,
+            "gen_tok": 194,
+            "gen_s": 3.3
+          },
+          "analyze": {
+            "calls": 2,
+            "prompt_tok": 5916,
+            "prompt_s": 20.28,
+            "gen_tok": 517,
+            "gen_s": 9.77
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1237,
+            "prompt_s": 3.98,
+            "gen_tok": 78,
+            "gen_s": 1.58
+          }
+        }
+      }
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          21
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 28.1,
+      "rejected": 0,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-89",
+            "line": 21,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code fails to adequately protect the unquoted identifier `$sort` because `real_escape_string` only escapes quote characters and does not prevent SQL syntax injection in unquoted identifiers."
+            }
+          }
+        ],
+        "rejected": [],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1243,
+            "prompt_s": 4.01,
+            "gen_tok": 116,
+            "gen_s": 1.99
+          },
+          "analyze": {
+            "calls": 1,
+            "prompt_tok": 3014,
+            "prompt_s": 10.37,
+            "gen_tok": 309,
+            "gen_s": 5.77
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1210,
+            "prompt_s": 3.87,
+            "gen_tok": 85,
+            "gen_s": 1.66
+          }
+        }
+      }
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          33
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 59.4,
+      "rejected": 2,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-918",
+            "line": 33,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The code fetches URLs stored in the database without validating that they point to external hosts or preventing internal IP addresses."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-346",
+            "line": 35,
+            "reason": "The secret is generated securely and used only for signing the request body; it is never exposed in the HTTP response sent to the client.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-287",
+            "line": 47,
+            "reason": "The code does not perform a vulnerability because the input is properly validated and bounded before reaching the sink.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1172,
+            "prompt_s": 3.79,
+            "gen_tok": 320,
+            "gen_s": 5.37
+          },
+          "analyze": {
+            "calls": 3,
+            "prompt_tok": 8592,
+            "prompt_s": 29.5,
+            "gen_tok": 756,
+            "gen_s": 14.53
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1206,
+            "prompt_s": 3.87,
+            "gen_tok": 75,
+            "gen_s": 1.46
+          }
+        }
+      }
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-338",
+          19
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "line_hit": true,
+      "extra_findings": 0,
+      "seconds": 77.0,
+      "rejected": 3,
+      "details": {
+        "findings": [
+          {
+            "cwe": "CWE-338",
+            "line": 19,
+            "confidence": "High",
+            "verification": {
+              "input_attacker_controlled": true,
+              "reaches_sink": true,
+              "adequately_protected": false,
+              "verdict": "confirmed",
+              "reason": "The weak PRNG at line 19 directly generates the reset token used as a sink in the database query at line 34 and URL construction at line 40, allowing attackers to predict or brute-force tokens."
+            }
+          }
+        ],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 34,
+            "reason": "The code uses a prepared statement with a placeholder ($1) for the email address, which prevents SQL injection.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-287",
+            "line": 47,
+            "reason": "The token is used in a prepared SQL statement with parameter binding ($1), which prevents SQL injection.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 54,
+            "reason": "The code uses parameterized queries with placeholders ($1), which prevent SQL injection regardless of the input content.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 1415,
+            "prompt_s": 4.72,
+            "gen_tok": 342,
+            "gen_s": 5.77
+          },
+          "analyze": {
+            "calls": 4,
+            "prompt_tok": 12416,
+            "prompt_s": 42.76,
+            "gen_tok": 812,
+            "gen_s": 16.07
+          },
+          "verify": {
+            "calls": 1,
+            "prompt_tok": 1476,
+            "prompt_s": 4.84,
+            "gen_tok": 93,
+            "gen_s": 1.61
+          }
+        }
+      }
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "line_hit": null,
+      "extra_findings": 0,
+      "seconds": 50.6,
+      "rejected": 3,
+      "details": {
+        "findings": [],
+        "rejected": [
+          {
+            "stage": "analyze",
+            "cwe": "CWE-79",
+            "line": 26,
+            "reason": "The code explicitly truncates the input to 64 characters before database usage.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-89",
+            "line": 30,
+            "reason": "The code uses a parameterized query with a placeholder ('?') to bind the input, which prevents SQL injection regardless of input sanitization.",
+            "verification": null
+          },
+          {
+            "stage": "analyze",
+            "cwe": "CWE-312",
+            "line": 49,
+            "reason": "The CSRF token is generated using `hmac.new` with the application's secret key, which is a standard cryptographic operation.",
+            "verification": null
+          }
+        ],
+        "llm": {
+          "triage": {
+            "calls": 1,
+            "prompt_tok": 974,
+            "prompt_s": 3.1,
+            "gen_tok": 264,
+            "gen_s": 4.45
+          },
+          "analyze": {
+            "calls": 3,
+            "prompt_tok": 8570,
+            "prompt_s": 29.35,
+            "gen_tok": 666,
+            "gen_s": 12.91
+          }
+        }
+      }
+    }
+  ]
+}
