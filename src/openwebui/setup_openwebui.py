@@ -232,7 +232,11 @@ def main() -> None:
 
     if not args.skip_settings:
         configure(api, args.ollama_url)
-        configure_tasks(api, args.query_mode)
+        try:
+            configure_tasks(api, args.query_mode)
+        except (SystemExit, Exception) as e:  # other Open WebUI versions may name these settings differently
+            print(f"[1b] WARNING: could not change the background task settings ({e}).\n"
+                  "     Set them by hand: TUTORIAL.md section 1.3, Option A2 step 2. Continuing.")
     kb = None
     if not args.skip_kb:
         kb = ensure_knowledge(api, args.kb)

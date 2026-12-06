@@ -206,7 +206,8 @@ What the agent does for every file (fixed plan; the small model is never trusted
 The three programs in `examples/` are small original services with a vulnerability of a famous kind: a sensor
 gateway whose packet parser trusts a length field (the Heartbleed pattern), a backup-restore endpoint (archive
 extraction + shell command) and an invoice preview that builds an EJS template from user input. Command and real
-output (CPU only, `--cpu`; the complete reports are `examples/output/report.md` and `report.json`):
+output (CPU only, `--cpu`, produced with the agent version before the final tuning step; the complete reports are
+`examples/output/report.md` and `report.json`):
 
 ```text
 PS C:\rag> .\agent\vulnhunter.cmd --cpu scan .\examples --out .\examples\output
@@ -251,20 +252,21 @@ real vulnerability class in new code, so the bug is in no database, which is the
 Clean programs (correct code that looks similar) measure false alarms. A detection counts only if the reported CWE
 is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted.
 
-**Blind test (sets frozen before the final version, run once):**
+**Blind test** (two sets written and frozen before tuning, run once with agent v6b and chat prompt v3b; two small
+later additions, a PHP knowledge example and a JavaScript scanner rule, are not yet reflected in these numbers):
 
 | Set | Files | Path B agent | Path A chat (simulated¹) |
 |---|---|---|---|
 | Hold-out 3: short programs, 6 languages | 12 vulnerable + 4 clean | **9/12** found, false alarm on 1/4 clean | 7/12 found, false alarm on 3/4 clean |
-| Exam 2: realistic programs of 60–330 lines | 6 vulnerable² + 1 clean | 0/6 found, 0/1 false alarm | 2/6 found, 1/1 false alarm |
+| Exam 2: realistic programs of 60–330 lines | 5 vulnerable² + 1 clean | 0/5 found, 0/1 false alarm | 2/5 found, 1/1 false alarm |
 
 **Development sets (used while tuning, so optimistic):** agent 39/47 found with a false alarm on 1/16 clean files
 (four sets of 9–17 programs); Path A 22–23/30 found on three of them.
 
 ¹ Path A was measured with `src/eval/sim_patha.py`, which sends exactly what Open WebUI sends (system prompt, RAG
 template, six retrieved knowledge chunks, same parameters) straight to Ollama; on the 15-file exam set it gave the
-same score as the real Open WebUI (9/11 found). ² One of the six (`ShareServlet.java`, a `contains("../")` check)
-turned out not to be exploitable on Linux, so 5 is the fair denominator.
+same score as a real Open WebUI run with the earlier system prompt (9/11 found). ² The set has six programs; one
+(`ShareServlet.java`, a `contains("../")` check) turned out not to be exploitable on Linux and is not counted.
 
 What this means in practice:
 - Both paths reliably find classic source-to-sink bugs in focused code: SQL/LDAP/OS-command injection, unsafe
