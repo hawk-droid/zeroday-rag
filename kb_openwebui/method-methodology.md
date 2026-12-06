@@ -38,6 +38,31 @@ Report a finding only when attacker-controlled data reaches a dangerous operatio
 ### Methodology step 7: report format
 For each finding give: CWE ID and name; affected function and line(s); the source and the sink; root cause in one or two sentences; a high-level attack scenario (what an attacker sends and what happens, no working exploit); severity; a concrete fix (code-level change); confidence (high/medium/low). If no vulnerability is found, say so explicitly and list what was checked. Avoid reporting the same root cause multiple times.
 
+### Methodology: incomplete defences in escaping and input validation (SQL identifiers, unanchored regex, shell arguments)
+A check on the path does not make code safe unless it fits the sink. Each pattern below is still vulnerable:
+- Escaping for the wrong context: `real_escape_string`/`addslashes` on a value used as an SQL identifier, `ORDER BY` column or unquoted number (CWE-89); HTML escaping of a value placed in a JavaScript or URL context (CWE-79); `escapeshellcmd` on one argument (argument injection, CWE-88).
+- Regexes that are not anchored: `/[a-z0-9.-]+/.test(host)` or `re.search` succeeds if any part matches, so `x; rm -rf /` passes (CWE-78, CWE-20). Only `^...$` / `fullmatch` validates the whole value.
+
+### Methodology: incomplete defences for file paths, uploads, redirects and outbound URLs (path traversal, open redirect, SSRF)
+A check on the path does not make code safe unless it fits the sink. Each pattern below is still vulnerable:
+- File name checks that look only at the end: `filename.endswith(".png")` or an extension allow-list does not stop `../../etc/cron.d/x.png`; joining a user file name to a directory needs `basename`/`secure_filename` or a generated name (CWE-22, CWE-434).
+- Path deny-lists: `contains("../")`, removing `../` once, checking before URL-decoding or before normalising `\` on Windows (CWE-22).
+- Redirect checks with `startsWith("/")`: `//evil.example` and `/\evil.example` are absolute URLs to another host (CWE-601). Parse the URL and compare the host, or allow only relative paths that do not start with `//`.
+- URL checks that look only at the scheme: `^https?://` still allows `http://169.254.169.254/` and `http://localhost:6379/`; a URL stored earlier and fetched later by the server is SSRF (CWE-918). Resolve the host and block private, loopback and link-local addresses.
+
+### Methodology: incomplete defences in memory sizes, indexes, deserialization and object merging
+A check on the path does not make code safe unless it fits the sink. Each pattern below is still vulnerable:
+- Key block-lists in recursive merges: skipping `__proto__` only still lets `constructor.prototype` pollute `Object.prototype` (CWE-1321).
+- Type checks after deserialization: `if (!(o instanceof Layout))` after `ObjectInputStream.readObject()` runs too late, gadget chains execute inside `readObject` (CWE-502). Use a look-ahead `ObjectInputFilter` or a data format such as JSON.
+- Size checks on an overflowed product: `count * sizeof(item) > MAX` with 32-bit arithmetic wraps to a small number, the allocation is small while the loop still runs `count` times (CWE-190 leading to CWE-787).
+- Bounds checks that miss negative values: `if (idx >= MAX)` with a signed `idx` from `atoi`/`strtol` lets `-5` index before the array (CWE-129, CWE-787).
+
+### Methodology: incomplete defences in authorization, stored data and randomness (IDOR, stored injection, weak tokens)
+A check on the path does not make code safe unless it fits the sink. Each pattern below is still vulnerable:
+- Authentication without ownership: a login decorator proves who the user is, but an endpoint that loads an object by id must also check that it belongs to that user (`WHERE id = ? AND owner_id = ?`), otherwise any user can read any object (IDOR, CWE-639). Compare with sibling endpoints that do filter by owner.
+- Data from the database is attacker-controlled when a user wrote it earlier (stored XSS, stored template injection, stored SSRF URL). "It came from our database" is not a defence.
+- Random values from `math/rand`, `random`, `Math.random`, `java.util.Random` or a time seed are predictable; tokens, reset codes and session ids need a CSPRNG (CWE-338, CWE-330).
+
 ### Methodology: common false positives to avoid
 - Constant strings passed to dangerous functions (`system("clear")`, `printf("%s", x)`).
 - Values validated with a strict allow-list or regex anchored at both ends before use.

@@ -2,13 +2,37 @@
   "hybrid/text": {
     "recall@1": 0.828,
     "recall@5": 1.0,
-    "mrr": 0.905,
+    "mrr": 0.908,
     "n": 58
   },
   "hybrid/code": {
     "recall@1": 0.059,
     "recall@5": 0.765,
-    "mrr": 0.323,
+    "mrr": 0.322,
+    "n": 17
+  },
+  "dense/text": {
+    "recall@1": 0.81,
+    "recall@5": 1.0,
+    "mrr": 0.897,
+    "n": 58
+  },
+  "dense/code": {
+    "recall@1": 0.0,
+    "recall@5": 0.529,
+    "mrr": 0.196,
+    "n": 17
+  },
+  "bm25/text": {
+    "recall@1": 0.741,
+    "recall@5": 1.0,
+    "mrr": 0.851,
+    "n": 58
+  },
+  "bm25/code": {
+    "recall@1": 0.059,
+    "recall@5": 0.588,
+    "mrr": 0.292,
     "n": 17
   }
 }

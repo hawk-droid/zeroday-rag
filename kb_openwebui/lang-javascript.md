@@ -65,6 +65,15 @@ SQL: template literals in queries (`db.query(\`SELECT * FROM u WHERE id = ${id}\
 ### JavaScript: SSRF and open redirect (CWE-918, CWE-601)
 `fetch(req.query.url)`, `axios.get(req.body.webhook)`, `http.get(url)`, `request(url)`, headless browsers rendering user URLs, image proxies. `res.redirect(req.query.next)` without validating the target host.
 
+Vulnerable (a scheme check is not an SSRF defence; the URL is stored and fetched later by the server):
+```js
+if (!/^https?:\/\//.test(url)) return res.status(400).end();   // http://169.254.169.254/ still passes
+await store.saveWebhook({ url });
+// later, in another route:
+const r = await fetch(hook.url, { method: "POST", body: JSON.stringify(event) });
+```
+Fixed: parse with `new URL()`, resolve the host with `dns.lookup` and reject loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16) and IPv6 local addresses before every request; disable redirects or re-check each hop; prefer an allow-list of destination hosts.
+
 ### JavaScript: unsafe deserialization (CWE-502)
 `node-serialize` `unserialize()` executes functions marked with `_$$ND_FUNC$$_` (IIFE payloads), `serialize-javascript` output passed to `eval`, `funcster`, YAML `js-yaml` `load` with dangerous schemas in old versions.
 

@@ -31,7 +31,9 @@ _C = [
     (r"\bgets\s*\(", ["CWE-242", "CWE-120"], "gets()"),
     (r"\b(v?sprintf)\s*\(", ["CWE-120", "CWE-787", "CWE-134"], "sprintf into buffer"),
     (r"\bscanf\s*\(\s*\"[^\"]*%s", ["CWE-120"], "scanf %s without width"),
-    (r"\b(memcpy|memmove|strncpy|strncat|memset|bcopy)\s*\(", ["CWE-787", "CWE-125", "CWE-120", "CWE-805"], "memory copy with length"),
+    (r"\b(memcpy|memmove|strncpy|strncat|bcopy)\s*\(|\bmemset\s*\((?![^;]*,\s*sizeof)", ["CWE-787", "CWE-125", "CWE-120", "CWE-805"], "memory copy with length"),
+    (r"\b(atoi|atol|atoll|strtol|strtoul|strtoll)\s*\(", ["CWE-129", "CWE-190", "CWE-1284"],
+     "integer parsed from text (check sign and range before use as index or size)"),
     (r"\b(printf|fprintf|syslog|vprintf|vfprintf|err|errx|warn|warnx|dprintf)\s*\(\s*(?:[A-Za-z_][\w>.\-]*\s*,\s*)?[A-Za-z_][\w>.\-\[\]]*\s*\)",
      ["CWE-134"], "format function with non-literal format"),
     (r"\b(snprintf|sprintf|syslog|fprintf)\s*\([^\"]*,\s*[A-Za-z_][\w>.\-\[\]]*\s*\)", ["CWE-134"], "possible non-literal format"),
@@ -109,6 +111,8 @@ _JAVA = [
     (r"getParameter|getHeader|getCookies|getInputStream|getQueryString|@RequestParam|@PathVariable|@RequestBody|@ModelAttribute", [], "external input"),
 ]
 _PHP = [
+    (r"\"[^\"]*\b(SELECT|INSERT|UPDATE|DELETE|WHERE|ORDER BY|GROUP BY|LIMIT)\b[^\"]*\$\w+", ["CWE-89"],
+     "SQL text with interpolated variable"),
     (r"\b(mysqli_query|mysql_query|pg_query|sqlite_query)\s*\(|->(query|exec|prepare)\s*\(\s*[\"'][^\"']*\$|->(query|exec)\s*\(\s*\$", ["CWE-89"], "SQL query"),
     (r"\b(include|require|include_once|require_once)\b\s*\(?\s*[^;]*\$", ["CWE-98", "CWE-22"], "dynamic include"),
     (r"\b(system|exec|shell_exec|passthru|popen|proc_open|pcntl_exec)\s*\(|`[^`]*\$", ["CWE-78"], "command execution"),
@@ -166,7 +170,10 @@ _GO = [
     (r"InsecureSkipVerify\s*:\s*true", ["CWE-295"], "TLS verification disabled"),
     (r"template\.HTML\s*\(|text/template", ["CWE-79"], "unescaped template"),
     (r"math/rand", ["CWE-330"], "non-crypto random"),
-    (r"r\.URL\.Query|r\.FormValue|r\.Header\.Get|c\.(Param|Query|PostForm)|r\.Body", [], "external input"),
+    (r"\brand\.(New|NewSource|Intn|Int63n?|Int31n?|Perm|Shuffle|Seed)\s*\(", ["CWE-338", "CWE-330"],
+     "math/rand value (predictable)"),
+    (r"http\.Redirect\s*\(", ["CWE-601"], "redirect"),
+    (r"r\.URL\.Query|r\.(Post)?FormValue|r\.PostForm\b|r\.Header\.Get|c\.(Param|Query|PostForm)|r\.Body", [], "external input"),
 ]
 _GENERIC = [
     (r"(?i)(password|passwd|secret|api_?key|token)\s*[:=]\s*[\"'][^\"']{4,}[\"']", ["CWE-798"], "hard-coded secret"),
