@@ -28,3 +28,6 @@ Thumbs.db
 # downloaded at build time
 data/
 .webui_secret_key
+
+# Local project notes (Claude Code), not part of the delivery
+CLAUDE.md

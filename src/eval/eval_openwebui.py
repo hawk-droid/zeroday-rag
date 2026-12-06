@@ -20,8 +20,31 @@ import time
 import urllib.request
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent))
-from eval_agent import accepted, sink_lines  # noqa: E402
+# CWE families: a more general/specific sibling is accepted as correct.
+FAMILY = {
+    "CWE-121": {"CWE-120", "CWE-787", "CWE-119", "CWE-122"},
+    "CWE-120": {"CWE-121", "CWE-787", "CWE-119", "CWE-122"},
+    "CWE-22": {"CWE-23", "CWE-36", "CWE-73", "CWE-98"},
+    "CWE-98": {"CWE-22", "CWE-829", "CWE-94"},
+    "CWE-78": {"CWE-77", "CWE-88"},
+    "CWE-1321": {"CWE-915"},
+    "CWE-502": set(),
+}
+
+
+def accepted(labels: list[str]) -> set[str]:
+    out = set(labels)
+    for c in labels:
+        out |= FAMILY.get(c, set())
+    return out
+
+
+def sink_lines(src: str, sink) -> list[int]:
+    """Lines containing one of the labelled sink snippets."""
+    if not sink:
+        return []
+    sinks = [sink] if isinstance(sink, str) else sink
+    return [i for i, line in enumerate(src.splitlines(), 1) if any(s in line for s in sinks)]
 
 LANG = {".c": "c", ".py": "python", ".java": "java", ".php": "php", ".js": "javascript", ".go": "go", ".ts": "typescript"}
 

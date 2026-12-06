@@ -33,7 +33,7 @@ HERE = Path(__file__).resolve().parent
 
 def find_root() -> Path:
     for base in (HERE, *HERE.parents):
-        if (base / "kb" / "method").is_dir():
+        if (base / "kb_openwebui").is_dir() or (base / "kb" / "method").is_dir():
             return base
     return HERE.parent
 
@@ -72,7 +72,8 @@ class Api:
                 raise SystemExit(f"ERROR {method} {path}: Open WebUI did not answer within {timeout} s. "
                                  "Run the same command again: finished steps are kept.") from None
             raise SystemExit(f"ERROR: cannot reach Open WebUI at {self.url} ({e.reason}).\n"
-                             "Check the address in the browser; the usual one is http://localhost:3000.") from None
+                             "Check that Open WebUI opens in the browser and that --url uses the same port "
+                             "(from the Docker setup container: http://host.docker.internal:PORT).") from None
         except (socket.timeout, TimeoutError):
             raise SystemExit(f"ERROR {method} {path}: Open WebUI did not answer within {timeout} s. "
                              "Run the same command again: finished steps are kept.") from None

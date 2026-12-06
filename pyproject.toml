@@ -1,20 +1,7 @@
 [project]
-name = "vulnhunter"
-version = "0.1.0"
-description = "Offline agentic zero-day vulnerability detection with Ollama + RAG"
+name = "vulnhunter-rag"
+version = "1.0.0"
+description = "Offline zero-day vulnerability detection with Ollama + Open WebUI + a RAG knowledge base"
 requires-python = ">=3.10"
 license = "MIT"
-dependencies = []  # stdlib only; numpy is an optional speed-up
-
-[project.optional-dependencies]
-fast = ["numpy>=1.26"]
-
-[project.scripts]
-vulnhunter = "vulnhunter.cli:main"
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["src/agent/vulnhunter"]
+dependencies = []  # all scripts use the Python standard library only
