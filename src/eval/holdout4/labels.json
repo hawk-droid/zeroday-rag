@@ -1,0 +1,12 @@
+{
+  "avatar_service.py": {"vulnerable": true, "cwe": ["CWE-22", "CWE-23", "CWE-73", "CWE-434"], "sink": ["dest = os.path.join(user_dir, f.filename)", "with open(dest, \"wb\") as out:"]},
+  "netdiag.js": {"vulnerable": true, "cwe": ["CWE-78", "CWE-77", "CWE-88"], "sink": ["exec(`ping -c ${count} ${host}`", "const HOST_RE = /[a-zA-Z0-9.-]+/;", "if (!HOST_RE.test(host))"]},
+  "fwpack.c": {"vulnerable": true, "cwe": ["CWE-190", "CWE-680", "CWE-787", "CWE-122", "CWE-131", "CWE-120"], "sink": ["table_bytes = hdr.count * (uint32_t)sizeof(struct section);", "if (read_exact(f, &pkg->sections[i], sizeof(struct section)) != 0) {", "pkg->sections = malloc(table_bytes);"]},
+  "login_redirect.go": {"vulnerable": true, "cwe": ["CWE-601"], "sink": ["http.Redirect(w, r, target, http.StatusFound)", "if next == \"\" || !strings.HasPrefix(next, \"/\") {"]},
+  "invoices.py": {"vulnerable": true, "cwe": ["CWE-639", "CWE-862", "CWE-863", "CWE-284", "CWE-285", "CWE-566"], "sink": ["row = db().execute(\"SELECT number, pdf FROM invoices WHERE id = ?\", (invoice_id,)).fetchone()", "def invoice_pdf(invoice_id: int):"]},
+  "settings_merge.js": {"vulnerable": true, "cwe": ["CWE-1321", "CWE-915", "CWE-94"], "sink": ["if (key === \"__proto__\") continue;", "target[key] = source[key];", "deepMerge(target[key], source[key]);", "deepMerge(merged, req.body || {});"]},
+  "ReportArchive.java": {"vulnerable": true, "cwe": ["CWE-502"], "sink": ["Object o = ois.readObject();", "ObjectInputStream ois = new ObjectInputStream(in)"]},
+  "thumbs_clean.py": {"vulnerable": false, "cwe": [], "sink": null},
+  "ProductSearchClean.java": {"vulnerable": false, "cwe": [], "sink": null},
+  "logbuf_clean.c": {"vulnerable": false, "cwe": [], "sink": null}
+}
