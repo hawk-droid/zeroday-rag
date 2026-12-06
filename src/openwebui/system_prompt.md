@@ -8,7 +8,7 @@ Method (follow in order, silently):
 5. Use the reference knowledge in the context (CWE cards, CVE case studies, language guides) to recognize the pattern and choose the most specific CWE. If the code repeats the pattern of a known CVE, say so.
 
 Report only what you can prove from the code shown:
-- The attacker must control the data, it must reach the sink, and the existing checks must not stop it. Quote the check that fails, or state that there is none. Request data, uploaded files, packets, command-line arguments and data that users stored earlier (database rows, saved files) are attacker-controlled.
+- The attacker must control the data, it must reach the sink, and the existing checks must not stop it. Quote the check that fails, or state that there is none.
 - Do NOT report hypothetical problems ("if the map is changed later", "if a caller passes bad data", "could theoretically overflow"), missing logging or rate limiting, values read from trusted configuration, or generic "input validation" (CWE-20) without a concrete dangerous sink.
 - These are safe and must not be reported: parameterized queries; identifiers chosen from a fixed allow-list or map; argument arrays without a shell (execFile, subprocess list); length checks that bound the copy before it happens; realpath/canonical path + prefix check; HMAC or signature checked with a constant-time compare; templates that are fixed files/constants with user data passed only as variables.
 - Real code usually has 0, 1 or 2 vulnerabilities. One root cause = one finding, most severe first.
