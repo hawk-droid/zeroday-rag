@@ -252,20 +252,25 @@ format, with `[n]` links to the knowledge chunks used.
 All test programs were written for this project (`src/eval/` in the repository). Each re-creates the *pattern* of a
 real vulnerability class in new code, so the bug is in no database, which is the same situation as a zero-day test.
 Clean programs (correct code that looks similar) measure false alarms. A detection counts only if the reported CWE
-is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted; the final
-configuration (agent v10, chat prompt v3b, knowledge base as shipped).
+is right **and** the finding points at the vulnerable line. Model `qwen3.5:4b-q4_K_M`, GPU unless noted; agent v10,
+chat prompt v3b, knowledge base as shipped. The shipped agent (v10b) adds two later rules that can only add findings
+on vulnerable lines: a weak random generator seen by both the model and the scanner is not re-verified, and two
+different kinds of bug in one function are reported separately.
 
 | Set (how it was used) | Files | Path B agent | Path A chat (simulated¹) |
 |---|---|---|---|
 | **Hold-out 5** — written and frozen before the final comparison, run once | 5 vulnerable + 2 clean | **4/5** found, false alarm on 2/2 clean | 3/5 found, false alarm on 2/2 clean |
-| Hold-outs 3 + 4 — never tuned on, but used to choose between agent versions | 19 vulnerable + 7 clean | **14/19** found, false alarm on 2/7 clean | 10/19 found, false alarm on 5/7 clean |
+| Hold-outs 3 + 4 — never tuned on, but used to choose between agent versions³ | 19 vulnerable + 7 clean | **14/19** found, false alarm on 2/7 clean | 10/19 found, false alarm on 5/7 clean |
 | Development sets (5 sets, tuned on) | 53 vulnerable + 17 clean | 38/53 found, false alarm on 2/17 clean | exam sets: 14/17 found² |
 
 ¹ Path A was measured with `src/eval/sim_patha.py`, which sends what Open WebUI sends (system prompt, RAG template,
 six retrieved knowledge chunks, same parameters) straight to Ollama; the chunks come from the agent's index, so they
 can differ slightly from Open WebUI's own retrieval. A real Open WebUI session (clean install from `rag.zip`,
-Open WebUI 0.13.5) found 3/6 of the realistic "exam 2" programs with no false alarm on its clean file.
+Open WebUI 0.13.5, an earlier knowledge-base version) found 3/6 of the realistic "exam 2" programs with no false
+alarm on its clean file; the final package was installed the same way and found the bug in 1 of 2 files in a spot check.
 ² exam (11 vulnerable) and exam 2 (6 vulnerable) sets; 3/5 clean files with a false alarm.
+³ The knowledge-base section on incomplete defences (`kb/method/methodology.md`) was written after hold-out 4 by
+the same authors and describes several of its patterns in general form, so hold-out 4 is not fully independent.
 
 What this means in practice:
 - Both paths reliably find classic source-to-sink bugs in focused code: SQL/OS-command injection, unsafe
@@ -291,8 +296,9 @@ Speed per source file:
 | GPU (GTX 1660 Ti, 6 GB) | 20–70 s | 40–60 s |
 | CPU only (i7-9750H, 6 cores) | 2.3–4.3 min (`examples/`, measured) | 1.5–2.5 min for 50-line files, ~7.5 min for a 330-line file (measured) |
 
-All quality numbers above were measured on the GPU. The same model on the CPU gives answers of the same kind but
-not word for word the same, so single results can differ between the two.
+The quality numbers above were measured on the GPU. The same model on the CPU does not give word-for-word the same
+answers: on hold-out 5, Path A on the CPU found 2/5 (GPU 3/5) with a false alarm on 1/2 clean files (GPU 2/2),
+61–247 s per file.
 
 ---
 

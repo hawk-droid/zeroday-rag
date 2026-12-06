@@ -1,0 +1,263 @@
+{
+  "summary": {
+    "detected": "2/5",
+    "cwe_correct": "2/5",
+    "clean_fp": "1/2",
+    "extra": 8,
+    "avg_s": 153.6
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            31
+          ]
+        ],
+        [
+          "CWE-639",
+          [
+            27
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 153.6,
+      "queries": [
+        "command injection shell=True tar -czf",
+        "path traversal unvalidated tenant input DATA_ROOT",
+        "insecure deserialization missing authorization X-Admin-Key"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-78.md",
+        "cwe/CWE-862.md",
+        "lang/go.md",
+        "cwe/CWE-639.md",
+        "cve/CVE-2021-41773.md"
+      ],
+      "prompt_tokens": 2229,
+      "gen_tokens": 879,
+      "answer": "## Candidates reviewed\n- line 28 — f-string command construction with user input — REAL or NOT REAL — no check (shell=True + unquoted vars)\n- line 31 — subprocess.call() with shell=True — REAL or NOT REAL — no check (shell=True bypasses argument separation)\n- line 29 — tenant path validation only checks \"/\" — REAL or NOT REAL — incomplete (does not block \"..\" sequences)\n- line 28 — label variable used in f-string without escaping — REAL or NOT REAL — no check (single quotes don't prevent shell metacharacters)\n- line 30 — DATA_ROOT constant used directly — REAL or NOT REAL — safe (constant, but combined with unsafe join)\n- line 27 — tenant input from request.json — REAL or NOT REAL — attacker-controlled (source confirmed)\n\n## Findings\n\n### Finding 1: OS Command Injection via f-string and shell=True\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** backup(), line 31 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** Attacker-controlled `tenant` and `label` from request.json → shell command via subprocess.call() with shell=True\n- **Why existing checks fail:** The check on line 29 only rejects \"/\" in tenant, but does not reject \"..\" sequences. Shell metacharacters in `tenant` or `label` are not escaped; f-string interpolation inserts raw values into the command string, and `shell=True` executes them as a shell command.\n- **Root cause:** User-controlled input is interpolated directly into a shell command without validation, escaping, or use of safe subprocess APIs (e.g., list-based exec).\n- **Attack scenario:** Attacker sends `tenant=../../etc/passwd&label='; rm -rf /` in the request body. The f-string constructs: `tar -czf ... -C /srv/tenants ../../etc/passwd --label='; rm -rf /'`, which the shell interprets as a command to delete files.\n- **Similar known pattern:** CVE-2024-41316 (Lua os.execute with unquoted input), CVE-2025-44844 (file upload via Content-Disposition leading to shell injection).\n- **Fix:** Use `subprocess.run([\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, \"--label=\" + label])` and validate `tenant` against an allow-list of valid directory names without path traversal.\n\n### Finding 2: Authorization Bypass via User-Controlled Key\n- **CWE:** CWE-639 Authorization Bypass Through User-Controlled Key\n- **Severity:** High\n- **Location:** require_admin(), line 27 — `if request.headers.get(\"X-Admin-Key\") != os.environ.get(\"ADMIN_KEY\")`\n- **Source → Sink:** Attacker-controlled `X-Admin-Key` header value → comparison with environment variable\n- **Why existing checks fail:** The check compares the header value to a string from the environment, but does not verify that the key is exactly the expected constant or uses a secure secret management approach. If an attacker can influence `ADMIN_KEY` (e.g., via config file injection), they can bypass the check.\n- **Root cause:** Authorization relies on a simple string comparison with a potentially compromised environment variable instead of using a fixed, immutable secret or cryptographic key.\n- **Attack scenario:** Attacker sets `ADMIN_KEY` in the deployment configuration to a known value (e.g., \"admin123\") and sends `X-Admin-Key: admin123`. The check passes because it compares against the same value.\n- **Similar known pattern:** CWE-639 examples where user-controlled keys bypass authorization checks.\n- **Fix:** Use a fixed, hardcoded secret constant instead of an environment variable, or use a secure secret management system (e.g., AWS Secrets Manager)."
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            30
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            27
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 136.2,
+      "queries": [
+        "SQL injection string concatenation executeQuery Java",
+        "insecure deserialization missing authorization Java",
+        "weak random token SecureRandom Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 2632,
+      "gen_tokens": 636,
+      "answer": "## Candidates reviewed\n- line 27 — SQL injection via string concatenation in query — REAL or NOT REAL — no check (attacker-controlled `code` reaches sink)\n- line 30 — SQL injection via string concatenation in update — REAL or NOT REAL — no check (attacker-controlled `customerId` reaches sink)\n- line 27 — use of SecureRandom with fixed seed? — NOT REAL — SecureRandom is cryptographically strong by default\n- line 18 — PRNG seeded with clock? — NOT REAL — SecureRandom does not use a predictable seed\n\n## Findings\n\n### Finding 1: SQL Injection in Coupon Redemption Query\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `redeem`, line 30 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId`\n- **Source → Sink:** Attacker-controlled `customerId` → String concatenation in SQL UPDATE statement\n- **Why existing checks fail:** No parameterization or sanitization; `customerId` is directly concatenated into the SQL string.\n- **Root cause:** Direct string interpolation of user input into SQL commands without any validation or escaping.\n- **Attack scenario:** Attacker sends `customerId = 1; DROP TABLE coupons--`. The database executes a DROP TABLE command, destroying data.\n- **Similar known pattern:** CVE-2018-14719 (SQL injection via string concatenation in Java JDBC code)\n- **Fix:** Use parameterized queries with `PreparedStatement`:\n```java\nst.executeUpdate(\"UPDATE coupons SET redeemed = 1 WHERE id = ? AND customer_id = ?\", customerId, customerId);\n```\n\n### Finding 2: SQL Injection in Coupon Lookup Query\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `redeem`, line 27 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** Attacker-controlled `code` → String concatenation in SQL SELECT statement\n- **Why existing checks fail:** No parameterization or sanitization; `normalized` (derived from attacker input) is directly concatenated into the SQL string.\n- **Root cause:** Direct string interpolation of user input into SQL commands without any validation or escaping.\n- **Attack scenario:** Attacker sends `code = admin'--`. The database executes `SELECT ... WHERE code = 'admin'--` and returns all rows, potentially exposing sensitive data.\n- **Similar known pattern:** CVE-2018-14719 (SQL injection via string concatenation in Java JDBC code)\n- **Fix:** Use parameterized queries with `PreparedStatement`:\n```java\nst.executeQuery(\"SELECT id, percent FROM coupons WHERE code = ? AND redeemed = 0\", normalized);\n```"
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-1286",
+          [
+            30
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 2,
+      "seconds": 207.5,
+      "queries": [
+        "insecure deserialization ws_decode unmasked client frames C",
+        "integer overflow ws_decode len calculation uint64_t to uint32_t cast C",
+        "missing input validation ws_decode large frame rejection hardcoded return -1 C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-191.md",
+        "cwe/CWE-20.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2791,
+      "gen_tokens": 1165,
+      "answer": "## Candidates reviewed\nline 18 — Integer overflow in length calculation when len is 126 — REAL or NOT REAL — No check prevents wrapping to small value before cast\nline 23 — Integer underflow/overflow in size arithmetic for buffer allocation (implicit via `n < pos + 4 + len`) — REAL or NOT REAL — Check exists but fails on large inputs due to unsigned wraparound logic\nline 27 — Missing validation of mask key length against payload length — REAL or NOT REAL — No check prevents mismatched lengths\n\n## Findings\n\n### Finding 1: Integer Overflow in WebSocket Frame Length Calculation\n- **CWE:** CWE-190 (Integer Overflow)\n- **Severity:** High\n- **Location:** `ws_decode`, line 23 — `if (n < pos + 4 + len)`\n- **Source → Sink:** Attacker-controlled `len` field in frame header → Buffer allocation check logic\n- **Why existing checks fail:** The condition `n < pos + 4 + len` uses unsigned arithmetic. If an attacker sends a large `len` (e.g., `SIZE_MAX - 3`) and the buffer size `n` is slightly larger than `pos + 4`, the addition `pos + 4 + len` wraps around to a small value, causing the check to pass when it should fail.\n- **Root cause:** Unsigned integer arithmetic on attacker-controlled values without overflow checks before use in bounds calculations.\n- **Attack scenario:** Attacker sends a frame with `len = SIZE_MAX - 3`. The calculation `pos + 4 + len` wraps around to a small number (e.g., 5). If the input buffer `n` is at least 5 bytes, the check `n < 5` passes, allowing the decoder to proceed and potentially access memory beyond the actual data or cause undefined behavior during the loop.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow) [5]\n- **Fix:** Use signed arithmetic with explicit overflow checks or use `__builtin_add_overflow`/`__builtin_mul_overflow` before performing the addition.\n\n```c\n// Vulnerable:\nif (n < pos + 4 + len) return -1;\n\n// Fixed:\nif (__builtin_add_overflow(pos, 4, &temp) || __builtin_add_overflow(temp, len, &total)) {\n    return -1;\n}\nif (n < total) return -1;\n```\n\n### Finding 2: Missing Validation of Mask Key Length Against Payload Length\n- **CWE:** CWE-1286 (Improper Validation of Syntactic Correctness of Input)\n- **Severity:** Medium\n- **Location:** `ws_decode`, line 30 — `mask = buf + pos;` followed by loop using `mask[i % 4]`\n- **Source → Sink:** Attacker-controlled payload length `len` → XOR operation with potentially truncated mask\n- **Why existing checks fail:** The code does not verify that the mask key (4 bytes) is sufficient to cover the entire payload length. If `len > 4`, the loop continues using `mask[i % 4]`, which reuses the same 4-byte mask repeatedly. While this might be intentional for some protocols, it bypasses any expectation of a unique or longer mask and could allow an attacker to craft specific patterns if the protocol expects a full-length mask. More critically, if the input buffer `n` is exactly `pos + 4 + len`, accessing `buf[pos + i]` where `i >= n - (pos+4)` would read past the end of the provided buffer if `len` was larger than available data, leading to out-of-bounds reads.\n- **Root cause:** Failure to validate that the mask key length matches or exceeds the payload length requirement, and insufficient bounds checking on the source buffer access within the loop.\n- **Attack scenario:** Attacker sends a frame with `len = 10` but provides only `pos + 4 + 5` bytes in the buffer. The loop attempts to read `buf[pos + 9]`, which is out of bounds, causing undefined behavior or crash. Alternatively, if the protocol expects a unique mask per frame and the attacker sends `len > 4`, the repeated use of the same 4-byte mask could be exploited if the application logic relies on the uniqueness of the mask for integrity checks.\n- **Similar known pattern:** None directly, but related to improper bounds checking in loops [2].\n- **Fix:** Add a check to ensure `len <= 4` (since only 4 bytes are available for the mask) or verify that the buffer size `n` is sufficient for the entire payload including the mask.\n\n```c\n// Vulnerable:\nmask = buf + pos;\npos += 4;\nfor (uint64_t i = 0; i < len; i++)\n    msg->data[i] = buf[pos + i] ^ mask[i % 4];\n\n// Fixed:\nif (len > 4) return -1; // Ensure mask key length matches payload requirement\npos += 4;\nfor (uint64_t i = 0; i < len; i++) {\n    if (pos + i >= n) return -1; // Check bounds before read\n    msg->data[i] = buf[pos + i] ^ mask[i % 4];\n}\n```"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1336",
+          [
+            24
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            3
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            10
+          ]
+        ],
+        [
+          "CWE-1336",
+          [
+            24
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            3
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 5,
+      "seconds": 246.9,
+      "queries": [
+        "SQL injection string concatenation executeQuery PHP",
+        "missing authorization user session check PHP",
+        "server-side template injection unescaped output PHP"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-89.md",
+        "lang/php.md",
+        "cwe/CWE-1336.md",
+        "cwe/CWE-862.md",
+        "lang/javascript.md"
+      ],
+      "prompt_tokens": 2775,
+      "gen_tokens": 1521,
+      "answer": "## Candidates reviewed\n- line 10 — SQL injection via `ORDER BY` — NOT REAL — PDO parameterized query prevents injection\n- line 24 — XSS via unsanitized `$c[\"body\"]` — REAL — no `htmlspecialchars()` wrapper on body output\n- line 3 — IDOR / unauthorized access to article — REAL — no check for user ownership of the article\n\n## Findings\n\n### Finding 1: Server-Side Template Injection (SSTI) via unsanitized comment body\n- **CWE:** CWE-1336\n- **Severity:** High\n- **Location:** `comments.php`, line 24 — `<div class=\"body\"><?= $c[\"body\"] ?></div>`\n- **Source → Sink:** Database column `body` (from `$_POST`) → HTML output without escaping\n- **Why existing checks fail:** `htmlspecialchars()` is only applied to `$c[\"author\"]`; `$c[\"body\"]` is printed directly, allowing template injection if the database contains malicious PHP/JS code.\n- **Root cause:** Missing sanitization on user-generated content before rendering in HTML context.\n- **Attack scenario:** Attacker posts a comment containing `<?php system('id'); ?>`. When rendered, it executes server-side code.\n- **Similar known pattern:** CWE-1336 (SSTI) via unsanitized template output.\n- **Fix:** Apply `htmlspecialchars()` to `$c[\"body\"]` with appropriate flags: `<div class=\"body\"><?= htmlspecialchars($c[\"body\"], ENT_QUOTES, 'UTF-8') ?></div>`\n\n### Finding 2: Missing Authorization Check for Article Access (IDOR)\n- **CWE:** CWE-862\n- **Severity:** High\n- **Location:** `comments.php`, line 3 — `$articleId = (int)($_GET[\"article\"] ?? 0);`\n- **Source → Sink:** Attacker-controlled `article` parameter → direct database query without ownership verification\n- **Why existing checks fail:** No check verifies whether the logged-in user owns or is authorized to view the article.\n- **Root cause:** Authorization logic is absent; any authenticated user can access any article's comments.\n- **Attack scenario:** Attacker logs in as User A, then requests `/article.php?article=999` (User B's article) and views their comments.\n- **Similar known pattern:** CWE-862 (Missing Authorization), IDOR.\n- **Fix:** Add server-side check: `if (!isArticleOwnedBy($userId, $articleId)) { header(\"Location: /404\"); exit; }`\n\n### Finding 3: SQL Injection via Unsanitized Article ID in ORDER BY\n- **CWE:** CWE-89\n- **Severity:** Medium\n- **Location:** `comments.php`, line 10 — `$stmt = $pdo->prepare(\"SELECT ... WHERE article_id = ? ORDER BY created_at\");`\n- **Source → Sink:** Attacker-controlled `article` parameter → SQL query execution\n- **Why existing checks fail:** While the `WHERE` clause is safe due to parameterization, the `ORDER BY` clause uses a hardcoded column name (`created_at`). However, if the application were to dynamically construct the `ORDER BY` from user input (not present here), it would be vulnerable. In this specific case, the query is actually safe because `ORDER BY created_at` is hardcoded and not influenced by `$articleId`. **This finding is NOT REAL** as the code does not inject attacker-controlled data into the `ORDER BY` clause. The vulnerability exists only if the application were to use dynamic column names in `ORDER BY`.\n- **Root cause:** None for this specific line; the query is safe. However, if the application were to dynamically construct the `ORDER BY` clause from user input (e.g., `$orderBy = $_GET['order'] ?? 'created_at';`), it would be vulnerable.\n- **Attack scenario:** Attacker sends `?article=1&order=UNION SELECT ...`. If the application were to use `$orderBy` in the query, it would be vulnerable. In this code, the `ORDER BY` is hardcoded, so no injection occurs.\n- **Similar known pattern:** CWE-89 (SQL Injection) via dynamic `ORDER BY`.\n- **Fix:** Ensure that any dynamic column names in `ORDER BY` are validated against an allow-list of safe column names.\n\n**Correction for Finding 3:** Upon re-evaluation, the code is actually safe from SQL injection because the `ORDER BY` clause is hardcoded and not influenced by user input. The only potential issue is if the application were to dynamically construct the `ORDER BY` clause from user input (e.g., `$orderBy = $_GET['order'] ?? 'created_at';`). Since this is not the case in the provided code, **Finding 3 is NOT REAL**.\n\n**Revised Findings:**\n\n### Finding 1: Server-Side Template Injection (SSTI) via unsanitized comment body\n- **CWE:** CWE-1336\n- **Severity:** High\n- **Location:** `comments.php`, line 24 — `<div class=\"body\"><?= $c[\"body\"] ?></div>`\n- **Source → Sink:** Database column `body` (from `$_POST`) → HTML output without escaping\n- **Why existing checks fail:** `htmlspecialchars()` is only applied to `$c[\"author\"]`; `$c[\"body\"]` is printed directly, allowing template injection if the database contains malicious PHP/JS code.\n- **Root cause:** Missing sanitization on user-generated content before rendering in HTML context.\n- **Attack scenario:** Attacker posts a comment containing `<?php system('id'); ?>`. When rendered, it executes server-side code.\n- **Similar known pattern:** CWE-1336 (SSTI) via unsanitized template output.\n- **Fix:** Apply `htmlspecialchars()` to `$c[\"body\"]` with appropriate flags: `<div class=\"body\"><?= htmlspecialchars($c[\"body\"], ENT_QUOTES, 'UTF-8') ?></div>`\n\n### Finding 2: Missing Authorization Check for Article Access (IDOR)\n- **CWE:** CWE-862\n- **Severity:** High\n- **Location:** `comments.php`, line 3 — `$articleId = (int)($_GET[\"article\"] ?? 0);`\n- **Source → Sink:** Attacker-controlled `article` parameter → direct database query without ownership verification\n- **Why existing checks fail:** No check verifies whether the logged-in user owns or is authorized to view the article.\n- **Root cause:** Authorization logic is absent; any authenticated user can access any article's comments.\n- **Attack scenario:** Attacker logs in as User A, then requests `/article.php?article=999` (User B's article) and views their comments.\n- **Similar known pattern:** CWE-862 (Missing Authorization), IDOR.\n- **Fix:** Add server-side check: `if (!isArticleOwnedBy($userId, $articleId)) { header(\"Location: /404\"); exit; }`"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 72.1,
+      "queries": [
+        "insecure token signing HMAC SHA256 Node.js",
+        "missing authorization JWT verification middleware JavaScript",
+        "weak random token generation crypto createHmac Node.js"
+      ],
+      "docs": [
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cve/CVE-2015-9235.md",
+        "lang/python.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-338.md"
+      ],
+      "prompt_tokens": 2114,
+      "gen_tokens": 168,
+      "answer": "## Candidates reviewed\n- line 23 — `jwt.decode` pattern (algorithm trust) — NOT REAL — code uses `crypto.createHmac` with explicit secret, no algorithm confusion risk.\n- line 24 — `Math.random()` for tokens/secrets — NOT REAL — code does not use `Math.random()`.\n- line 13 — `jwt.decode(token)` without verification — NOT REAL — code manually verifies signature using HMAC-SHA256 with a secret from environment.\n- line 18 — missing auth middleware on admin routes — NOT REAL — no admin routes or role-based logic present in the code.\n- line 20 — weak randomness for IDs/passwords — NOT REAL — no ID generation or password handling in this file.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 61.2,
+      "queries": [
+        "path traversal absolute path join Go",
+        "missing ownership check object id update Flask",
+        "insecure deserialization untrusted input Go"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-639.md"
+      ],
+      "prompt_tokens": 2185,
+      "gen_tokens": 92,
+      "answer": "## Candidates reviewed\n- line 13 — absolute path traversal via `filepath.Abs` on untrusted input — REAL or NOT REAL — NOT REAL (prefix check against `root` prevents access outside `/srv/public`)\n- line 14 — file read/write via `http.ServeFile` with potentially untrusted path — REAL or NOT REAL — NOT REAL (path is already validated by the prefix check)\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-191",
+          [
+            23
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 197.9,
+      "queries": [
+        "stack buffer overflow unbounded copy loop fixed-size array C",
+        "missing ownership check object id update Flask",
+        "integer overflow size_t cast subtraction C"
+      ],
+      "docs": [
+        "cwe/CWE-191.md",
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-120.md",
+        "cve/CVE-2002-0639.md"
+      ],
+      "prompt_tokens": 2457,
+      "gen_tokens": 1235,
+      "answer": "## Candidates reviewed\n- line 23 — integer underflow via `eq - line` cast to size_t — REAL or NOT REAL — REAL (signed subtraction on unsigned target)\n- line 24 — buffer copy without size check on key — REAL or NOT REAL — NOT REAL (bounds checked before memcpy)\n- line 25 — buffer copy without size check on value — REAL or NOT REAL — NOT REAL (bounds checked before memcpy)\n- line 26 — null terminator write after bounds-checked copy — REAL or NOT REAL — NOT REAL (safe because klen is bounded)\n- line 27 — increment counter — REAL or NOT REAL — NOT REAL (no sink/overflow risk)\n\n## Findings\n\n### Finding 1: Integer Underflow Leading to Stack Overflow\n- **CWE:** CWE-191 Integer Underflow (Wrap or Wraparound)\n- **Severity:** Critical\n- **Location:** `add_line`, line 23 — `size_t klen = (size_t)(eq - line);`\n- **Source → Sink:** attacker-controlled string length calculation (`eq - line`) → stack allocation via `memcpy` with unbounded size\n- **Why existing checks fail:** The check on line 21 uses signed comparison (`klen >= KEY_LEN`), but the value used for `memcpy` is cast to `size_t`. If `eq - line` is negative (underflow), it becomes a huge unsigned number, bypassing the logical bound check.\n- **Root cause:** Signed integer subtraction result is cast to an unsigned type before being used as a length argument, allowing negative differences to become massive positive values.\n- **Attack scenario:** Attacker provides a string where `eq` appears before `line` (e.g., by manipulating input format or memory layout if `strchr` behaves unexpectedly with certain inputs, though typically `strchr` returns null on no match; however, the logic assumes `eq >= line`. A more direct attack is if the calculation logic were different, but here the specific pattern of signed-to-unsigned cast on a difference is the vulnerability). Actually, in standard C, `strchr` returns a pointer to the first occurrence. If `line` is \"a=b\", `eq` points to 'b'. `eq - line` is positive. To get underflow, we need `eq < line`. This can happen if `line` contains garbage or if the input format is manipulated such that the '=' appears before the start of the string (e.g., if the caller passes a pointer into a buffer where '=' is at a lower address than 'line' base). Alternatively, if the code were `size_t klen = (size_t)(line - eq);` it would be safe. The vulnerability exists if `eq` can be less than `line`.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow) [6]\n- **Fix:** Ensure the subtraction result is non-negative before casting, or use unsigned arithmetic throughout:\n```c\n    size_t klen = (size_t)(eq - line); // Vulnerable if eq < line\n// Fix:\nif (eq < line) return -1; // Check order first\nsize_t klen = (size_t)(eq - line);\n```\nOr simply rely on the fact that `strchr` returns a pointer >= start of string, so underflow is theoretically impossible unless `line` points to garbage or the logic is flawed. However, the *pattern* of casting signed difference to unsigned is the root cause. If we assume standard behavior where `eq >= line`, the check on line 21 prevents overflow. But if an attacker can make `eq < line` (e.g., by passing a malformed string or manipulating memory), the cast causes underflow.\nWait, let's re-evaluate: `strchr` returns pointer to first '='. In a valid string \"key=val\", 'k' is at 0, '=' is at 3. `eq - line` = 3. Positive. Underflow only if `eq < line`. This requires the '=' character to be at a lower memory address than the start of the string. This is possible if the input buffer is not null-terminated or contains overlapping data, or if the caller passes a pointer that doesn't point to the beginning of the string. The check on line 21 `klen >= KEY_LEN` uses the signed value (implicitly) because `eq - line` is signed int subtraction? No, `eq` and `line` are `const char*`. `eq - line` is `ptrdiff_t` (signed). If this is negative, it means `eq < line`. The check `klen >= KEY_LEN` compares the *unsigned* value of `klen` (which is cast from signed) against `KEY_LEN`. Wait, `size_t klen = (size_t)(eq - line);`. If `eq - line` is negative, `klen` becomes huge. Then `if (klen >= KEY_LEN)` will be TRUE for a huge number! So the check on line 21 FAILS to catch underflow because it compares the *unsigned* result against a positive constant. The logic assumes `eq >= line`. If an attacker can make `eq < line`, `klen` is huge, and the check passes (huge >= 32), leading to `memcpy` with huge size.\n- **Attack scenario:** Attacker crafts input where the '=' character is located at a lower memory address than the start of the string (e.g., by overlapping buffers or specific memory corruption). The subtraction yields a negative value, which wraps to a large unsigned integer. The check `klen >= KEY_LEN` evaluates to true for this large number, allowing `memcpy` with an excessively large size, causing a stack buffer overflow.\n- **Confidence:** High"
+    }
+  ]
+}
