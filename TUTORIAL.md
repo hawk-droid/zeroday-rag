@@ -346,7 +346,11 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 ## 7. Notes
 
 - **Offline by design:** at analysis time only Ollama and Open WebUI on the local machine are used. No telemetry,
-  no web search, no reranker download (the reranker setting is left empty on purpose).
+  no web search, no reranker download (the reranker setting is left empty on purpose). Checked with the official
+  Docker images and the containers cut off from the internet (GitHub Actions workflow `openwebui-docker`): setup,
+  a restart of Open WebUI and the chat worked. The only new outgoing attempts were a few DNS lookups when Open
+  WebUI's own built-in OpenAI connection tried to list models (it has no key and VulnHunter does not use it;
+  offline it only logs a "Connection error" line; it can be switched off in *Admin Panel → Settings → Connections*).
 - **Scope:** the example programs in `examples/` are deliberately vulnerable and only meant to be *analyzed*; never
   deploy them. Attack scenarios are described at a high level, without working exploits.
 - **Licenses:** code is MIT; CWE content © MITRE under the CWE Terms of Use; see `DATA_SOURCES.md`.
