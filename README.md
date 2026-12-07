@@ -15,7 +15,7 @@ Group project, Gazi University, Department of Computer Engineering, Fall 2026.
 
 **[`rag.zip`](rag.zip)** — the RAG package. Unzip it and follow **`rag/TUTORIAL.md`** ("how to implement"; also
 [here](TUTORIAL.md)): which model to pull with Ollama, how to connect the RAG and the model to Open WebUI running in
-Docker (one command), how the RAG is embedded with Ollama, how to test offline on a CPU, and an example run on
+Docker (one command), how the RAG is embedded with Ollama, how to test offline (CPU or GPU), and an example run on
 vulnerable code with the system's real answers.
 
 If several projects are installed in the same Open WebUI: run the setup command once more right before testing
@@ -25,10 +25,11 @@ VulnHunter's settings without uploading anything again.
 ## What it is
 
 A fully local system that reads source code and reports security vulnerabilities, including previously unknown
-(zero-day) ones. It runs on a normal CPU with **Ollama** and **Open WebUI (Docker)**; no commercial API and no
-internet connection are used at analysis time.
+(zero-day) ones. It runs with **Ollama** and **Open WebUI (Docker)** on a normal PC with 16 GB of RAM (on the CPU,
+or on an NVIDIA GPU if there is one); no commercial API and no internet connection are used at analysis time.
 
-- **LLM:** `qwen3.5:4b-q4_K_M` (Qwen family, 4B parameters, Q4) served by Ollama.
+- **LLM:** `qwen3.5:9b` (Qwen family, 9B parameters, Q4_K_M) served by Ollama. Optional smaller model
+  `qwen3.5:4b-q4_K_M` for PCs with 8 GB of RAM (preset "VulnHunter 4B (RAG)": faster, finds fewer bugs).
 - **RAG knowledge base:** 176 CWE weakness cards generated from MITRE CWE v5.0, 24 CVE case studies that explain
   the *code pattern* behind famous vulnerabilities (Heartbleed, Shellshock, Log4Shell, Baron Samedit, Spring4Shell,
   Apache path traversal, …), source→sink guides for C/C++, Python, Java, PHP, JavaScript and Go, and an audit
@@ -60,7 +61,7 @@ details in [TUTORIAL.md §4](TUTORIAL.md) and [`src/eval/`](src/eval).
 The system finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path traversal,
 open redirect, template injection, JWT/signature bypass, prototype pollution, length-trust overflows, weak random
 tokens) in focused code. Bugs spread over several functions or long files, and false alarms on correct code that
-looks dangerous, remain the limits of a 4B model.
+looks dangerous, remain the limits of a small model.
 
 ## Repository layout
 

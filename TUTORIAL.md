@@ -182,12 +182,14 @@ short request, e.g. "Find the security vulnerabilities in this code:" followed b
   documents to search in (larger files are cut into chunks, so the model may not see all of the code), and VulnHunter
   was designed and tested with pasted code.
 
-**How long it takes on a CPU** (measured with the GPU switched off, files of 20–50 lines): the first words appear
-after **about 1.5 minutes** (Ollama loads the model, Open WebUI searches the knowledge base, the model reads code
-and knowledge) and the complete answer after **2–4 minutes**. A file of about 300 lines needs up to **8 minutes**.
-These times are from a 6-core laptop CPU; on a 2-core machine (GitHub Actions runner) setup took 23 minutes and an
-answer 5–17 minutes. Until the first words appear Open WebUI only shows a loading indicator: please wait, do not
-press *Regenerate* or send the message again (a second request waits behind the first and doubles the time).
+**How long it takes.** If the PC has an NVIDIA GPU, Ollama runs the model on it automatically and answers are
+fast (GPU_TIMES_TBD). **On the CPU only** (measured with the GPU switched off, files of 18–54 lines, 6-core
+laptop CPU Intel i7-9750H): the first words appear after **about 3 minutes** (Ollama loads the model, Open WebUI
+turns the code into search queries and searches the knowledge base, the model reads code and knowledge) and the
+complete answer after **4.5–7 minutes**; on a slower 4-core cloud machine (GitHub Actions) answers took 8–17
+minutes. Until the first words appear Open WebUI only shows a loading indicator: please wait, do not press
+*Regenerate* or send the message again (a second request waits behind the first and doubles the time). The optional
+**VulnHunter 4B (RAG)** answers 2–3 times faster on a CPU, but finds fewer vulnerabilities (section 4).
 
 The answer has two parts:
 1. **Candidates reviewed** — every suspicious spot the model looked at, each marked `REAL` or `NOT REAL` with the
@@ -342,7 +344,7 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 | Answers do not use the knowledge base after another project was set up | run the setup command of section 1.3 again (about 30 s): the embedding settings are global in Open WebUI and must match the ones the knowledge base was built with |
 | Open WebUI container started with `--network=host` | use `--url http://127.0.0.1:8080` with `docker run --network=host ...` for the setup, and `http://127.0.0.1:11434` as Ollama URL |
 | Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy (*Default* in older versions) |
-| Slow on CPU | expected: first words after about 1.5 minutes, complete answer after 2–4 minutes (up to 8 minutes for files of 300+ lines); do not press Regenerate meanwhile; close other heavy programs |
+| Slow on CPU | expected without a GPU: first words after about 3 minutes, complete answer after 4.5–7 minutes for a file of 20–50 lines on a 6-core CPU (longer files take longer); do not press Regenerate meanwhile; close other heavy programs. For faster, less complete answers pull `qwen3.5:4b-q4_K_M`, run the setup again and choose **VulnHunter 4B (RAG)** |
 | Ollama's memory keeps growing (`llama-server` several GB in Task Manager) | seen with Ollama 0.40 + qwen3.5 when the model stays loaded for many requests. The preset sets `keep_alive` 0 (the model is unloaded after each answer; reloading takes a few seconds). If you created the model by hand, set *Advanced Params → Keep Alive* to `0`. |
 | `unknown model architecture` | the Ollama version is too old for Qwen 3.5: update Ollama (https://ollama.com/download) and pull the model again |
 | Ollama or the PC becomes very slow, `llama-server` uses most of the memory | the PC has less than 16 GB of RAM: use the smaller model (section 1.2, `--base-model qwen3.5:4b-q4_K_M`), or pull it as well and choose **VulnHunter 4B (RAG)** |
