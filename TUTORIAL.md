@@ -88,18 +88,20 @@ If `ollama pull` fails with "unknown model architecture", update Ollama (https:/
 
 **Option A — one command (recommended).** It runs the setup script in a small Python container (no Python needed on
 your computer; the image `python:3.12-slim` is downloaded once). Replace `ADMIN_EMAIL` / `ADMIN_PASSWORD` with the
-login of your Open WebUI **admin** account (the first account created in it):
+login of your Open WebUI **admin** account (the first account created in it) and keep the single quotes around them:
+then PowerShell passes a password with characters such as `$`, `&` or `#` unchanged.
 
 ```powershell
 cd C:\rag
-docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" python:3.12-slim python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
+docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" python:3.12-slim python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'
 ```
 
-(`${PWD}` is the current folder, `C:\rag`, in PowerShell; in the old `cmd` window write `%cd%` instead.
+(`${PWD}` is the current folder, `C:\rag`, in PowerShell; in the old `cmd` window write `%cd%` instead and double
+quotes `"` instead of the single quotes.
 `host.docker.internal:3000` is how the container reaches your Open WebUI at `localhost:3000`. If Open WebUI runs
 without a login screen (`WEBUI_AUTH=False`), use `--email admin@localhost --password admin`. With Python installed
 on Windows the same script also runs directly:
-`py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD`.)
+`py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'`.)
 
 What it does, only through the Open WebUI API: it checks that Open WebUI reaches Ollama and sees both models (before
 changing anything), sets the embedding engine to **Ollama `nomic-embed-text`**, sets retrieval (hybrid search,
@@ -370,11 +372,11 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 |---|---|
 | Open WebUI cannot reach Ollama / no models listed | In Open WebUI (*Admin Panel → Settings → Connections*) use `http://host.docker.internal:11434`. If it still fails, make Ollama listen on all interfaces: `setx OLLAMA_HOST 0.0.0.0` in PowerShell, then quit Ollama from the tray icon and start it again. |
 | Setup: `does not see: qwen3.5:9b` (or `nomic-embed-text`) | run `ollama pull <that model>` on the same computer, then run the setup command again. If the list of models it sees is empty, Open WebUI cannot reach Ollama: see the row above. On a PC with 8 GB of RAM use the smaller model: `ollama pull qwen3.5:4b-q4_K_M` and add `--base-model qwen3.5:4b-q4_K_M` to the setup command. |
-| Setup: `Open WebUI rejected the login` / `did not accept the login or API key` | use the email and password of the Open WebUI **admin** account, or create an API key in *Settings → Account* and pass `--token KEY` instead of `--email`/`--password`; without a login screen (`WEBUI_AUTH=False`) use `--email admin@localhost --password admin` |
+| Setup: `Open WebUI rejected the login` / `did not accept the login or API key` | use the email and password of the Open WebUI **admin** account, inside single quotes (a `'` that is part of the password is written twice: `''`), or create an API key in *Settings → Account* and pass `--token KEY` instead of `--email`/`--password`; without a login screen (`WEBUI_AUTH=False`) use `--email admin@localhost --password admin` |
 | Setup: `cannot reach Open WebUI at ...` | open Open WebUI in the browser and check its port; in the Docker command keep `host.docker.internal` and change only the port (e.g. `http://host.docker.internal:8080`) |
 | Setup: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get embeddings from Ollama, or the computer was busy. Check the first row, then run the same command again; it continues where it stopped. |
 | Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the options of *Option B, step 2* by hand |
-| Setup: `can't open file '/rag/openwebui/setup_openwebui.py'` (Docker cannot share the folder), or it still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email ADMIN_EMAIL --password ADMIN_PASSWORD` (`open-webui` is the container name shown by `docker ps`) |
+| Setup: `can't open file '/rag/openwebui/setup_openwebui.py'` (Docker cannot share the folder), or it still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'` (`open-webui` is the container name shown by `docker ps`) |
 | Answers stop in the middle, end without a **Findings** part, or the same finding is written several times | the answer limit (2048 tokens) was reached because the model kept reasoning ("Wait, ...") or repeated itself; findings written before are valid. Start a New Chat and paste the code again (the answer differs a little from run to run). |
 | Answers do not use the knowledge base after another project was set up | run the setup command of section 1.3 again (about 30 s): the embedding settings are global in Open WebUI and must match the ones the knowledge base was built with |
 | Open WebUI container started with `--network=host` | use `--url http://127.0.0.1:8080` with `docker run --network=host ...` for the setup, and `http://127.0.0.1:11434` as Ollama URL |

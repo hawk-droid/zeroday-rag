@@ -379,7 +379,8 @@ def main() -> int:
     if up is None:
         return finish(work, env, steps, [], notes)
     env["Open WebUI"] = http_json(OWUI + "/api/version")["version"]
-    password = "e2e" + secrets.token_hex(12)  # never starts with "-" (argparse) and has no shell-special characters
+    # characters PowerShell would change without the tutorial's single quotes, and a space; never starts with "-"
+    password = "e2e $&;#(),@" + secrets.token_hex(10)
     (work / "pw.txt").write_text(password, encoding="utf-8")
     try:
         http_json(OWUI + "/api/v1/auths/signup", {"name": "E2E Admin", "email": ADMIN_EMAIL, "password": password})
