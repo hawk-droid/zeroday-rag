@@ -76,5 +76,8 @@ jobs:
           print(ans)
           print(f"--- {time.time() - t:.0f}s, sources: {len(r.get('sources') or [])}")
           assert "## Findings" in ans, "answer is not in the VulnHunter format"
-          assert "CWE-787" in ans or "CWE-120" in ans or "CWE-125" in ans, "the memcpy overflow was not reported"
+          import re
+          findings = ans.split("## Findings", 1)[1]
+          mem = re.search(r"CWE-(119|120|121|122|125|787|805|130|190|191)\b", findings)
+          assert mem and "memcpy" in findings, "the memcpy length-trust bug was not reported"
           PY

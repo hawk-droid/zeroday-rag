@@ -153,7 +153,8 @@ Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → p
 
 **How long it takes on a CPU** (measured with the GPU switched off, files of 20–50 lines): the first words appear
 after **about 1.5 minutes** (Ollama loads the model, Open WebUI searches the knowledge base, the model reads code
-and knowledge) and the complete answer after **2–4 minutes**. A file of about 300 lines needs up to **8 minutes**.
+and knowledge) and the complete answer after **2–4 minutes**. A file of about 300 lines needs up to **8 minutes**. These times are from a 6-core laptop CPU; on a
+2-core machine (GitHub Actions runner) setup took 23 minutes and one answer up to 17 minutes.
 Until the first words appear Open WebUI only shows a loading indicator: please wait, do not press *Regenerate* or
 send the message again (a second request waits behind the first and doubles the time).
 
@@ -164,7 +165,9 @@ The answer has two parts:
    root cause, attack scenario, similar known CVE pattern, fix and confidence, with `[n]` citations of the
    knowledge-base chunks it used (click them to see the retrieved CWE card / CVE case / language guide).
 
-Line numbers are counted by the model and can be off by one or two lines; the quoted code line is exact.
+Line numbers are counted by the model and can be off by a few lines; the quoted code line is exact. Now and then
+the model repeats a finding it already wrote (seen in about 1 of 15 answers); the first findings are the ones
+that count.
 For long files, paste one file at a time, or the suspicious function together with its callers.
 
 ---
@@ -237,8 +240,8 @@ knowledge base.
 | Test | Files | Result |
 |---|---|---|
 | **CPU only**, real Open WebUI, the 3 `examples/` (section 3) | 3 vulnerable (4 bugs) | the vulnerable spot found in all 3 files (in one with a related CWE); 3 of the 4 bugs found |
-| **CPU only**, hold-out 5 (written before the final comparison) | 5 vulnerable + 2 clean | 2/5 found, false alarm on 2/2 clean |
-| GPU, hold-outs 3, 4, 5 (never tuned on)¹ ² | 24 vulnerable + 9 clean | **14/24** found, false alarm on 6/9 clean |
+| **CPU only**, hold-out 5 ¹ ⁴ | 5 vulnerable + 2 clean | 2/5 found, false alarm on 2/2 clean |
+| GPU, hold-outs 3, 4, 5 ¹ ² ⁴ | 24 vulnerable + 9 clean | **14/24** found, false alarm on 6/9 clean |
 | GPU, realistic "exam" sets (tuned on) ³ | 17 vulnerable + 5 clean | 14/17 found, false alarm on 3/5 clean |
 
 ¹ Measured by sending exactly what Open WebUI sends (system prompt, RAG template, six retrieved knowledge chunks,
@@ -246,7 +249,12 @@ same parameters) to Ollama, so that many files could be run automatically. A rea
 install) gave the same kind of results: 3/6 on the realistic "exam 2" programs with no false alarm on its clean file.
 ² The test sets are small, so each number is uncertain by about ±15–20 points; the same model gives slightly
 different answers on another run or another computer (CPU and GPU results are not word-for-word the same).
-³ Measured with the previous version of the prompt (before the one-word REAL / NOT REAL rule).
+³ Measured with an earlier version of the prompt and parameters.
+⁴ Hold-outs 3–5 were written before any tuning of the chat path and were never used to change the knowledge base,
+but they were used to check the last chat variants: the one-word REAL / NOT REAL rule (14/24, shipped), an added
+limit of 3 findings (14/24 with more false alarms, rejected) and Ollama's repeat penalty 1.1 (17/24 in the automatic
+test, but rejected: in real Open WebUI sessions it made the model write wrong CWE numbers, e.g. "CWE-79 Path
+Traversal"). No fully blind set is left for the chat path.
 
 What this means in practice:
 - It reliably finds classic source-to-sink bugs in focused code: SQL/OS-command injection, unsafe deserialization,

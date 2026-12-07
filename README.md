@@ -44,7 +44,7 @@ details in [TUTORIAL.md §4](TUTORIAL.md) and [`src/eval/`](src/eval).
 |---|---|
 | CPU only, real Open WebUI, 3 example programs (4 bugs) | vulnerable spot found in all 3 files; 3 of 4 bugs |
 | CPU only, hold-out 5 (5 vulnerable + 2 clean) | 2/5 found, false alarm on 2/2 clean |
-| GPU, hold-outs 3–5, never tuned on (24 vulnerable + 9 clean) | 14/24 found, false alarm on 6/9 clean |
+| GPU, hold-outs 3–5 (24 vulnerable + 9 clean; used to check the final chat variant, see TUTORIAL §4) | 14/24 found, false alarm on 6/9 clean |
 | Time per file on CPU | first words ~1.5 min, complete answer 2–4 min (≤ 8 min for 300 lines) |
 
 The system finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path traversal,

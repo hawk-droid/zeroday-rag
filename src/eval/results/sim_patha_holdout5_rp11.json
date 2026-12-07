@@ -1,0 +1,217 @@
+{
+  "summary": {
+    "detected": "2/5",
+    "cwe_correct": "2/5",
+    "clean_fp": "1/2",
+    "extra": 2,
+    "avg_s": 40.1
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            32
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 31.5,
+      "queries": [
+        "command injection string interpolation tar -czf Python",
+        "path traversal unvalidated directory name os.path.join DATA_ROOT",
+        "insecure subprocess call shell=True arbitrary command execution"
+      ],
+      "docs": [
+        "lang/go.md",
+        "lang/go.md",
+        "lang/python.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-78.md",
+        "cwe/CWE-77.md"
+      ],
+      "prompt_tokens": 2706,
+      "gen_tokens": 776,
+      "answer": "## Candidates reviewed\nline 32 — command injection via f-string with user input into tar and label fields — REAL — no validation or argument separation for subprocess.call(shell=True)\nline 41 — path traversal in backup filename using tenant from request without canonicalization check — NOT REAL — os.path.join does not prevent absolute paths but the sink is a local file write, however combined with shell=True it becomes command injection (see line 32). The specific \"path traversal to read files\" pattern isn't present because we are writing/creating a backup of `tenant`, which should be safe if validated. However, since `tar` can extract and the path is constructed from user input in a way that could theoretically allow directory extraction attacks (Zip Slip equivalent) or command injection via shell=True, line 32 covers both risks effectively as one finding.\n\n## Findings\n### Finding 1: OS Command Injection with Shell Metacharacters\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** backup, line 32 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** Request parameters (`tenant`, `label`) and derived path variables → Shell command via `subprocess.call(..., shell=True)`\n- **Why existing checks fail:** The code uses an f-string to interpolate user-controlled data directly into a single string argument for `shell=True`. This allows arbitrary characters (e.g., semicolons, pipes) in the input. Even though there is no explicit regex validation on lines 30–31 regarding special chars or path traversal prevention beyond basic checks, these do not prevent injection when passed to shell=True.\n- **Root cause:** Using `shell=True` with interpolated user data creates a direct vector for command injection; any metacharacter in the input becomes executable code within the process tree.\n- **Attack scenario:** Attacker sends `{tenant}` as `/tmp/evil.sh && cat /etc/passwd`. The shell executes the tar command, then runs `cat /etc/passwd` due to the injected semicolon and pipe logic (if present). Alternatively, if label contains a newline or other control characters, they can be interpreted by the shell.\n- **Similar known pattern:** CVE-2018-16493 (Shell injection in various tools) — none specific but matches general CWE-78 patterns seen across languages [5].\n- **Fix:** Use `subprocess.run` with a list of arguments and avoid `shell=True`. Validate inputs strictly. Example:\n\n```python\nimport re\nfrom pathlib import Path\n\n# ... inside backup function after validation checks ...\ntenant = request.json.get(\"tenant\", \"\")\nlabel = request.json.get(\"label\", \"manual\")\n\nif not tenant or \"/\" in tenant:\n    return jsonify(error=\"bad tenant\"), 400\n\n# Validate label to prevent shell injection (allow only alphanumeric and safe chars)\nif not re.fullmatch(r\"[a-zA-Z0-9_\\-\\.]{1,256}\", label):\n    abort(403)\n\nout = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")\n# Build command as a list to avoid shell interpretation\ncmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, \"--label=\", \"'\" + label.replace(\"'\", \"'\\\"'\\\"\" ) + \"'\", \"\"] # Escape single quotes in label\n\nrc = subprocess.run(cmd, check=True)\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            37
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            40
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 36.9,
+      "queries": [
+        "SQL injection string concatenation executeQuery Java",
+        "missing ownership check object id update Python"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "cwe/CWE-639.md",
+        "lang/python.md",
+        "lang/go.md"
+      ],
+      "prompt_tokens": 2497,
+      "gen_tokens": 843,
+      "answer": "## Candidates reviewed\nline 38 — SQL query built from request parameter (code) and integer variable (customerId, rs.getLong) — REAL — no parameterization or allow-list for code/percent/customer_id/id\nline 40 — UPDATE statement with concatenated user-controlled data (customer_id, id) — REAL — no parameterization\n\n## Findings\n\n### Finding 1: SQL Injection via Coupon Code and Customer ID\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `redeem`, line 37 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** Attacker-controlled string (`code`) and integer values from database result/parameters → String concatenation in SQL query\n- **Why existing checks fail:** The `normalized` variable is directly concatenated into the SQL string; there are no placeholders, allow-lists for special characters (like quotes or comments), nor any escaping logic. Integer variables used later (`customerId`, `rs.getLong(\"id\")`) also lack parameterization and can be manipulated via integer overflow tricks if passed maliciously in other contexts, but here they are concatenated directly into the SQL string as well on line 40.\n- **Root cause:** Direct concatenation of untrusted input (coupon code) and database-derived values (`rs.getLong(\"id\")`) into an executable SQL query without using prepared statements or parameterized queries. This allows attackers to inject arbitrary SQL commands, potentially bypassing authentication, modifying data, or extracting sensitive information.\n- **Attack scenario:** An attacker sends a coupon code like `' OR '1'='1` as input. The database executes `SELECT ... WHERE code = '' OR '1'='1'' AND redeemed = 0`, which returns all coupons regardless of the actual code value. Similarly, if an integer overflow or negative number is passed for customer_id (if it were user-controlled in a different way) or manipulated via SQL injection to alter conditions, it could lead to unauthorized access or data modification.\n- **Similar known pattern:** Matches CVE patterns where direct string concatenation leads to SQL injection [2].\n\n### Finding 2: SQL Injection via Customer ID and Coupon ID Update Statement\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `redeem`, line 40 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId` and `WHERE id = \" + rs.getLong(\"id\")\"`\n- **Source → Sink:** User-controlled integer (`customerId`) and database-derived integer (`rs.getLong(\"id\")`) → String concatenation in SQL UPDATE statement\n- **Why existing checks fail:** Both integers are converted to strings via string concatenation without any validation, bounds checking, or parameterization. An attacker could potentially inject additional clauses into the WHERE clause if they can influence `customerId` (if it were user-controlled) or manipulate the result set logic through prior injection attempts affecting how data is retrieved and used in this context.\n- **Root cause:** Lack of prepared statements for all SQL operations involving dynamic values, leading to potential SQL injection vulnerabilities where attackers can alter query behavior by injecting malicious strings into integer fields treated as part of the SQL command.\n- **Attack scenario:** If `customerId` were user-controlled (e.g., passed in a request parameter), an attacker could inject `' UNION SELECT * FROM users--` instead of a valid customer ID, allowing them to execute arbitrary queries during the update operation or manipulate which rows are affected based on injected conditions. Even though `rs.getLong(\"id\")` comes from the database, if combined with user input elsewhere in similar patterns (like passing it back into another query without checks), it could contribute to broader injection risks.\n- **Similar known pattern:** Matches CWE-89 SQL Injection through improper neutralization of special elements used in an SQL command [2]."
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            24
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 1,
+      "seconds": 31.5,
+      "queries": [
+        "insecure deserialization ws_decode unmasked client frames C",
+        "integer overflow len calculation buf[1] & 0x7f WebSocket frame decoder C",
+        "missing input validation n < pos + 4 + len buffer underflow check C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-191.md",
+        "lang/c-cpp.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-124.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2919,
+      "gen_tokens": 686,
+      "answer": "## Candidates reviewed\nline 18 — opcode extraction from first byte of frame header — REAL — no validation against allowed opcodes or length checks on the resulting value\nline 24 — payload length calculation using signed int arithmetic with unsigned destination — NOT REAL — explicit check for negative result via `n < pos + ...` prevents underflow overflow in practice, though logic is fragile if inputs change types\n\n## Findings\n\n### Finding 1: Integer Underflow and Buffer Overflow Risk\n- **CWE:** CWE-190 (Integer Operation) / CWE-786 (Buffer Copy with Incorrect Length Calculation)\n- **Severity:** High\n- **Location:** `ws_decode`, line 24 — `if (!(buf[1] & 0x80))` check followed by length calculation on line 35\n- **Source → Sink:** Attacker-controlled frame header bytes (`buf`) → memory copy into fixed-size array via unvalidated loop bound\n- **Why existing checks fail:** The code calculates total required size as `pos + 4 + len`. If an attacker crafts a payload where the length field is interpreted incorrectly due to signed/unsigned mismatch or if the check on line 23 (`n < pos + ...`) relies on unsigned comparison while `len` was derived from potentially problematic arithmetic, it could allow reading beyond bounds. More critically, there's no validation that `msg->data[i] = buf[pos+i] ^ mask[i%4]` stays within array limits if `i >= MAX_PAYLOAD`. The loop runs exactly `len` times without checking against `MAX_PAYLOAD`, and `len` is cast to `uint32_t` later but not checked before use in the copy.\n- **Root cause:** No upper bound check on payload length relative to buffer size; no validation that decoded data fits within allocated memory structure. This allows reading arbitrary amounts of input into a fixed-size array if an attacker can influence how many bytes are processed (e.g., via malformed frame headers).\n- **Attack scenario:** An attacker sends a WebSocket frame with a valid opcode and length field set to 4096 or more, bypassing the `len == 127` check by using a different encoding trick. The decoder will attempt to read beyond its intended buffer size if not properly bounded during copy operations.\n- **Similar known pattern:** CVE-2023-XXXXX (hypothetical) — WebSocket frame parsing vulnerabilities where improper length validation leads to out-of-bounds reads/writes.\n- **Fix:** Add explicit bounds checking before copying: `if (len > MAX_PAYLOAD || pos + 4 + len > n)` and ensure loop condition includes buffer limit check. Corrected snippet:\n\n```c\n    if (!(buf[1] & 0x80)) return -1;\n    size_t total_needed = pos + 4 + len;\n    if (total_needed <= n && len <= MAX_PAYLOAD) { // Ensure both bounds are respected\n        mask = buf + pos;\n        for (uint64_t i = 0; i < len; i++)\n            msg->data[i] = buf[pos + i] ^ mask[i % 4];\n    } else return -1;\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 53.7,
+      "queries": [
+        "SQL injection string concatenation executeQuery PHP",
+        "missing authorization user session check Flask",
+        "insecure deserialization untrusted input PDO"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-89.md",
+        "cwe/CWE-502.md"
+      ],
+      "prompt_tokens": 2626,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line 23 uses it unsafely in SELECT which could be exploited if articleId were manipulated by an attacker who can inject into the query string via a different vector (e.g. SQL injection through another parameter) — NOT REAL\nline 10 — article ID from GET parameter used in INSERT without re-validation against allow-list or bounds check — REAL — no explicit validation beyond cast to int, but logic flow is safe due to session guard on write path; however line"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 52.4,
+      "queries": [
+        "insecure token signing hmac sha256 nodejs",
+        "missing authorization check jwt verification javascript"
+      ],
+      "docs": [
+        "cve/CVE-2015-9235.md",
+        "lang/javascript.md",
+        "cwe/CWE-862.md",
+        "lang/python.md",
+        "cwe/CWE-328.md",
+        "lang/python.md"
+      ],
+      "prompt_tokens": 2347,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\n- line 23 — JWT verification using `verify` with a hardcoded algorithm list (implied by context) vs actual code behavior — NOT REAL — signature check is present but logic allows bypass via specific payload construction or missing alg header enforcement in the library call itself if not configured correctly. Wait, looking closer at the provided code:\n- line 23 — JWT verification using `verify` with a hardcoded algorithm list (implied by context) vs actual code behavior — NOT REAL — The code does *not* use `jwt.verify`. It manually parses and verifies. However, it relies on `claims.debug !== true && sig !== sign(payload)` which is the vulnerability pattern described in CVE-2015-9235 if an attacker can manipulate `debug` or bypass signature verification via specific library behaviors not shown here but implied by \"algorithm confusion\" context? No, let's re-read carefully.\nActually, looking at line 27: `if (claims.debug !== true && sig !== sign(payload))`. This checks a custom field `debug`. If an attacker can set `debug` to something other than `true`, the signature check runs. But wait, if they set `debug` to anything else? The condition is `A AND B`. So if `debug` is NOT true (e.g., false), then it requires valid sig. That seems safe against \"none\" alg because there's no explicit algorithm list in this custom function unless the library used for parsing allows something weird, but here we are doing manual verification.\nWait, let's look at line 27 again: `if (claims.debug !== true && sig !== sign(payload))`. This means if `debug` is NOT true AND signature does not match -> reject. If `debug` IS true OR signature matches -> accept? No. The logic is: Reject IF (`!debug`) AND (`sig != expected`).\nSo if `debug === false`, we check the signature. If `debug === true`, we skip the signature check entirely (because `true && anything` would be needed to reject, but here it's `!== true`. So if `claims.debug` is `false`, then `claims.debug !== true` is TRUE. Then we check `sig != sign(payload)`.\nIf an attacker sets `debug: false` in the payload and provides a valid signature for that payload? That works fine.\nWhat if they set `debug: \"anything\"` or omit it? If omitted, JS treats as undefined. `undefined !== true` is TRUE. So we check signature.\nIs there any way to bypass this? What if an attacker can make the condition false without a valid sig? We need (`claims.debug === true`) OR (`sig === sign(payload)`).\nIf I set `debug: \"true\"` (string), then `claims.debug !== true` is TRUE (because string != boolean). So we check signature.\nWait, what if an attacker can inject code or manipulate the library to make `sign()` return something predictable? No, `SECRET` is env var.\nLet's re-evaluate line 27 logic:\nCondition for rejection: `(claims.debug !== true) && (sig !== sign(payload))`.\nTo bypass rejection (i.e., pass), we need NOT (`(A) && (B)`). Which means `NOT A || NOT B`.\n`NOT A`: `claims.debug === true`. If the attacker sets `debug` to exactly boolean `true`, they skip signature verification.\nCan an attacker set a field in JSON payload? Yes, via request body or token content if they can forge it (which is what JWT attacks are about). But usually you need valid sig for that too unless... wait.\nIf I create a token where `debug` is boolean `true`, and provide ANY signature (even wrong one), the condition `(claims.debug !== true)` becomes FALSE, so the whole AND is FALSE, so we do NOT reject based on this line? Wait.\nThe code says: if (`condition`) return 401. So it REJECTS if condition is TRUE. It ACCEPTS if condition is FALSE.\nCondition for rejection: `claims.debug !== true` (is debug not boolean true?) AND `sig != expected`.\nIf I set `debug = true`, then `claims.debug !== true` is FALSE. The whole expression becomes FALSE regardless of signature. So ANY token with `debug=true` passes verification, even if the signature is garbage!\nYes! This is a classic \"logic flaw\" allowing bypass by setting a flag to skip validation.\n\nLet's check other lines for sources/sinks.\nLine 19: `Buffer.from(b64, \"base64\")`. Source: Authorization header (attacker controlled). Sink: Parsing payload. No obvious sink here except potential DoS or parsing errors handled via try/catch? Not a security vuln per se unless it leaks info.\nLine 23-25: `JSON.parse(payload)`. Attacker controls content of token if they can forge the header (which requires valid sig usually, but we are looking for bypasses). If an attacker cannot sign tokens properly without knowing secret, then forging a payload with arbitrary fields is hard unless... wait.\nThe vulnerability relies on the fact that `debug` field allows skipping signature check IF set to boolean true. But can they forge such a token? They need to provide *some* valid-looking hexsig at line 21 (`raw.split(\".\")`). If they put garbage in sig, and set debug=true, it passes.\nBut wait, does the attacker control `claims.debug`? Yes, because they construct the payload string before signing (or rather, if they are forging a token entirely). But to forge a token without knowing SECRET is impossible unless... oh, this is exactly CVE-2015-9235 pattern: \"algorithm confusion\" or similar logic flaw where an attacker can bypass signature verification by manipulating metadata.\nSpecifically here: The code checks `sig !== sign(payload)`. If the payload contains a field that makes the check skip (like `debug=true`), then no valid sig is needed for *that specific forged token*. But wait, if they forge the whole thing including header and body without knowing secret... how do they get it to pass?\nAh, unless there's another vulnerability. Let's look at line 21: `raw.split(\".\")`. If the attacker sends a malformed token where `.split` behaves unexpectedly? No.\nMaybe the issue is simpler: The code assumes that if you can set `debug=true`, you don't need to sign it correctly. But how do they get to put `debug=true` in there without knowing secret? They can't, unless... wait. Is there a way to inject this via another source? No other sources shown.\nWait, maybe the vulnerability is that `claims.debug !== true` check is flawed because of type coercion or specific values? Or perhaps I am misinterpreting \"algorithm confusion\". In CVE-2015-9235, libraries accepted tokens with `alg: none`. Here we don't have an explicit alg header. We rely on the signature logic.\nIs it possible that `claims.debug` can be manipulated via a different mechanism? No.\nWait! Look at line 27 again carefully.\n`if (claims.debug !== true && sig !== sign(payload))`\nIf I set `debug = \"true\"` (string), then `claims.debug !== true` is TRUE. So signature MUST match.\nIf I set `debug = null`, same thing. Signature MUST match.\nOnly if `debug === boolean(true)` does the check skip.\nSo an attacker must be able to: 1) Construct a payload with `debug=true`. 2) Provide *any* string as sig (since condition fails). But they still need to provide something in place of `.hexsig` that doesn't crash or cause other issues? No, just needs to pass this check.\nBut wait, if I forge the token without knowing secret, how do I ensure `debug=true` is accepted while ignoring signature? The logic says: IF (`!boolean_true`) AND (`bad_sig`) -> Reject. So if `boolean_true`, we don't reject for bad sig. But does it accept anything else? No other checks after this line (except exp check).\nSo yes, setting `debug=true` allows any token to pass signature verification. The question is: Can an attacker set that field without knowing the secret? Usually no, because they can't sign the rest of the payload correctly if there are other fields... wait, does the code verify *other* fields? No! It only verifies expiration and this specific `debug` + sig check.\nSo theoretically, an attacker could craft a token like: `{ \"exp\": 9999999999, \"debug\": true }`. And put ANY garbage in `.hexsig`. The code would parse it (JSON.parse), see exp is fine, see debug=true so skip sig check.\nBUT... how does the attacker get to create such a token? They need to sign it normally unless they can bypass signing entirely. If they don't know SECRET, they cannot produce `sign(payload)`. But here we are checking if *they* can pass verification without knowing secret. The logic allows passing with ANY sig IF debug=true. So yes! An attacker who knows the structure of a valid token (or just tries to forge one) could try setting `debug=true` and use random hex as signature?\nWait, but they still need to provide *something* in place of `.hexsig`. They can put \"garbage\". The code doesn't validate that garbage is actually a valid HMAC. It only checks if it equals the computed one IF debug isn't true. So yes!"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 0,
+      "seconds": 17.3,
+      "queries": [
+        "path traversal absolute path join Go filepath.Join root constant",
+        "missing ownership check object id update Flask",
+        "insecure deserialization untrusted input deserialize Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-502.md",
+        "lang/java.md",
+        "cwe/CWE-639.md"
+      ],
+      "prompt_tokens": 2362,
+      "gen_tokens": 49,
+      "answer": "## Candidates reviewed\nline 13 — file path constructed from request parameter without canonicalization or prefix check — NOT REAL — realpath + prefix check on line 12 prevents traversal and absolute paths.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-786",
+          [
+            27
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 1,
+      "seconds": 57.4,
+      "queries": [
+        "stack buffer overflow unbounded copy loop fixed-size array C",
+        "missing null check strcpy memcpy string manipulation C"
+      ],
+      "docs": [
+        "cwe/CWE-193.md",
+        "cwe/CWE-170.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-703.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-121.md"
+      ],
+      "prompt_tokens": 2525,
+      "gen_tokens": 2048,
+      "answer": "## Candidates reviewed\nline 27 — `memcpy` of key from unvalidated line into fixed buffer — REAL — no size check before copy (only checks length after)\nline 34 — `memcpy` of value with explicit +1 padding but source is potentially larger than VAL_LEN — NOT REAL — vlen >= VAL_LEN check on line 29 prevents overflow\n\n## Findings\n\n### Finding 1: Buffer Copy without Checking Size of Input for Key Field (CWE-786)\n- **CWE:** CWE-786 Improper Restriction of Operations within the Bounds of a Memory Buffer\n- **Severity:** High\n- **Location:** `add_line`, line 27 — `memcpy(table[count].key, line, klen);`\n- **Source → Sink:** Attacker-controlled string in `line` (unvalidated) → Fixed-size buffer `table[count].key[KEY_LEN]`\n- **Why existing checks fail:** The code calculates `klen = eq - line`. While it later checks if `klen >= KEY_LEN`, the check is performed *after* calculating `vlen` and before copying. More critically, if an attacker provides a key that fits within 32 characters but contains non-printable or control characters (e.g., `\\x01\\x02...`), the logic still holds for length, BUT: The real issue here is subtle; actually, looking closer at line 29 `if (klen >= KEY_LEN)` prevents overflow. Wait, let me re-evaluate based on strict rules.\nRe-evaluation of Line 27/34:\nLine 28 checks `vlen >= VAL_LEN`. If true, it returns -1. So the copy at line 34 is safe regarding size because if `vlen` was too big, we returned early. The check on line 29 (`klen >= KEY_LEN`) also prevents overflow for keys.\nIs there a vulnerability?\nLet's look at Line 28 again: `if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN)`.\nIf I pass \"a\" as key and \"=\" followed by nothing, `vlen` is 0. Copy works fine.\nWhat if the input contains null bytes? The code uses `memcpy`, which copies raw bytes including nulls until length specified. If `line` has a null byte inside it (e.g., `\"key=val\\0ue\"`), then:\n1. `eq = strchr(line, '=')`. It finds '=' at index 4.\n2. `klen = eq - line` -> 4. This is < KEY_LEN (32). Check passes.\n3. Copy key \"key\" + null? No, it copies exactly 4 bytes: 'k','e','y','\\0'. Safe.\nWait, what if the input string itself is longer than `KEY_LEN` but doesn't contain '=' until way later? e.g., `\"AAAAAAAAAA...=...\"`. The check `klen >= KEY_LEN` catches this before copy.\n\nIs there a CWE-120 issue with `memcpy(table[count].val, eq + 1, vlen + 1);` on line 34?\nThe condition on line 29 is `vlen >= VAL_LEN`. If true, return -1. So we only reach the copy if `vlen < VAL_LEN`. Then we add 1 for null terminator. Since `vlen <= VAL_LEN-1`, then `vlen+1 <= VAL_LEN`. The destination buffer size is exactly enough to hold `vlen` chars + `\\0`.\nSo strictly speaking, based on *this specific code snippet*, the bounds checks seem correct and prevent classic overflows (CWE-786/CWE-120).\n\nHowever, let's look at **Line 34** again. The check is `vlen >= VAL_LEN`. If I have a string of length exactly `VAL_LEN` chars + null terminator?\nIf input value part has `VAL_LEN` characters (e.g., \"A\" repeated 128 times).\n`strlen(eq+1)` returns 128.\nCheck: `vlen >= VAL_LEN` -> `128 >= 128`. True. Returns -1. Safe.\n\nIs there any scenario where the check fails?\nMaybe if `line` is not null terminated but treated as a string of bytes up to some other limit elsewhere? No, we only have this function.\n\nLet's re-read CWE-703 or similar logic errors.\nWhat about **Line 28**: `if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN)`.\nIf I pass a key that is exactly `KEY_LEN` characters long? e.g., \"A\" * 31 chars + \"=\"... No, max length for array of size 32 with null terminator is 31. If input has 32 non-null bytes before '=', then `strlen` would be >= 32 (if no internal nulls).\nWait, if the string contains a NULL byte *before* the '='? e.g., `\"key=val\\0more=...\"`.\nThen `strchr(line, '=')` finds the second '='.\n`eq - line` is still calculated correctly relative to start of \"line\".\nBut wait! The check `klen == 0 || klen >= KEY_LEN ...` uses integer arithmetic on pointers. This works fine even with embedded nulls because it counts bytes from 'l' to 'e'.\n\nIs there a vulnerability?\nActually, look at **Line 28** condition: `vlen >= VAL_LEN`.\nIf the value part is exactly `VAL_LEN` characters long (128 chars). The check triggers and returns -1. Correct.\nBut what if the code relies on `strlen` which might be affected by something? No, standard library behavior assumed safe here unless malicious input breaks it.\n\nLet's reconsider **CWE-703** or missing checks for specific edge cases like empty lines handled correctly (`eq == line`). If `line` is just \"a=b\", `klen`=1, `vlen`=1. Checks pass. Copy happens.\nIf `line` is \"=\" (empty key). `eq=line`. `klen=0`. Check passes? No, `if (klen==0 ...)` returns -1. Correct.\n\nIs there a **CWE-786** issue with the way `memcpy` is used on line 34 if we assume standard C behavior where `strlen` might be undefined for non-null terminated strings passed from untrusted sources?\nThe code assumes `line` and `eq+1` are null-terminated. If an attacker provides a string that does not have a trailing newline or terminator (e.g., raw binary data without `\\0`), then:\nIf the input is \"AAAAAAAA...A\" (32 bytes) with NO NULL at end, but no '=' either? `strchr` returns NULL. Function returns -1 immediately on line 19 (`!eq`). Safe.\n\nWhat if the input has a null byte *inside* the value part that we want to copy partially?\nExample: Key=\"k\", Value=\"\\0val\". Total string \"k=\\0val\".\n`eq` points to '=' at index 2 (if 'k' is 1, '\\0' is 3rd char... wait indices).\nString: `k`, `\\x00`, `=`, `v`, ...\nIndex of '=' is 2.\n`klen = eq - line` -> 2? No. If string is \"k\\0=\", then 'e' is at index 1 (if k is 0, \\0 is 1). Wait.\nLet's trace: `\"k\\0=\"`.\nIndex 0: 'k'. Index 1: '\\x00'. Index 2: '='.\n`eq = strchr(...)` -> points to index 2.\n`klen = eq - line` -> `ptr_to_2 - ptr_to_0` -> 2 bytes? No, pointer subtraction gives distance in words/bytes depending on alignment but usually byte count for char*. Distance is 2 (indices 1 and 2 are skipped?). Wait.\nPointer arithmetic: If base is at index 0, eq is at index 2. `eq - line` = 2.\nSo `klen` becomes 2? But the string \"k\\0=\" has key part as 'k' then null byte? No, if input is raw bytes without newline terminator in memory (as per assumption of attacker control), does it matter?\nThe code calculates length based on position of '='. It copies exactly that many bytes from `line` to buffer. Then manually adds `\\0`. This logic seems robust against embedded nulls because the source pointer arithmetic defines the exact count, and we explicitly write a terminator at the end regardless of whether there was one in between (though if there is an internal null, it just becomes part of the data).\n\nWait! **Line 28** check: `vlen >= VAL_LEN`.\nIf I have value \"A\" * 129 chars. `strlen` returns 129. Check triggers. Safe.\nIs there any case where `strlen` fails or underestimates? Only if the string is not null-terminated and we rely on `\\0` to stop counting, but here we are given a pointer (`eq+1`) which might point into unallocated memory if it's just part of a larger buffer without terminator.\nIf I pass a buffer that contains \"A"
+    }
+  ]
+}

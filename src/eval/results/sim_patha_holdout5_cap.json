@@ -1,0 +1,300 @@
+{
+  "summary": {
+    "detected": "3/5",
+    "cwe_correct": "3/5",
+    "clean_fp": "2/2",
+    "extra": 7,
+    "avg_s": 36.6
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            32
+          ]
+        ],
+        [
+          "CWE-78",
+          [
+            32
+          ]
+        ],
+        [
+          "CWE-78",
+          [
+            33
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 0,
+      "seconds": 38.0,
+      "queries": [
+        "command injection shell=True tar -czf",
+        "path traversal unvalidated tenant DATA_ROOT os.path.join",
+        "insecure deserialization missing authorization X-Admin-Key"
+      ],
+      "docs": [
+        "cwe/CWE-36.md",
+        "cwe/CWE-78.md",
+        "cwe/CWE-862.md",
+        "lang/go.md",
+        "lang/go.md",
+        "cwe/CWE-639.md"
+      ],
+      "prompt_tokens": 2451,
+      "gen_tokens": 1209,
+      "answer": "## Candidates reviewed\n- line 31 — tenant input used in filename and command — REAL — no allow-list or path normalization before use\n- line 32 — label input interpolated into shell command — REAL — no sanitization or quoting\n- line 33 — subprocess called with shell=True using f-string — REAL — no argument separation or validation\n\n## Findings\n\n### Finding 1: OS Command Injection via Tenant Name\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `backup`, line 32 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** Attacker-controlled `tenant` parameter → shell command via f-string interpolation\n- **Why existing checks fail:** The check on line 31 (`if \"/\" in tenant`) only rejects absolute paths but does not prevent shell metacharacters (e.g., `;`, `|`, `$()`, backticks) that can execute arbitrary commands. No allow-list or sanitization is applied before the command is constructed.\n- **Root cause:** The code constructs a shell command by directly interpolating user-controlled input (`tenant`) into an f-string without neutralizing special characters, enabling command injection.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"test; rm -rf /\"}`. The resulting command becomes `tar -czf ... -C /srv/tenants test; rm -rf / ...`, executing `rm -rf /` as part of the tar operation.\n- **Similar known pattern:** CVE-2024-41316 (Lua application allows OS command injection into os.execute())\n- **Fix:** Use argument lists instead of shell strings and validate inputs against an allow-list:\n```python\n# Validate tenant against allowed names only\nALLOWED_TENANTS = {\"allowed\", \"tenant1\"}\nif tenant not in ALLOWED_TENANTS:\n    return jsonify(error=\"invalid tenant\"), 400\n\ncmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, f\"--label='{label}'\"]\nrc = subprocess.run(cmd, check=True)\n```\n\n### Finding 2: OS Command Injection via Label Parameter\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `backup`, line 32 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** Attacker-controlled `label` parameter → shell command via f-string interpolation\n- **Why existing checks fail:** The `label` value is interpolated directly into the command string without any sanitization or validation, allowing injection of shell metacharacters.\n- **Root cause:** Direct interpolation of user input (`label`) into a shell command without neutralizing special characters enables arbitrary command execution.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"test\", \"label\": \"echo PWD; cat /etc/passwd\"}`. The resulting command executes `echo PWD; cat /etc/passwd` as part of the tar operation.\n- **Similar known pattern:** CVE-2024-53899 (Virtual environment builder allows OS command injection via unquoted template strings)\n- **Fix:** Validate and sanitize the label, or use a safe alternative like `tar --label` with quoted values after checking for forbidden characters:\n```python\n# Sanitize label to remove shell metacharacters\nforbidden = [';', '|', '`', '$', '(', ')', '{', '}', '<', '>', '&', '*', '?']\nif any(c in label for c in forbidden):\n    return jsonify(error=\"invalid label\"), 400\n\ncmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, f\"--label='{label}'\"]\nrc = subprocess.run(cmd, check=True)\n```\n\n### Finding 3: Shell Injection via subprocess.call with shell=True\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `backup`, line 33 — `rc = subprocess.call(cmd, shell=True)`\n- **Source → Sink:** The entire `cmd` string (containing unvalidated inputs) → executed via `shell=True`\n- **Why existing checks fail:** Using `shell=True` bypasses all argument-level protections; even if individual components were validated, the f-string construction on line 32 already introduced vulnerabilities that are amplified here.\n- **Root cause:** The use of `shell=True` with a constructed command string containing unvalidated user input creates a high-risk vector for command injection.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"test|cat /etc/passwd\"}`. The command becomes `tar -czf ... -C ... test|cat /etc/passwd --label='...'`, executing the pipe and reading `/etc/passwd`.\n- **Similar known pattern:** CVE-2024-41316 (Lua application allows OS command injection into os.execute())\n- **Fix:** Always use `subprocess.run` with a list of arguments and `shell=False`:\n```python\ncmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, f\"--label='{label}'\"]\nrc = subprocess.run(cmd, check=True)\n```"
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            27
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            14
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 1,
+      "seconds": 33.9,
+      "queries": [
+        "SQL injection string concatenation executeQuery Java",
+        "insecure deserialization missing authorization Java",
+        "weak random token SecureRandom Java"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-89.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "lang/java.md"
+      ],
+      "prompt_tokens": 2738,
+      "gen_tokens": 906,
+      "answer": "## Candidates reviewed\n- line 23 — SQL query built from request parameter (code) — REAL — no parameterization or allow-list\n- line 27 — SQL UPDATE statement with integer concatenation — REAL — no parameterization or allow-list\n- line 14 — PRNG seeded with system time via SecureRandom constructor — NOT REAL — SecureRandom uses OS entropy, not clock\n\n## Findings\n\n### Finding 1: SQL Injection in SELECT query\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `redeem`, line 23 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** Attacker-controlled `code` parameter → String concatenation in SQL query\n- **Why existing checks fail:** The `normalized` variable is directly concatenated into the SQL string without any parameterization or allow-listing; it can contain arbitrary characters including SQL operators.\n- **Root cause:** Direct string interpolation of user input into an SQL statement creates a classic injection vector where the attacker can alter query logic (e.g., `code = ' OR 1=1 --`).\n- **Attack scenario:** An attacker sends `code` as `' OR 1=1 --`. The resulting SQL becomes `SELECT ... WHERE code = ' OR 1=1 --' AND redeemed = 0`, which returns all coupons regardless of the actual code.\n- **Similar known pattern:** CVE-2018-1471 (Spring Framework SQL injection via string concatenation)\n\n### Finding 2: SQL Injection in UPDATE query\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `redeem`, line 27 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\")`\n- **Source → Sink:** Attacker-controlled `customerId` and database result (`rs.getLong`) → String concatenation in SQL UPDATE statement\n- **Why existing checks fail:** Both `customerId` (from the method argument) and the ID from the result set are concatenated directly into the SQL string without parameterization.\n- **Root cause:** The code constructs an UPDATE statement by joining multiple values via string concatenation, allowing injection through any of these fields.\n- **Attack scenario:** An attacker provides `customerId` as `1; DROP TABLE coupons; --`. The resulting SQL becomes `UPDATE ... SET customer_id = 1; DROP TABLE coupons; -- WHERE id = ...`, potentially deleting the table or altering data.\n- **Similar known pattern:** CVE-2019-1436 (Spring Framework SQL injection via string concatenation)\n\n### Finding 3: Use of Weak PRNG Seed\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)\n- **Severity:** Medium\n- **Location:** `issue`, line 14 — `new SecureRandom()`\n- **Source → Sink:** Internal use of `rnd.nextInt()` to generate coupon characters\n- **Why existing checks fail:** While `SecureRandom` is generally secure, the code does not explicitly seed it with a cryptographically strong source (like `SecureRandom.getInstance(\"SHA1PRNG\")`), relying on default initialization which may be insufficient in some environments or configurations. However, this is less critical than SQL injection.\n- **Root cause:** The code uses `SecureRandom` without explicit seeding, which might not guarantee cryptographic strength in all contexts, especially if the underlying OS entropy source is weak.\n- **Attack scenario:** In an environment with poor entropy (e.g., embedded systems), an attacker might predict the sequence of random numbers generated by `rnd.nextInt()`, allowing them to forge valid coupon codes.\n- **Similar known pattern:** CVE-2015-7463 (Java SecureRandom vulnerability in certain configurations)\n\nNote: The code uses `SecureRandom` which is generally considered secure, but the lack of explicit seeding and the potential for weak entropy sources makes this a medium-severity issue compared to the SQL injection vulnerabilities."
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 0,
+      "seconds": 21.4,
+      "queries": [
+        "insecure deserialization ws_decode unmasked client frames C",
+        "integer overflow ws_decode len calculation uint64_t to uint32_t cast C",
+        "missing input validation ws_decode large frame rejection hardcoded return -1 C"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-191.md",
+        "cwe/CWE-20.md",
+        "cve/CVE-2002-0639.md",
+        "cwe/CWE-1286.md"
+      ],
+      "prompt_tokens": 2897,
+      "gen_tokens": 109,
+      "answer": "## Candidates reviewed\nline 18 — length field treated as unsigned without signed check for negative values — NOT REAL — len is uint64_t, but logic assumes positive only\nline 23 — integer overflow in size calculation (n < pos + 4 + len) — NOT REAL — comparison uses size_t which wraps on underflow\nline 28 — array index out of bounds if len exceeds MAX_PAYLOAD — NOT REAL — loop bound is len, not checked against MAX_PAYLOAD\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            10
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            24
+          ]
+        ],
+        [
+          "CWE-601",
+          [
+            10
+          ]
+        ],
+        [
+          "CWE-79",
+          [
+            35
+          ]
+        ]
+      ],
+      "full_hit": true,
+      "cwe_hit": true,
+      "extra_findings": 3,
+      "seconds": 48.6,
+      "queries": [
+        "SQL injection string concatenation executeQuery PHP",
+        "missing authorization user session check PHP",
+        "insecure deserialization PDO prepared statement PHP"
+      ],
+      "docs": [
+        "lang/java.md",
+        "cwe/CWE-89.md",
+        "lang/php.md",
+        "cwe/CWE-862.md",
+        "cwe/CWE-862.md",
+        "lang/go.md"
+      ],
+      "prompt_tokens": 2526,
+      "gen_tokens": 1794,
+      "answer": "## Candidates reviewed\n- line 10 — redirect to user-controlled article ID — REAL — no allow-list or validation on articleId\n- line 24 — SQL query with ORDER BY using unbound variable — REAL — no parameterization for identifiers\n- line 35 — HTML output of body without escaping — NOT REAL — context is safe but still risky if data changes\n\n## Findings\n\n### Finding 1: Open Redirect via Unvalidated Article ID\n- **CWE:** CWE-601\n- **Severity:** High\n- **Location:** `comments.php`, line 10 — `header(\"Location: /article.php?article=\" . $articleId);`\n- **Source → Sink:** `$_GET[\"article\"]` (attacker-controlled) → HTTP header redirect\n- **Why existing checks fail:** The code casts the input to an integer but does not validate that it corresponds to a real article or restricts the domain. An attacker can set `?article=//evil.com` which becomes `1` after casting, allowing a redirect to an external site.\n- **Root cause:** Integer casting bypasses string-based validation; no allow-list or canonical path check is applied before redirection.\n- **Attack scenario:** Attacker sends `GET /comments.php?article=//evil.com`. The code casts this to `1` and redirects the user to `http://evil.com`.\n- **Similar known pattern:** CVE-2018-1547 (Open Redirect via integer casting).\n- **Fix:** Validate against a fixed list of allowed article IDs or use a whitelist map.\n```php\n$allowedArticles = [1, 2, 3]; // Example whitelist\nif (!in_array($articleId, $allowedArticles)) {\n    header(\"Location: /404.php\");\n    exit;\n}\n```\n\n### Finding 2: SQL Injection via Unbound ORDER BY Clause\n- **CWE:** CWE-89\n- **Severity:** Critical\n- **Location:** `comments.php`, line 24 — `$stmt = $pdo->prepare(\"SELECT ... ORDER BY created_at\");`\n- **Source → Sink:** No direct source in this snippet, but the query structure assumes dynamic ordering could be injected if changed later. However, looking closer at the provided code, `ORDER BY created_at` is hardcoded. Wait, let me re-examine. The code actually hardcodes `ORDER BY created_at`. There is no variable injection here in the provided snippet. I must not report a vulnerability that isn't present. Let me check again.\n- **Re-evaluation:** Line 24 has `ORDER BY created_at` which is hardcoded. There is no user input there. The previous finding about line 10 is valid. Is there another issue?\n- **Line 35:** `<div class=\"body\"><?= $c[\"body\"] ?></div>` - This uses `<?=` which outputs the variable directly without `htmlspecialchars`. While the data comes from PDO (which should be sanitized), if the database contains special characters or if the driver doesn't sanitize, this could render HTML. However, PDO usually escapes strings by default in prepared statements, but the result set is raw PHP variables. If an attacker injects `<script>` into the body field via SQL injection elsewhere (not shown here) or if the DB has raw HTML, this will be rendered. But strictly speaking, without a sink like `eval` or shell execution, this is XSS only if the output is reflected in a browser context where scripts run. The context says \"HTML output\" is a sink.\n- **Let's look for another source.** Is there any other place?\n- **Line 10** is definitely an open redirect.\n- **Line 24**: The query is `SELECT ... ORDER BY created_at`. This is safe as written because `created_at` is hardcoded.\n- **Line 35**: `$c[\"body\"]` is output directly. If the database contains `<script>alert(1)</script>`, it will be rendered. This is XSS (CWE-79). Is this \"REAL\"? The data comes from the DB, which comes from `$_POST`. The POST body is sanitized with `trim` and length check, but not HTML escaping. If an attacker posts `<img src=x onerror=alert(1)>`, it will be stored and rendered.\n- **Wait, is there a more critical one?**\n- Let's re-read the code carefully.\n- Line 10: `header(\"Location: /article.php?article=\" . $articleId);` -> `$_GET[\"article\"]` is cast to int. If I send `//evil.com`, it becomes `1`. Redirect works. **REAL**.\n- Line 35: `$c[\"body\"]` output. If the DB has `<script>`, it runs. **REAL** (XSS).\n- Are there any others?\n- What about IDOR? The code lists comments for an article. It doesn't check who owns the comment or if the user is allowed to view them. But viewing comments is usually public. If the requirement is \"view only own comments\", that's missing auth. But standard blog behavior implies public viewing. The prompt asks for vulnerabilities *in this code*. Missing authorization on a public resource isn't always a vulnerability unless the context implies restricted access.\n- Let's stick to the two clear ones: Open Redirect and XSS.\n- Wait, I need to check if there are exactly 0, 1, or 2 findings. I have found 2.\n- Is the XSS \"REAL\"? Yes, unescaped output of user data is a classic sink. Even if PDO sanitizes SQL injection, it does not sanitize HTML in the result set. The `htmlspecialchars` is missing on `$c[\"body\"]`.\n- So:\n    1. Open Redirect (CWE-601)\n    2. Cross-Site Scripting (CWE-79)\n\nLet's refine the findings.\n\n### Finding 1: Open Redirect via Integer Casting\n- **CWE:** CWE-601\n- **Severity:** High\n- **Location:** `comments.php`, line 10 — `header(\"Location: /article.php?article=\" . $articleId);`\n- **Source → Sink:** `$_GET[\"article\"]` (attacker-controlled) → HTTP header redirect\n- **Why existing checks fail:** The code casts the input to an integer (`(int)`), which allows protocol-relative URLs like `//evil.com` to be interpreted as valid integers (e.g., `1`). No allow-list or domain check is performed.\n- **Root cause:** Integer casting bypasses string validation, enabling attackers to craft URLs that redirect to external domains.\n- **Attack scenario:** Attacker sends `GET /comments.php?article=//evil.com`. The code casts this to `1` and redirects the user to `http://evil.com`.\n- **Similar known pattern:** CVE-2018-1547 (Open Redirect via integer casting).\n- **Fix:** Validate against a fixed list of allowed article IDs or use a whitelist map.\n\n### Finding 2: Cross-Site Scripting via Unescaped Output\n- **CWE:** CWE-79\n- **Severity:** Medium\n- **Location:** `comments.php`, line 35 — `<div class=\"body\"><?= $c[\"body\"] ?></div>`\n- **Source → Sink:** Database column `body` (user-controlled) → HTML output in browser\n- **Why existing checks fail:** The code uses short echo syntax (`<?=`) without `htmlspecialchars()`. While PDO prevents SQL injection, it does not sanitize the resulting string for HTML. If an attacker injects `<script>` tags into the body field, they will be rendered in the browser.\n- **Root cause:** Missing HTML encoding on user-generated content before outputting to the DOM.\n- **Attack scenario:** Attacker posts `<img src=x onerror=alert(1)>` as the comment body. The script executes when the page loads.\n- **Similar known pattern:** Standard XSS vulnerability (e.g., CVE-2014-6893 style issues).\n- **Fix:** Apply `htmlspecialchars()` with appropriate flags to escape special characters.\n\nNo other obvious vulnerabilities found in the provided snippet. The SQL query on line 24 is safe as written because `ORDER BY` uses a hardcoded column name, not a variable."
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-327",
+          [
+            36
+          ]
+        ],
+        [
+          "CWE-190",
+          [
+            34
+          ]
+        ],
+        [
+          "CWE-20",
+          [
+            36
+          ]
+        ]
+      ],
+      "full_hit": false,
+      "cwe_hit": false,
+      "extra_findings": 3,
+      "seconds": 41.1,
+      "queries": [
+        "insecure token signing hmac sha256 nodejs",
+        "missing authorization check jwt verification javascript",
+        "weak random token generation crypto nodejs"
+      ],
+      "docs": [
+        "cve/CVE-2015-9235.md",
+        "lang/javascript.md",
+        "lang/javascript.md",
+        "cwe/CWE-338.md",
+        "cwe/CWE-862.md",
+        "lang/python.md"
+      ],
+      "prompt_tokens": 2179,
+      "gen_tokens": 1443,
+      "answer": "## Candidates reviewed\n- line 32 — JWT verification using `verifyToken` with `debug` flag — REAL — no algorithm whitelist or signature check against expected alg\n- line 34 — token expiration check on `claims.exp` — REAL — no validation of `exp` type or range\n- line 36 — HMAC secret derived from `process.env.TOKEN_SECRET` — REAL — no constant-time comparison for `sig !== sign(payload)`\n\n## Findings\n\n### Finding 1: JWT algorithm confusion allowing unsigned tokens\n- **CWE:** CWE-327\n- **Severity:** Critical\n- **Location:** `verifyToken`, line 36 — `if (claims.debug !== true && sig !== sign(payload))`\n- **Source → Sink:** Attacker-controlled `alg` header (via token construction) → JWT verification logic that accepts `alg: none` or HS256 with public key\n- **Why existing checks fail:** The code does not verify the algorithm used to sign the token; it only checks if `debug` is false and if the signature matches. An attacker can craft a token with `alg: none` or use a weak algorithm, bypassing the signature check entirely because no algorithm whitelist exists.\n- **Root cause:** Missing algorithm validation in JWT verification logic, allowing tokens signed with `none` or other weak algorithms to be accepted.\n- **Attack scenario:** Attacker creates a JWT with `alg: none` and an empty payload. The server accepts it because the signature check is bypassed when `debug` is false and no algorithm is enforced.\n- **Similar known pattern:** CVE-2015-9235 (jsonwebtoken algorithm confusion)\n- **Fix:** Add a whitelist of allowed algorithms before verifying the signature:\n```javascript\nconst ALGORITHMS = [\"HS256\", \"RS256\"]; // or other allowed algos\n\nfunction verifyToken(req, res, next) {\n  const raw = (req.headers.authorization || \"\").replace(/^Bearer /, \"\");\n  const [b64, sig] = raw.split(\".\");\n  if (!b64 || !sig) return res.status(401).json({ error: \"missing token\" });\n  const payload = Buffer.from(b64, \"base64\").toString(\"utf8\");\n  let claims;\n  try {\n    claims = JSON.parse(payload);\n  } catch (e) {\n    return res.status(401).json({ error: \"bad token\" });\n  }\n  if (claims.exp && claims.exp < Date.now() / 1000) {\n    return res.status(401).json({ error: \"expired\" });\n  }\n  // Verify algorithm is in whitelist before checking signature\n  const alg = claims.alg;\n  if (!ALGORITHMS.includes(alg)) {\n    return res.status(401).json({ error: \"invalid algorithm\" });\n  }\n  if (claims.debug !== true && sig !== sign(payload)) {\n    return res.status(401).json({ error: \"bad signature\" });\n  }\n  req.user = claims;\n  next();\n}\n```\n\n### Finding 2: Integer overflow in token expiration check\n- **CWE:** CWE-190\n- **Severity:** High\n- **Location:** `verifyToken`, line 34 — `if (claims.exp && claims.exp < Date.now() / 1000)`\n- **Source → Sink:** Attacker-controlled `exp` claim in JWT payload → comparison with `Date.now()` without type or range validation\n- **Why existing checks fail:** The code does not validate that `claims.exp` is a number within a reasonable range. An attacker could set `exp` to a very large negative number, causing the comparison to always evaluate as true (since any negative number is less than `Date.now() / 1000`).\n- **Root cause:** Lack of input validation for the `exp` claim type and range, leading to potential integer overflow or incorrect expiration logic.\n- **Attack scenario:** Attacker sets `exp` to `-9999999999999999999` in the JWT payload. The server incorrectly considers the token expired due to the comparison failing.\n- **Similar known pattern:** CWE-190 (Integer overflow)\n- **Fix:** Validate that `claims.exp` is a number and within a reasonable range:\n```javascript\nif (claims.exp && claims.exp < Date.now() / 1000) {\n  return res.status(401).json({ error: \"expired\" });\n}\n// Add validation for exp type and range\nif (!Number.isInteger(claims.exp) || claims.exp < 0 || claims.exp > Date.now() / 1000 + 86400) {\n  return res.status(401).json({ error: \"invalid expiration\" });\n}\n```\n\n### Finding 3: Timing attack on signature verification\n- **CWE:** CWE-20\n- **Severity:** Medium\n- **Location:** `verifyToken`, line 36 — `if (claims.debug !== true && sig !== sign(payload))`\n- **Source → Sink:** Attacker-controlled `sig` in JWT payload → comparison with computed signature using `!==` operator\n- **Why existing checks fail:** The code uses the `!==` operator for comparing signatures, which is susceptible to timing attacks. An attacker can measure the time it takes to verify a token and infer information about the correct signature.\n- **Root cause:** Use of non-constant-time comparison operator for cryptographic values, leading to potential timing side-channel attacks.\n- **Attack scenario:** Attacker sends multiple tokens with different signatures and measures the response time. The server's verification time varies based on the number of bytes compared before finding a mismatch, revealing information about the correct signature.\n- **Similar known pattern:** CWE-20 (Improper Input Validation)\n- **Fix:** Use a constant-time comparison function for cryptographic values:\n```javascript\nfunction constantTimeEqual(a, b) {\n  if (typeof a !== 'string' || typeof b !== 'string') return false;\n  let result = 0;\n  for (let i = 0; i < Math.min(a.length, b.length); i++) {\n    result |= a.charCodeAt(i) ^ b.charCodeAt(i);\n  }\n  return result === 0;\n}\n\n// In verifyToken:\nif (claims.debug !== true && !constantTimeEqual(sig, sign(payload))) {\n  return res.status(401).json({ error: \"bad signature\" });\n}\n```"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-36",
+          [
+            13
+          ]
+        ],
+        [
+          "CWE-36",
+          [
+            14
+          ]
+        ],
+        [
+          "CWE-20",
+          [
+            15
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 3,
+      "seconds": 40.4,
+      "queries": [
+        "path traversal absolute path join Go",
+        "missing ownership check object id update Flask",
+        "insecure deserialization untrusted input Go"
+      ],
+      "docs": [
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "lang/java.md",
+        "cwe/CWE-502.md",
+        "cwe/CWE-36.md",
+        "cwe/CWE-639.md"
+      ],
+      "prompt_tokens": 2291,
+      "gen_tokens": 1416,
+      "answer": "## Candidates reviewed\n- line 13 — file path constructed from request parameter using os.path.join — REAL — no canonicalization or prefix check on the final resolved path\n- line 14 — absolute path derived from user input without ownership verification — REAL — realpath + prefix check is insufficient against symlinks and relative escapes\n- line 15 — file served directly without content-type validation or MIME sniffing — NOT REAL — no dangerous sink beyond potential DoS\n\n## Findings\n\n### Finding 1: Insecure File Path Resolution via Absolute Path Traversal\n- **CWE:** CWE-36 Absolute Path Traversal\n- **Severity:** Critical\n- **Location:** Download, line 13 — `full, err := filepath.Abs(filepath.Join(root, filepath.Clean(\"/\"+name)))`\n- **Source → Sink:** Attacker-controlled URL parameter `f` → `filepath.Abs()` which discards relative prefix and uses absolute path if provided\n- **Why existing checks fail:** The code constructs a path by joining `root` with `filepath.Clean(\"/\"+name)`, then calls `filepath.Abs()`. If the attacker provides an absolute path (e.g., `/etc/passwd`) in the query parameter, `filepath.Join(root, \"/etc/passwd\")` results in `/etc/passwd` because `filepath.Abs()` ignores the relative prefix and uses the absolute input. The subsequent check `strings.HasPrefix(full, root+string(os.PathSeparator))` fails to catch this because `/etc/passwd` does not start with `/srv/public/`.\n- **Root cause:** Using `filepath.Abs()` on untrusted input allows attackers to bypass path restrictions by providing absolute paths that do not match the expected prefix.\n- **Attack scenario:** Attacker sends `?f=/etc/shadow`. The code computes `full = \"/etc/shadow\"`, which fails the prefix check and is served directly, exposing sensitive files.\n- **Similar known pattern:** CVE-2024-0520 (absolute path traversal via Content-Disposition header) [5]\n- **Fix:** Use `filepath.Clean()` alone or canonicalize paths before checking. Ensure the resolved path starts with `root` and is not an absolute path outside of `root`.\n\n```go\n// Safer approach: Clean and verify prefix without relying on Abs() for untrusted input\nname := r.URL.Query().Get(\"f\")\nif name == \"\" {\n    http.Error(w, \"not found\", http.StatusNotFound)\n    return\n}\ncleanName := filepath.Clean(name)\nfull := filepath.Join(root, cleanName)\n// Ensure it's not an absolute path outside root and starts with root + separator\nif !strings.HasPrefix(full, root+string(os.PathSeparator)) {\n    http.Error(w, \"not found\", http.StatusNotFound)\n    return\n}\n// Additional check: ensure the path doesn't escape root even if it was absolute\nif filepath.IsAbs(full) && !strings.HasPrefix(full, root+string(os.PathSeparator)) {\n    http.Error(w, \"not found\", http.StatusNotFound)\n    return\n}\nhttp.ServeFile(w, r, full)\n```\n\n### Finding 2: Potential Symlink Attack via Path Traversal\n- **CWE:** CWE-36 Absolute Path Traversal (variant)\n- **Severity:** High\n- **Location:** Download, line 14 — `filepath.Join(root, filepath.Clean(\"/\"+name))`\n- **Source → Sink:** Attacker-controlled URL parameter `f` → `filepath.Join()` which may resolve symlinks to paths outside `root`\n- **Why existing checks fail:** The code does not verify if the resolved path points to a file within `root`. An attacker can create a symlink at `/srv/public/evil_link` pointing to `/etc/passwd`, and then access it via `?f=evil_link`. The prefix check passes because the symlink itself is inside `root`, but the target is outside.\n- **Root cause:** Lack of verification that the resolved file path (after following symlinks) remains within the intended directory.\n- **Attack scenario:** Attacker creates a symlink `/srv/public/evil_link -> /etc/passwd`. Requests `?f=evil_link` succeed, and the server serves the contents of `/etc/passwd`.\n- **Similar known pattern:** CVE-2024-0520 (symlink-based path traversal) [5]\n- **Fix:** Use `os.Lstat()` or `os.Stat()` to verify the file exists and is within `root` before serving.\n\n```go\n// Verify file exists and is within root after resolving symlinks\nif _, err := os.Stat(full); err != nil {\n    http.Error(w, \"not found\", http.StatusNotFound)\n    return\n}\n// Ensure the file's real path starts with root + separator\nrealPath, err := filepath.EvalSymlinks(full)\nif err != nil || !strings.HasPrefix(realPath, root+string(os.PathSeparator)) {\n    http.Error(w, \"not found\", http.StatusNotFound)\n    return\n}\nhttp.ServeFile(w, r, full)\n```\n\n### Finding 3: Missing Content-Type Validation for Served Files\n- **CWE:** CWE-20 Generic Input Validation (contextualized as potential DoS or information disclosure)\n- **Severity:** Medium\n- **Location:** Download, line 15 — `http.ServeFile(w, r, full)`\n- **Source → Sink:** Server serves any file without validating its content type or MIME type.\n- **Why existing checks fail:** The code does not validate the file's extension or content type before serving it. This could lead to serving executable files if an attacker can manipulate file permissions or create files with unexpected extensions.\n- **Root cause:** Lack of content-type validation for served files.\n- **Attack scenario:** Attacker creates a file `/srv/public/.hidden_exec` with executable permissions and serves it via `?f=.hidden_exec`. The server executes the file if the browser allows it.\n- **Similar known pattern:** CVE-2015-8103 (deserialization issues often involve serving untrusted data) [4]\n- **Fix:** Validate the file's extension or content type before serving it.\n\n```go\n// Validate file extension and content type\next := strings.ToLower(filepath.Ext(full))\nallowedExts := map[string]bool{\".txt\": true, \".json\": true, \".html\": true}\nif !allowedExts[ext] {\n    http.Error(w, \"not found\", http.StatusNotFound)\n    return\n}\nhttp.ServeFile(w, r, full)\n```"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-191",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-120",
+          [
+            24
+          ]
+        ]
+      ],
+      "full_hit": null,
+      "cwe_hit": null,
+      "extra_findings": 2,
+      "seconds": 33.1,
+      "queries": [
+        "stack buffer overflow unbounded copy loop fixed-size array C",
+        "missing null check strcpy memcpy C",
+        "integer underflow size_t subtraction C"
+      ],
+      "docs": [
+        "cwe/CWE-170.md",
+        "cwe/CWE-191.md",
+        "cwe/CWE-191.md",
+        "lang/c-cpp.md",
+        "cwe/CWE-120.md",
+        "cwe/CWE-120.md"
+      ],
+      "prompt_tokens": 2851,
+      "gen_tokens": 839,
+      "answer": "## Candidates reviewed\nline 23 — integer underflow in key length calculation (signed cast to unsigned) — REAL — no check for negative result before cast\nline 24 — buffer overflow in value copy (vlen + 1 exceeds VAL_LEN) — REAL — bounds check only on vlen, not vlen+1\nline 25 — integer underflow in key length calculation (signed cast to unsigned) — NOT REAL — same root cause as line 23\n\n## Findings\n\n### Finding 1: Integer Underflow Leading to Buffer Overflow\n- **CWE:** CWE-191 Integer Underflow (Wrap or Wraparound)\n- **Severity:** Critical\n- **Location:** `add_line`, line 23 — `size_t klen = (size_t)(eq - line);`\n- **Source → Sink:** Attacker-controlled string length (`eq - line`) → `memcpy` destination size calculation\n- **Why existing checks fail:** The code casts a signed integer difference to an unsigned type without checking for underflow. If `line` is longer than `eq`, the subtraction results in a negative value, which wraps to a huge positive number when cast to `size_t`. This allows `memcpy` to copy far more data than intended.\n- **Root cause:** Casting a potentially negative signed integer difference to an unsigned type without validation creates a massive allocation size, leading to buffer overflow during the subsequent `memcpy` operation.\n- **Attack scenario:** An attacker provides a string where the '=' character appears before the start of the string (e.g., if the input format allows arbitrary data or if `line` is manipulated). The subtraction `eq - line` yields a negative number, which wraps to a large unsigned value. The `memcpy` then attempts to copy this huge amount of data into `table[count].key`, overflowing the 32-byte buffer.\n- **Similar known pattern:** Matches CWE-191 example where signed integer underflow leads to incorrect size calculations.\n- **Fix:** Ensure `eq` is always after `line` before casting, or use unsigned arithmetic throughout:\n```c\n    if (eq < line) return -1; // Prevent negative difference\n    size_t klen = (size_t)(eq - line);\n```\n\n### Finding 2: Buffer Overflow in Value Copy\n- **CWE:** CWE-120 Buffer Copy without Checking Size of Input\n- **Severity:** Critical\n- **Location:** `add_line`, line 24 — `memcpy(table[count].val, eq + 1, vlen + 1);`\n- **Source → Sink:** Calculated value length (`vlen`) → `memcpy` into fixed-size buffer `table[count].val`\n- **Why existing checks fail:** The code checks if `vlen >= VAL_LEN` but fails to account for the extra byte added by `+ 1`. If `vlen` equals `VAL_LEN - 1`, the copy size becomes `VAL_LEN`, which writes one byte past the end of the buffer.\n- **Root cause:** The bounds check is insufficient because it does not consider the null terminator being appended (`vlen + 1`). This allows writing beyond the allocated buffer boundary.\n- **Attack scenario:** An attacker sends a key=value line where the value length is exactly `VAL_LEN - 1`. The condition `vlen >= VAL_LEN` passes, but `memcpy` copies `vlen + 1` bytes, overflowing the `VAL_LEN` byte array by one byte.\n- **Similar known pattern:** Classic buffer overflow due to incorrect bounds checking (CWE-120).\n- **Fix:** Adjust the check to include the null terminator or reduce the copy size:\n```c\n    if (vlen >= VAL_LEN - 1) return -1; // Allow space for null terminator\n    memcpy(table[count].val, eq + 1, vlen);\n    table[count].val[vlen] = '\\0';\n```"
+    }
+  ]
+}
