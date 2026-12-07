@@ -51,17 +51,20 @@ or on an NVIDIA GPU if there is one); no commercial API and no internet connecti
 Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
 details in [TUTORIAL.md §4](TUTORIAL.md) and [`src/eval/`](src/eval).
 
-| Test | Result |
-|---|---|
-| CPU only, real Open WebUI, 3 example programs (4 bugs) | vulnerable spot found in all 3 files; 3 of 4 bugs |
-| CPU only, hold-out 5 (5 vulnerable + 2 clean) | 2/5 found, false alarm on 2/2 clean |
-| GPU, hold-outs 3–5 (24 vulnerable + 9 clean; used to check the final chat variant, see TUTORIAL §4) | 14/24 found, false alarm on 6/9 clean |
-| Time per file on CPU | first words ~1.5 min, complete answer 2–4 min (≤ 8 min for 300 lines) |
+| Test | **VulnHunter (RAG)**, `qwen3.5:9b` (default) | VulnHunter 4B (RAG), `qwen3.5:4b-q4_K_M` (optional) |
+|---|---|---|
+| **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
+| Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL §4) | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
+| CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | 4/5 found | 4/5 found |
+| Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | 3/3 found | — |
+| Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min | first words ~1.5 min, complete 2–4 min |
+| Time per answer, NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | first words ~1 min, complete 1.3–3.3 min (half of the model fits on this GPU) | 30–60 s |
 
-The system finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path traversal,
-open redirect, template injection, JWT/signature bypass, prototype pollution, length-trust overflows, weak random
-tokens) in focused code. Bugs spread over several functions or long files, and false alarms on correct code that
-looks dangerous, remain the limits of a small model.
+A detection counts only if the **Findings** part names the right CWE and points at the vulnerable line. The system
+finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path traversal, open redirect,
+template injection, XSS, JWT/signature bypass, prototype pollution, length-trust overflows, integer and signedness
+bugs) in focused code. Bugs spread over several functions or long files, missing checks (e.g. an ownership check),
+and false alarms on correct code that looks dangerous remain the limits of a small model.
 
 ## Repository layout
 
