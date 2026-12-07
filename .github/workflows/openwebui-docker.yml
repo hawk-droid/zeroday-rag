@@ -3,7 +3,7 @@
 # + the setup script run from rag.zip in a python:3.12-slim container (the tutorial's command).
 # After the downloads of Part 1 the containers are cut off from the internet, so the knowledge-base embedding
 # and the chat run offline. Started by hand (Actions tab -> openwebui-docker -> Run workflow) because it
-# downloads ~5 GB and runs the 4B model on the runner's CPU.
+# downloads ~15 GB and runs the 9B model on the runner's CPU (about an hour). The answers are kept as an artifact.
 name: openwebui-docker
 
 on:
@@ -33,8 +33,9 @@ jobs:
         run: |
           docker run -d --name ollama -p 11434:11434 -v ollama:/root/.ollama ollama/ollama
           for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
-          docker exec ollama ollama pull qwen3.5:4b-q4_K_M
+          docker exec ollama ollama pull qwen3.5:9b
           docker exec ollama ollama pull nomic-embed-text
+          docker exec ollama ollama pull qwen3.5:4b-q4_K_M   # optional smaller model: adds the preset "VulnHunter 4B (RAG)"
           docker pull -q python:3.12-slim
 
       - name: "Part 1: start Open WebUI (Docker, as on the instructor's machine)"
@@ -69,6 +70,8 @@ jobs:
           grep -q "ready with 16 files" setup_1.txt
           grep -q "16/16 files present" setup_2.txt
           grep -q "settings were saved" setup_1.txt
+          grep -q "preset 'VulnHunter (RAG)' created (base qwen3.5:9b)" setup_1.txt
+          grep -q "preset 'VulnHunter 4B (RAG)' created (base qwen3.5:4b-q4_K_M)" setup_1.txt
 
       - name: Setup fallback of TUTORIAL.md section 6 (script run inside the Open WebUI container)
         run: |
@@ -85,10 +88,13 @@ jobs:
           curl -sf http://localhost:3000/api/version
           echo " -> Open WebUI answered $(( $(date +%s) - t0 ))s after the offline restart"
 
-      - name: "Part 2: ask the model about examples/sensor_gateway.c through the chat API"
+      - name: "Part 2: ask the model 'VulnHunter (RAG)' about the three examples through the chat API"
         run: |
+          ( while true; do docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' ollama open-webui
+                           free -m | awk '/Mem:/{print "host-used-MB", $3}'; sleep 10; done ) > mem.log 2>&1 &
+          SAMPLER=$!
           python - <<'PY'
-          import json, re, time, urllib.request
+          import json, re, sys, time, urllib.request
           U = "http://localhost:3000"
           def call(path, body, tok=None):
               h = {"Content-Type": "application/json"}
@@ -96,19 +102,44 @@ jobs:
               r = urllib.request.Request(U + path, json.dumps(body).encode(), h)
               return json.loads(urllib.request.urlopen(r, timeout=3600).read())
           tok = call("/api/v1/auths/signin", {"email": "ci@example.com", "password": "ci-password-only"})["token"]
-          code = open("/tmp/pkg/rag/examples/sensor_gateway.c", encoding="utf-8").read()
-          t = time.time()
-          r = call("/api/chat/completions", {"model": "vulnhunter-rag", "stream": False, "messages": [
-              {"role": "user", "content": "Find the security vulnerabilities in this code:\n\n```c\n" + code + "\n```"}]}, tok)
-          ans = r["choices"][0]["message"]["content"]
-          print(ans)
-          print(f"--- {time.time() - t:.0f}s, sources: {len(r.get('sources') or [])}")
-          assert "## Findings" in ans, "answer is not in the VulnHunter format"
-          findings = ans.split("## Findings", 1)[1]
-          mem = re.search(r"CWE-(119|120|121|122|125|787|805|130|190|191)\b", findings)
-          assert mem and "memcpy" in findings, "the memcpy length-trust bug was not reported"
-          assert r.get("sources"), "no knowledge-base sources were used"
+          out = open("answers.md", "w", encoding="utf-8")
+          problems = []
+          for name, lang in [("sensor_gateway.c", "c"), ("backup_restore.py", "python"), ("invoice_render.js", "javascript")]:
+              code = open("/tmp/pkg/rag/examples/" + name, encoding="utf-8").read()
+              t = time.time()
+              r = call("/api/chat/completions", {"model": "vulnhunter-rag", "stream": False, "messages": [
+                  {"role": "user", "content": f"Find the security vulnerabilities in this code ({name}):\n\n```{lang}\n{code}\n```"}]}, tok)
+              ans = r["choices"][0]["message"]["content"]
+              secs = time.time() - t
+              print(f"=== {name}: {secs:.0f}s, sources: {len(r.get('sources') or [])}, usage: {r.get('usage')}")
+              print(ans)
+              out.write(f"## {name} ({secs:.0f} s on the runner's CPU)\n\n{ans}\n\n")
+              if name == "sensor_gateway.c":
+                  if "## Findings" not in ans:
+                      problems.append("answer is not in the VulnHunter format")
+                  findings = ans.split("## Findings", 1)[-1]
+                  mem = re.search(r"CWE-(119|120|121|122|125|787|805|130|190|191)\b", findings)
+                  if not (mem and "memcpy" in findings):
+                      problems.append("the memcpy length-trust bug was not reported")
+                  if not r.get("sources"):
+                      problems.append("no knowledge-base sources were used")
+          out.close()
+          if problems:
+              sys.exit("FAILED: " + "; ".join(problems))
           PY
+          kill $SAMPLER || true
+          echo "--- peak memory (ollama container, open-webui container, host used MB):"
+          grep '^ollama ' mem.log | sort -k2 -h | tail -1 || true
+          grep '^open-webui ' mem.log | sort -k2 -h | tail -1 || true
+          grep '^host-used-MB' mem.log | sort -k2 -n | tail -1 || true
+
+      - name: Keep the answers
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: answers
+          path: answers.md
+          if-no-files-found: ignore
 
       - name: Outgoing connection attempts of the containers while offline
         if: always()
