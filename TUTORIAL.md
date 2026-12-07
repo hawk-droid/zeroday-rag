@@ -90,8 +90,8 @@ cd C:\rag
 docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" python:3.12-slim python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
 ```
 
-(`${PWD}` is the current folder, `C:\rag`; `host.docker.internal:3000` is how the container reaches your Open WebUI
-at `localhost:3000`. If Open WebUI runs without a login screen (`WEBUI_AUTH=False`), use
+(`${PWD}` is the current folder, `C:\rag`, in PowerShell; in the old `cmd` window write `%cd%` instead.
+`host.docker.internal:3000` is how the container reaches your Open WebUI at `localhost:3000`. If Open WebUI runs without a login screen (`WEBUI_AUTH=False`), use
 `--email admin@localhost --password admin`. With Python installed on Windows the same script also runs directly:
 `py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD`.)
 
@@ -327,7 +327,7 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 | Setup: `cannot reach Open WebUI at ...` | open Open WebUI in the browser and check its port; in the Docker command keep `host.docker.internal` and change only the port (e.g. `http://host.docker.internal:8080`) |
 | Setup: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get embeddings from Ollama, or the computer was busy. Check the first row, then run the same command again; it continues where it stopped. |
 | Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the options of *Option B, step 2* by hand |
-| Setup still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email ADMIN_EMAIL --password ADMIN_PASSWORD` (`open-webui` is the container name shown by `docker ps`) |
+| Setup: `can't open file '/rag/openwebui/setup_openwebui.py'` (Docker cannot share the folder), or it still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email ADMIN_EMAIL --password ADMIN_PASSWORD` (`open-webui` is the container name shown by `docker ps`) |
 | Answers stop in the middle, or the same finding is written several times | the answer limit (2048 tokens) was reached, usually because the model repeated itself; the findings written before are valid. Start a New Chat to try again. |
 | Answers do not use the knowledge base after another project was set up | run the setup command of section 1.3 again (about 30 s): the embedding settings are global in Open WebUI and must match the ones the knowledge base was built with |
 | Open WebUI container started with `--network=host` | use `--url http://127.0.0.1:8080` with `docker run --network=host ...` for the setup, and `http://127.0.0.1:11434` as Ollama URL |
