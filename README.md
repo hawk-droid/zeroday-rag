@@ -18,6 +18,10 @@ Group project, Gazi University, Department of Computer Engineering, Fall 2026.
 Docker (one command), how the RAG is embedded with Ollama, how to test offline on a CPU, and an example run on
 vulnerable code with the system's real answers.
 
+If several projects are installed in the same Open WebUI: run the setup command once more right before testing
+VulnHunter (about 30 seconds, works offline). Open WebUI's retrieval settings are global, and the command re-applies
+VulnHunter's settings without uploading anything again.
+
 ## What it is
 
 A fully local system that reads source code and reports security vulnerabilities, including previously unknown

@@ -13,7 +13,8 @@ cause, attack scenario, similar known CVE pattern and fix, citing the knowledge 
 
 **Part 1 (online, once)** downloads the models (about 3.6 GB) and installs the RAG into Open WebUI (about 10 minutes
 of embedding on a CPU). **Part 2 (offline)** is the test: after Part 1 the network can be disconnected; nothing is
-downloaded anymore.
+downloaded anymore. Part 2 starts by running the setup command of Part 1 once more (30 seconds, works offline), so
+that VulnHunter's retrieval settings are active even if other projects were installed in the same Open WebUI.
 
 ---
 
@@ -126,8 +127,8 @@ WebUI 0.6.43, 0.9.6 and 0.13.5, and with the Open WebUI Docker image in GitHub A
 query template) and the background-task switches are *global* in Open WebUI, not per model. The script saves your
 previous values first (`openwebui/settings_before_vulnhunter.json`); to put them back, run the same command with
 `--restore` added at the end. If you set up or test **another project** in the same Open WebUI afterwards, run the
-setup command again before testing VulnHunter: it takes about 30 seconds (nothing is uploaded again) and makes sure
-the questions are embedded with the same model as the knowledge base.
+setup command again before testing VulnHunter (Part 2 starts with it): it takes about 30 seconds (nothing is
+uploaded again) and makes sure the questions are embedded with the same model as the knowledge base.
 
 **Option B — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.13):
 
@@ -161,6 +162,11 @@ the questions are embedded with the same model as the knowledge base.
 
 From here on the network can be disconnected. Analysis uses only Ollama and Open WebUI on this computer.
 
+**Before testing, run the setup command of section 1.3 once more** (same PowerShell command, from `C:\rag`; about
+30 seconds; it works offline). It uploads nothing (it prints `16/16 files present`) and re-applies VulnHunter's
+retrieval settings, which are global in Open WebUI: if other projects were installed in this Open WebUI after
+VulnHunter, their embedding model and templates would otherwise be used for VulnHunter's questions too.
+
 Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → paste the code into the message box with a
 short request, e.g. "Find the security vulnerabilities in this code:" followed by the code.
 
@@ -169,8 +175,6 @@ short request, e.g. "Find the security vulnerabilities in this code:" followed b
 - **Paste the code as text** rather than attaching the file with the paperclip: Open WebUI treats attached files as
   documents to search in (larger files are cut into chunks, so the model may not see all of the code), and VulnHunter
   was designed and tested with pasted code.
-- If another project was set up in this Open WebUI after VulnHunter, run the setup command of section 1.3 once
-  more first (see "Good to know — shared settings").
 
 **How long it takes on a CPU** (measured with the GPU switched off, files of 20–50 lines): the first words appear
 after **about 1.5 minutes** (Ollama loads the model, Open WebUI searches the knowledge base, the model reads code
