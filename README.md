@@ -79,6 +79,7 @@ and false alarms on correct code that looks dangerous remain the limits of a sma
 | `src/eval/` | labeled test programs (vulnerable + clean), model/embedding benchmarks, Open WebUI evaluation and results |
 | `examples/` | vulnerable sample programs (analysis only, never run) and the system's real answers |
 | `.github/workflows/` | package check; end-to-end test with the Open WebUI and Ollama Docker images on a CPU runner |
+| `tools/` | developer tools: `setup_dev_machine.ps1` prepares a Windows PC for development (Git, Python, uv, Ollama, Docker Desktop, the models); `windows_docker_e2e.py` runs the tutorial's own commands on Windows with Docker Desktop, with the test part offline |
 
 ## Rebuild the knowledge base and the package (developers)
 
