@@ -31,3 +31,6 @@ data/
 
 # Local project notes (Claude Code), not part of the delivery
 CLAUDE.md
+
+# written by setup_openwebui.py on first run (previous Open WebUI settings)
+settings_before_vulnhunter.json

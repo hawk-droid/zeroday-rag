@@ -9,4 +9,8 @@
 | CVE case studies (24) | `kb/cve/` | Original summaries written for this project; facts from the public CVE records (https://www.cve.org) and vendor advisories. Code snippets are simplified illustrations, not upstream source code. | MIT (text); CVE IDs per [CVE Terms of Use](https://www.cve.org/Legal/TermsOfUse) |
 | Evaluation cases | `src/eval/cases/` | Original code written for this project (not copies of real CVE code) | MIT |
 
+In `rag.zip` the same content is bundled into the 16 files of `kb_openwebui/` (generated from `kb/` by
+`src/kb_builder/bundle_kb.py`); every CWE section keeps its source line. The `kb/` folder with one file per topic is in
+the repository.
+
 No third-party data is downloaded at runtime; the system runs fully offline.

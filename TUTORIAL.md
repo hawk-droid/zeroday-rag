@@ -11,8 +11,9 @@ language source→sink guides, audit methodology) and gives them to the model to
 reviews every suspicious spot, decides which ones are real and reports each vulnerability with CWE, line, root
 cause, attack scenario, similar known CVE pattern and fix, citing the knowledge it used.
 
-**Part 1 (online, once)** downloads the models and installs the RAG into Open WebUI (about 15 minutes on a CPU).
-**Part 2 (offline)** is the test: after Part 1 the network can be disconnected; nothing is downloaded anymore.
+**Part 1 (online, once)** downloads the models (about 3.6 GB) and installs the RAG into Open WebUI (about 10 minutes
+of embedding on a CPU). **Part 2 (offline)** is the test: after Part 1 the network can be disconnected; nothing is
+downloaded anymore.
 
 ---
 
@@ -40,20 +41,23 @@ its own vector database. When you ask a question it uses hybrid search (vectors 
 
 ## Part 1 — Setup (online, do once)
 
-Requirements: **Ollama** for Windows (running, tray icon) and **Open WebUI in Docker** (Docker Desktop), as usual:
+Requirements: **Ollama** (running) and **Open WebUI in Docker** (Docker Desktop running), with about 8 GB of RAM
+(tested on a 2-core, 7.7 GB machine; 16 GB is more comfortable). If Open WebUI is not installed yet, the usual
+command is:
 
 ```powershell
 docker run -d -p 3000:8080 --add-host=host.docker.internal:host-gateway -v open-webui:/app/backend/data --name open-webui ghcr.io/open-webui/open-webui:main
 ```
 
-Below we assume Open WebUI is at **http://localhost:3000**; change the URL if yours differs. All commands are for
+Below we assume Open WebUI is at **http://localhost:3000**; change the port if yours differs. All commands are for
 **Windows PowerShell** (Start menu → type `PowerShell` → Enter).
 
 ### 1.1 Unpack
 
-Unzip `rag.zip`, e.g. to `C:\rag`:
+Go to the folder where `rag.zip` was downloaded and unzip it, e.g. to `C:\rag`:
 
 ```powershell
+cd $HOME\Downloads
 Expand-Archive -Path .\rag.zip -DestinationPath C:\ -Force
 cd C:\rag
 ```
@@ -83,12 +87,12 @@ login of your Open WebUI **admin** account (the first account created in it):
 
 ```powershell
 cd C:\rag
-docker run --rm -v "C:\rag:/rag" python:3.12-slim python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
+docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" python:3.12-slim python /rag/openwebui/setup_openwebui.py --url http://host.docker.internal:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD
 ```
 
-(`host.docker.internal:3000` is how the container reaches your Open WebUI at `localhost:3000`. If Open WebUI runs
-without a login screen (`WEBUI_AUTH=False`), use `--email admin@localhost --password admin`. With Python installed
-on Windows the same script also runs directly:
+(`${PWD}` is the current folder, `C:\rag`; `host.docker.internal:3000` is how the container reaches your Open WebUI
+at `localhost:3000`. If Open WebUI runs without a login screen (`WEBUI_AUTH=False`), use
+`--email admin@localhost --password admin`. With Python installed on Windows the same script also runs directly:
 `py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD`.)
 
 What it does, only through the Open WebUI API: it checks that Open WebUI reaches Ollama and sees both models (before
@@ -101,6 +105,7 @@ parameters). Expected output:
 ```text
 [0/3] Open WebUI 0.13.5 at http://host.docker.internal:3000
       Ollama at http://host.docker.internal:11434: qwen3.5:4b-q4_K_M and nomic-embed-text found
+[0b] your previous Open WebUI settings were saved to openwebui/settings_before_vulnhunter.json (undo with --restore)
 [1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150
 [1b] background tasks: title/tags/follow-ups off; retrieval query generation: security
       uploading 16 files; Ollama embeds every chunk (about 5 min with a GPU, 10 min on a CPU)
@@ -117,6 +122,13 @@ files already in the knowledge base are kept and only the missing ones are uploa
 message says what to do; the common cases are also in section 6. The script was tested on fresh installs of Open
 WebUI 0.6.43, 0.9.6 and 0.13.5, and with the Open WebUI Docker image in GitHub Actions (CPU only).
 
+**Good to know — shared settings.** The document settings (embedding model, chunking, hybrid search, RAG template,
+query template) and the background-task switches are *global* in Open WebUI, not per model. The script saves your
+previous values first (`openwebui/settings_before_vulnhunter.json`); to put them back, run the same command with
+`--restore` added at the end. If you set up or test **another project** in the same Open WebUI afterwards, run the
+setup command again before testing VulnHunter: it takes about 30 seconds (nothing is uploaded again) and makes sure
+the questions are embedded with the same model as the knowledge base.
+
 **Option B — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.13):
 
 1. *Admin Panel → Settings → Documents*
@@ -124,7 +136,8 @@ WebUI 0.6.43, 0.9.6 and 0.13.5, and with the Open WebUI Docker image in GitHub A
      (if the version shows *Query Prefix* / *Content Prefix*, set `search_query: ` and `search_document: `)
    - **Hybrid Search: On**; Reranking Model: **leave empty** (an empty reranker needs no download — offline safe)
    - Top K: **6**; Relevance threshold: **0**
-   - Text splitter: Character, **Markdown Header Text Splitter: On**, Chunk Size **1600**, Chunk Overlap **150**
+   - Text splitter: **Character** (not Token), **Markdown Header Text Splitter: On** (older versions without this
+     switch: leave it), Chunk Size **1600**, Chunk Overlap **150**
    - RAG Template: paste the content of `openwebui/rag_template.md` → **Save**
 2. *Admin Panel → Settings → Interface* (these are global settings of your Open WebUI)
    - **Retrieval Query Generation: On**; Query Generation Prompt: paste the content of `openwebui/query_template.md`
@@ -148,15 +161,23 @@ WebUI 0.6.43, 0.9.6 and 0.13.5, and with the Open WebUI Docker image in GitHub A
 
 From here on the network can be disconnected. Analysis uses only Ollama and Open WebUI on this computer.
 
-Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → paste the code with a short request, e.g.
-"Find the security vulnerabilities in this code:" followed by the code (**one file per message** works best).
+Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → paste the code into the message box with a
+short request, e.g. "Find the security vulnerabilities in this code:" followed by the code.
+
+- **One file per chat:** start a **New Chat** for every file. In the same chat the previous answers are sent again
+  with every message, which makes a CPU answer slower and can push the new code out of the model's context.
+- **Paste the code as text** rather than attaching the file with the paperclip: Open WebUI treats attached files as
+  documents to search in (larger files are cut into chunks, so the model may not see all of the code), and VulnHunter
+  was designed and tested with pasted code.
+- If another project was set up in this Open WebUI after VulnHunter, run the setup command of section 1.3 once
+  more first (see "Good to know — shared settings").
 
 **How long it takes on a CPU** (measured with the GPU switched off, files of 20–50 lines): the first words appear
 after **about 1.5 minutes** (Ollama loads the model, Open WebUI searches the knowledge base, the model reads code
-and knowledge) and the complete answer after **2–4 minutes**. A file of about 300 lines needs up to **8 minutes**. These times are from a 6-core laptop CPU; on a
-2-core machine (GitHub Actions runner) setup took 23 minutes and one answer up to 17 minutes.
-Until the first words appear Open WebUI only shows a loading indicator: please wait, do not press *Regenerate* or
-send the message again (a second request waits behind the first and doubles the time).
+and knowledge) and the complete answer after **2–4 minutes**. A file of about 300 lines needs up to **8 minutes**.
+These times are from a 6-core laptop CPU; on a 2-core machine (GitHub Actions runner) setup took 23 minutes and an
+answer 5–17 minutes. Until the first words appear Open WebUI only shows a loading indicator: please wait, do not
+press *Regenerate* or send the message again (a second request waits behind the first and doubles the time).
 
 The answer has two parts:
 1. **Candidates reviewed** — every suspicious spot the model looked at, each marked `REAL` or `NOT REAL` with the
@@ -246,7 +267,8 @@ knowledge base.
 
 ¹ Measured by sending exactly what Open WebUI sends (system prompt, RAG template, six retrieved knowledge chunks,
 same parameters) to Ollama, so that many files could be run automatically. A real Open WebUI session (clean
-install) gave the same kind of results: 3/6 on the realistic "exam 2" programs with no false alarm on its clean file.
+install, an earlier version of the knowledge base and prompt) gave the same kind of results: 3/6 on the realistic
+"exam 2" programs with no false alarm on its clean file.
 ² The test sets are small, so each number is uncertain by about ±15–20 points; the same model gives slightly
 different answers on another run or another computer (CPU and GPU results are not word-for-word the same).
 ³ Measured with an earlier version of the prompt and parameters.
@@ -257,7 +279,7 @@ test, but rejected: in real Open WebUI sessions it made the model write wrong CW
 Traversal"). No fully blind set is left for the chat path.
 
 What this means in practice:
-- It reliably finds classic source-to-sink bugs in focused code: SQL/OS-command injection, unsafe deserialization,
+- It usually finds classic source-to-sink bugs in focused code: SQL/OS-command injection, unsafe deserialization,
   XXE, SSRF, path traversal, open redirect, server-side template injection, JWT/signature bypass, prototype
   pollution, Heartbleed-style length trust, weak random tokens.
 - It struggles with bugs that need several functions or long files to understand (use-after-free through a helper,
@@ -305,6 +327,9 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 | Setup: `cannot reach Open WebUI at ...` | open Open WebUI in the browser and check its port; in the Docker command keep `host.docker.internal` and change only the port (e.g. `http://host.docker.internal:8080`) |
 | Setup: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get embeddings from Ollama, or the computer was busy. Check the first row, then run the same command again; it continues where it stopped. |
 | Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the options of *Option B, step 2* by hand |
+| Setup still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email ADMIN_EMAIL --password ADMIN_PASSWORD` (`open-webui` is the container name shown by `docker ps`) |
+| Answers stop in the middle, or the same finding is written several times | the answer limit (2048 tokens) was reached, usually because the model repeated itself; the findings written before are valid. Start a New Chat to try again. |
+| Answers do not use the knowledge base after another project was set up | run the setup command of section 1.3 again (about 30 s): the embedding settings are global in Open WebUI and must match the ones the knowledge base was built with |
 | Open WebUI container started with `--network=host` | use `--url http://127.0.0.1:8080` with `docker run --network=host ...` for the setup, and `http://127.0.0.1:11434` as Ollama URL |
 | Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy (*Default* in older versions) |
 | Slow on CPU | expected: first words after about 1.5 minutes, complete answer after 2–4 minutes (up to 8 minutes for files of 300+ lines); do not press Regenerate meanwhile; close other heavy programs |

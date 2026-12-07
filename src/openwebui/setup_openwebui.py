@@ -4,12 +4,16 @@ What it does, through the Open WebUI REST API:
   1. Sets the document embedding engine to Ollama / nomic-embed-text (+ query/document prefixes).
   2. Sets retrieval options: hybrid search (BM25 + vectors, no reranker download), Top-K,
      Markdown-header chunking, chunk size, and a security-focused RAG template.
-  3. Creates the Knowledge collection "VulnHunter KB" and uploads every Markdown file in kb/.
+  3. Creates the Knowledge collection "VulnHunter KB" and uploads the Markdown files of kb_openwebui/.
   4. Creates the model preset "VulnHunter (RAG)" = base model + system prompt + parameters + knowledge.
+
+Steps 1-2 and the background-task settings are global in Open WebUI. Before changing them the first time, the
+current values are saved to openwebui/settings_before_vulnhunter.json; --restore puts them back.
 
 Usage (PowerShell or bash, from the unpacked rag folder):
     python openwebui/setup_openwebui.py --url http://localhost:3000 --email you@example.com --password ...
     python openwebui/setup_openwebui.py --url http://localhost:3000 --token <API key from Settings > Account>
+    python openwebui/setup_openwebui.py --url http://localhost:3000 --email ... --password ... --restore
 
 Options --base-model, --ollama-url, --skip-kb, --skip-model, --skip-settings are available (see --help).
 Everything is sent only to the given Open WebUI URL; nothing else is contacted.
@@ -62,8 +66,13 @@ class Api:
         req = urllib.request.Request(self.url + path, data=data, headers=h, method=method)
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
-                text = resp.read().decode("utf-8")
+                text = resp.read().decode("utf-8", "replace")
+            try:
                 return json.loads(text) if text else None
+            except ValueError:  # an HTML page: not Open WebUI, or an API this Open WebUI version does not have
+                raise SystemExit(f"ERROR {method} {path}: the answer from {self.url} is not Open WebUI API data. "
+                                 "Check that --url is the address of Open WebUI (the page you open in the "
+                                 "browser).") from None
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:400]
             raise SystemExit(f"ERROR {method} {path}: HTTP {e.code} {detail}") from None
@@ -154,6 +163,49 @@ def preflight(api: Api, base_model: str) -> str | None:
     return ollama_url
 
 
+BACKUP = HERE / "settings_before_vulnhunter.json"
+# global settings this script changes (retrieval config keys; embedding and task configs are saved whole)
+RETRIEVAL_KEYS = ["RAG_TEMPLATE", "TOP_K", "TOP_K_RERANKER", "RELEVANCE_THRESHOLD", "ENABLE_RAG_HYBRID_SEARCH",
+                  "HYBRID_BM25_WEIGHT", "RAG_RERANKING_MODEL", "RAG_FULL_CONTEXT", "BYPASS_EMBEDDING_AND_RETRIEVAL",
+                  "ENABLE_MARKDOWN_HEADER_TEXT_SPLITTER", "TEXT_SPLITTER", "CHUNK_MIN_SIZE_TARGET", "CHUNK_SIZE",
+                  "CHUNK_OVERLAP"]
+
+
+def backup_settings(api: Api) -> None:
+    """Save the global settings once, before this script changes them the first time (never fatal)."""
+    if BACKUP.exists():
+        return
+    saved = {}
+    for name, path in (("embedding", "/api/v1/retrieval/embedding"), ("retrieval", "/api/v1/retrieval/config"),
+                       ("tasks", "/api/v1/tasks/config")):
+        try:
+            saved[name] = api.get(path)
+        except (SystemExit, Exception):
+            pass
+    try:
+        BACKUP.write_text(json.dumps(saved, indent=2), encoding="utf-8")
+        print(f"[0b] your previous Open WebUI settings were saved to openwebui/{BACKUP.name} "
+              "(undo with --restore)")
+    except OSError as e:
+        print(f"[0b] note: could not save the previous settings ({e}); --restore will not be available")
+
+
+def restore_settings(api: Api) -> None:
+    if not BACKUP.exists():
+        raise SystemExit(f"ERROR: {BACKUP} not found (it is written by the first setup run)")
+    saved = json.loads(BACKUP.read_text(encoding="utf-8"))
+    if saved.get("embedding"):
+        api.post("/api/v1/retrieval/embedding/update", saved["embedding"])
+    if saved.get("retrieval"):
+        api.post("/api/v1/retrieval/config/update",
+                 {k: v for k, v in saved["retrieval"].items() if k in RETRIEVAL_KEYS})
+    if saved.get("tasks"):
+        api.post("/api/v1/tasks/config/update", saved["tasks"])
+    print(f"Restored the Open WebUI settings saved in openwebui/{BACKUP.name} ({', '.join(saved)}).\n"
+          f"The knowledge base '{KB_NAME}' and the model '{MODEL_NAME}' were kept; delete them in Workspace if you\n"
+          "wish. To use VulnHunter again, run the setup command again (it re-applies its settings in seconds).")
+
+
 def configure(api: Api, ollama_url: str | None) -> None:
     emb = api.get("/api/v1/retrieval/embedding")
     ollama_cfg = emb.get("ollama_config") or {}
@@ -169,7 +221,7 @@ def configure(api: Api, ollama_url: str | None) -> None:
                           "key": ollama_cfg.get("key", "")},
     })
     template = (HERE / "rag_template.md").read_text(encoding="utf-8")
-    api.post("/api/v1/retrieval/config/update", {
+    settings = {
         "RAG_TEMPLATE": template,
         "TOP_K": 6,
         "TOP_K_RERANKER": 6,
@@ -182,7 +234,15 @@ def configure(api: Api, ollama_url: str | None) -> None:
         "ENABLE_MARKDOWN_HEADER_TEXT_SPLITTER": True,
         "CHUNK_SIZE": 1600,
         "CHUNK_OVERLAP": 150,
-    })
+    }
+    # Chunk sizes are in characters: a token splitter left by another setup would make chunks ~4x larger
+    # (6 of them would not fit the model's context). Older versions without the Markdown switch keep theirs.
+    current = api.get("/api/v1/retrieval/config") or {}
+    if "ENABLE_MARKDOWN_HEADER_TEXT_SPLITTER" in current or current.get("TEXT_SPLITTER") in ("token", "token_transformers"):
+        settings["TEXT_SPLITTER"] = ""      # character splitter
+    if "CHUNK_MIN_SIZE_TARGET" in current:
+        settings["CHUNK_MIN_SIZE_TARGET"] = 0
+    api.post("/api/v1/retrieval/config/update", settings)
     print("[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150")
 
 
@@ -320,6 +380,8 @@ def main() -> None:
     ap.add_argument("--skip-settings", action="store_true")
     ap.add_argument("--skip-kb", action="store_true")
     ap.add_argument("--skip-model", action="store_true")
+    ap.add_argument("--restore", action="store_true",
+                    help="put back the global Open WebUI settings saved before the first setup run, then exit")
     args = ap.parse_args()
 
     api = Api(args.url)
@@ -330,14 +392,18 @@ def main() -> None:
     else:
         raise SystemExit("give --token, or --email and --password of an Open WebUI admin account")
 
+    if args.restore:
+        restore_settings(api)
+        return
     seen_url = preflight(api, args.base_model)
     if not args.skip_settings:
+        backup_settings(api)
         configure(api, args.ollama_url or seen_url)
         try:
             configure_tasks(api, args.query_mode)
         except (SystemExit, Exception) as e:  # other Open WebUI versions may name these settings differently
             print(f"[1b] WARNING: could not change the background task settings ({e}).\n"
-                  "     Set them by hand: TUTORIAL.md section 1.3, Option A2 step 2. Continuing.")
+                  "     Set them by hand: TUTORIAL.md section 1.3, Option B step 2. Continuing.")
     kb = None
     if not args.skip_kb:
         kb = ensure_knowledge(api, args.kb)

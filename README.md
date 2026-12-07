@@ -1,5 +1,8 @@
 # VulnHunter RAG — Offline Zero-Day Vulnerability Detection (Ollama + Open WebUI + RAG)
 
+[![package check](https://github.com/hawk-droid/zeroday-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/hawk-droid/zeroday-rag/actions/workflows/ci.yml)
+[![Open WebUI + Ollama in Docker, CPU only](https://github.com/hawk-droid/zeroday-rag/actions/workflows/openwebui-docker.yml/badge.svg)](https://github.com/hawk-droid/zeroday-rag/actions/workflows/openwebui-docker.yml)
+
 Group project, Gazi University, Department of Computer Engineering, Fall 2026.
 
 | | |
@@ -33,7 +36,10 @@ internet connection are used at analysis time.
   real vulnerability with CWE, line, source → sink, root cause, attack scenario, similar CVE pattern, fix and
   citations of the knowledge used.
 - **Setup:** one `docker run` command (`openwebui/setup_openwebui.py`, Python standard library only) configures
-  Open WebUI through its API; a manual alternative is described step by step.
+  Open WebUI through its API (it checks Ollama and the models first, can be re-run safely, and `--restore` puts
+  back the previous global Open WebUI settings); a manual alternative is described step by step.
+- **Tested end to end** with the official Open WebUI and Ollama Docker images on a CPU-only machine, with the
+  containers cut off from the internet during the test (GitHub Actions workflow `openwebui-docker`).
 
 ## Results
 
@@ -73,7 +79,8 @@ uv run python src/kb_builder/cwe_cards.py           # needs data/raw/cwec_v5.0.x
 uv run python src/kb_builder/cve_cases.py
 uv run python src/kb_builder/bundle_kb.py           # kb/ -> kb_openwebui/
 uv run python src/kb_builder/package.py             # -> rag.zip
-uv run python src/eval/eval_openwebui.py --cases src/eval/holdout5 --token-file token.txt   # real Open WebUI eval
+uv run python src/eval/eval_openwebui.py --url http://localhost:3000 --cases src/eval/holdout5 --token-file token.txt   # real Open WebUI eval
+uv run python src/eval/openwebui_cleanroom.py 0.13.5 8093 --work $env:TEMP\owui examples/sensor_gateway.c   # fresh Open WebUI (uvx) + setup + timed chat
 ```
 
 ## License
