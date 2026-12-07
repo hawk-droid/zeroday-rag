@@ -92,8 +92,9 @@ docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" py
 ```
 
 (`${PWD}` is the current folder, `C:\rag`, in PowerShell; in the old `cmd` window write `%cd%` instead.
-`host.docker.internal:3000` is how the container reaches your Open WebUI at `localhost:3000`. If Open WebUI runs without a login screen (`WEBUI_AUTH=False`), use
-`--email admin@localhost --password admin`. With Python installed on Windows the same script also runs directly:
+`host.docker.internal:3000` is how the container reaches your Open WebUI at `localhost:3000`. If Open WebUI runs
+without a login screen (`WEBUI_AUTH=False`), use `--email admin@localhost --password admin`. With Python installed
+on Windows the same script also runs directly:
 `py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email ADMIN_EMAIL --password ADMIN_PASSWORD`.)
 
 What it does, only through the Open WebUI API: it checks that Open WebUI reaches Ollama and sees both models (before
