@@ -222,8 +222,9 @@ are real and were produced **on the CPU only** (no GPU).
 
 Fresh Open WebUI 0.13.5 set up with section 1.3, model **VulnHunter (RAG)** (`qwen3.5:9b`), Ollama on the CPU of a
 6-core laptop (Intel i7-9750H), each file pasted as "Find the security vulnerabilities in this code
-(backup_restore.py):" followed by the code. All three answers, unedited, are in
-`examples/output/openwebui_cpu_answers.md`. Results:
+(backup_restore.py):" followed by the code. (The preset was still named "VulnHunter 9B (RAG)" then, with the same
+prompt, knowledge and parameters; a later fresh install from this `rag.zip` found the same bugs on the laptop GPU.)
+All three answers, unedited, are in `examples/output/openwebui_cpu_answers.md`. Results:
 
 | File | Bug in the code | What the chat answer reported | First text / full answer |
 |---|---|---|---|
