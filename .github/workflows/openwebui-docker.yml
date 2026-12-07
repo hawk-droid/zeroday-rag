@@ -77,6 +77,14 @@ jobs:
             --email ci@example.com --password ci-password-only | tee setup_3.txt
           grep -q "16/16 files present" setup_3.txt
 
+      - name: Restart Open WebUI while offline (like rebooting the PC between setup and test)
+        run: |
+          t0=$(date +%s)
+          docker restart open-webui
+          for i in $(seq 1 120); do curl -sf http://localhost:3000/api/version && break; sleep 5; done
+          curl -sf http://localhost:3000/api/version
+          echo " -> Open WebUI answered $(( $(date +%s) - t0 ))s after the offline restart"
+
       - name: "Part 2: ask the model about examples/sensor_gateway.c through the chat API"
         run: |
           python - <<'PY'
@@ -107,3 +115,5 @@ jobs:
         run: |
           sudo iptables -L DOCKER-USER -v -n -x | head -5
           sudo dmesg | grep EGRESS-BLOCKED | tail -20 || true
+          echo "--- Open WebUI log: errors and warnings"
+          docker logs open-webui 2>&1 | grep -i -E "error|warn|timed out|huggingface" | tail -30 || true
