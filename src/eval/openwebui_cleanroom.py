@@ -35,6 +35,7 @@ def main() -> None:
     ap.add_argument("port")
     ap.add_argument("files", nargs="*", default=["examples/sensor_gateway.c"])
     ap.add_argument("--work", type=Path, required=True, help="folder for the Open WebUI data (outside the repo)")
+    ap.add_argument("--model", default="vulnhunter-rag", help="model preset id to chat with (default %(default)s)")
     ap.add_argument("--setup", type=Path, default=REPO / "src/openwebui/setup_openwebui.py",
                     help="setup script to test (e.g. the one from an unpacked rag.zip)")
     args = ap.parse_args()
@@ -85,11 +86,11 @@ def main() -> None:
             prompt = (f"Find the security vulnerabilities in this code ({p.name}):\n\n```\n"
                       f"{p.read_text(encoding='utf-8')}\n```")
             t2 = time.time()
-            body = json.dumps({"model": "vulnhunter-rag", "stream": True,
+            body = json.dumps({"model": args.model, "stream": True,
                                "messages": [{"role": "user", "content": prompt}]}).encode()
             req = urllib.request.Request(url + "/api/chat/completions", data=body, method="POST",
                                          headers={"Content-Type": "application/json", "Authorization": "Bearer " + tok})
-            first, text, nsrc = None, [], 0
+            first, text, nsrc, errors = None, [], 0, []
             with urllib.request.urlopen(req, timeout=3600) as resp:
                 for raw in resp:
                     line = raw.decode("utf-8", "replace").strip()
@@ -101,6 +102,8 @@ def main() -> None:
                         continue
                     if "sources" in d:
                         nsrc += len(d["sources"])
+                    if d.get("error"):
+                        errors.append(str(d["error"])[:300])
                     for c in d.get("choices") or []:
                         piece = (c.get("delta") or {}).get("content")
                         if piece:
@@ -110,8 +113,9 @@ def main() -> None:
             ans = "".join(text)
             tot = time.time() - t2
             out[p.name] = {"first_token_s": round(first or -1, 1), "total_s": round(tot, 1), "sources": nsrc,
-                           "answer": ans}
-            print(f"== {p.name}: first text {first or -1:.0f}s, total {tot:.0f}s, sources {nsrc}", flush=True)
+                           "errors": errors, "answer": ans}
+            print(f"== {p.name}: first text {first or -1:.0f}s, total {tot:.0f}s, sources {nsrc}"
+                  + (f", ERRORS {errors}" if errors else ""), flush=True)
             print(ans[:3000], flush=True)
         (base / "answers.json").write_text(json.dumps(out, indent=2, ensure_ascii=False), encoding="utf-8")
     finally:
