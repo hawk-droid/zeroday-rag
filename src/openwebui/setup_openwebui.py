@@ -5,8 +5,8 @@ What it does, through the Open WebUI REST API:
   2. Sets retrieval options: hybrid search (BM25 + vectors, no reranker download), Top-K,
      Markdown-header chunking, chunk size, and a security-focused RAG template.
   3. Creates the Knowledge collection "VulnHunter KB" and uploads the Markdown files of kb_openwebui/.
-  4. Creates the model preset "VulnHunter (RAG)" = base model + system prompt + parameters + knowledge, and
-     "VulnHunter 9B (RAG)" with the same settings when the optional larger model qwen3.5:9b is in Ollama.
+  4. Creates the model preset "VulnHunter (RAG)" = base model (qwen3.5:9b) + system prompt + parameters + knowledge,
+     and "VulnHunter 4B (RAG)" with the same settings when the optional smaller model qwen3.5:4b-q4_K_M is in Ollama.
 
 Steps 1-2 and the background-task settings are global in Open WebUI. Before changing them the first time, the
 current values are saved to openwebui/settings_before_vulnhunter.json; --restore puts them back.
@@ -47,11 +47,12 @@ ROOT = find_root()
 KB_NAME = "VulnHunter KB"
 MODEL_ID = "vulnhunter-rag"
 MODEL_NAME = "VulnHunter (RAG)"
-# Larger model: finds more vulnerabilities in our tests, but needs ~8 GB of RAM for itself (16 GB PC) and answers
-# 2-3 times slower on a CPU. Its preset is created only when the model has been pulled into Ollama.
-OPTIONAL_MODEL = "qwen3.5:9b"
-OPTIONAL_ID = "vulnhunter-rag-9b"
-OPTIONAL_NAME = "VulnHunter 9B (RAG)"
+MAIN_MODEL = "qwen3.5:9b"  # needs about 8 GB of RAM for itself (a PC with 16 GB)
+# Smaller model: answers faster on a CPU and fits a PC with 8 GB of RAM, but finds fewer vulnerabilities in our
+# tests. Its preset is created only when the model has been pulled into Ollama.
+OPTIONAL_MODEL = "qwen3.5:4b-q4_K_M"
+OPTIONAL_ID = "vulnhunter-rag-4b"
+OPTIONAL_NAME = "VulnHunter 4B (RAG)"
 
 
 class Api:
@@ -132,7 +133,7 @@ OLLAMA_HELP = (
 def preflight(api: Api, base_model: str) -> tuple[str | None, bool]:
     """Check before changing anything that Open WebUI sees Ollama and both models. Returns Ollama's URL
     as configured in Open WebUI (used for the embedding engine) or None if it cannot be read, and whether the
-    optional larger model is available."""
+    optional smaller model is available."""
     ver = (api.get("/api/version") or {}).get("version", "?")  # exits with a clear message if unreachable
     print(f"[0/3] Open WebUI {ver} at {api.url}")
     try:
@@ -164,12 +165,16 @@ def preflight(api: Api, base_model: str) -> tuple[str | None, bool]:
     missing = [m for m in (base_model, "nomic-embed-text") if not has(m)]
     if missing:
         seen = ", ".join(sorted(n for n in names if n)) or "none"
+        low_ram = (f"\n  - on a PC with less than 16 GB of RAM use the smaller model instead: ollama pull {OPTIONAL_MODEL}"
+                   f"  and add  --base-model {OPTIONAL_MODEL}  to this command."
+                   if base_model == MAIN_MODEL and MAIN_MODEL in missing else "")
         raise SystemExit(f"ERROR: Open WebUI (Ollama at {ollama_url or '?'}) does not see: {', '.join(missing)}.\n"
-                         f"  Models it sees: {seen}\n" + OLLAMA_HELP.format(missing="  /  ollama pull ".join(missing)))
+                         f"  Models it sees: {seen}\n" + OLLAMA_HELP.format(missing="  /  ollama pull ".join(missing))
+                         + low_ram)
     print(f"      Ollama at {ollama_url or '?'}: {base_model} and nomic-embed-text found")
     optional = OPTIONAL_MODEL != base_model and has(OPTIONAL_MODEL)
     if optional:
-        print(f"      optional larger model {OPTIONAL_MODEL} found: the preset '{OPTIONAL_NAME}' will be added")
+        print(f"      optional smaller model {OPTIONAL_MODEL} found: the faster preset '{OPTIONAL_NAME}' will be added")
     return ollama_url, optional
 
 
@@ -380,7 +385,9 @@ def main() -> None:
     ap.add_argument("--token", help="Open WebUI API key / JWT (Settings > Account)")
     ap.add_argument("--email")
     ap.add_argument("--password")
-    ap.add_argument("--base-model", default="qwen3.5:4b-q4_K_M", help="Ollama model to build on")
+    ap.add_argument("--base-model", default=MAIN_MODEL,
+                    help="Ollama model of the preset 'VulnHunter (RAG)' (default %(default)s; on a PC with less than "
+                         "16 GB of RAM use qwen3.5:4b-q4_K_M)")
     ap.add_argument("--ollama-url", default=None,
                     help="Ollama URL as seen from Open WebUI (keep the current one if omitted)")
     default_kb = ROOT / "kb_openwebui" if (ROOT / "kb_openwebui").is_dir() else ROOT / "kb"
@@ -428,10 +435,10 @@ def main() -> None:
         ensure_model(api, args.base_model, kb)
         if optional:
             ensure_model(api, OPTIONAL_MODEL, kb, OPTIONAL_ID, OPTIONAL_NAME, step="[3b]",
-                         description=" Larger model: finds more, slower on a CPU, needs a PC with 16 GB RAM.")
+                         description=" Smaller model: faster on a CPU, finds fewer vulnerabilities.")
     if optional and not args.skip_model:
-        print(f"Done. In Open WebUI choose '{OPTIONAL_NAME}' (PC with 16 GB RAM or more) or '{MODEL_NAME}', "
-              "and paste code to analyze.")
+        print(f"Done. In Open WebUI choose the model '{MODEL_NAME}' (or '{OPTIONAL_NAME}' for faster, less complete "
+              "answers) and paste code to analyze.")
     else:
         print(f"Done. In Open WebUI choose the model '{MODEL_NAME}' and paste code to analyze.")
 
