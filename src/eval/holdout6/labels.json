@@ -1,0 +1,15 @@
+{
+  "telemetry_echo.c": {"vulnerable": true, "cwe": ["CWE-125", "CWE-126", "CWE-130", "CWE-119", "CWE-805", "CWE-1284", "CWE-788"], "sink": ["memcpy(reply + 3, dgram + 3, claimed_len);", "claimed_len = (uint16_t)((dgram[1] << 8) | dgram[2]);"]},
+  "record_store.c": {"vulnerable": true, "cwe": ["CWE-195", "CWE-194", "CWE-787", "CWE-120", "CWE-121", "CWE-122", "CWE-119", "CWE-190", "CWE-191", "CWE-1284", "CWE-805", "CWE-129", "CWE-124"], "sink": ["memcpy(key, p, key_len);", "memcpy(r->value, p, value_len);", "key[key_len] = ", "if (key_len >= KEY_MAX || (size_t)key_len + 8 > msg_len)", "if (value_len >= VALUE_MAX)"]},
+  "theme_import.py": {"vulnerable": true, "cwe": ["CWE-22", "CWE-23", "CWE-35", "CWE-36", "CWE-59", "CWE-73"], "sink": ["target = os.path.join(dest, member.name)", "with tar.extractfile(member) as src, open(target, \"wb\") as out:"]},
+  "billing_webhook.py": {"vulnerable": true, "cwe": ["CWE-347", "CWE-345", "CWE-287", "CWE-306", "CWE-290", "CWE-693", "CWE-863"], "sink": ["if signature is not None and not verify_signature(body, signature):", "mark_invoice_paid(int(data[\"invoice_id\"])"]},
+  "SupplierFeedImport.java": {"vulnerable": true, "cwe": ["CWE-611", "CWE-827", "CWE-776", "CWE-112"], "sink": ["Document doc = builder.parse(in);", "DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();"]},
+  "invoice.php": {"vulnerable": true, "cwe": ["CWE-639", "CWE-862", "CWE-863", "CWE-285", "CWE-284", "CWE-566"], "sink": ["$st = $db->prepare('SELECT number, pdf_file FROM invoices WHERE id = ?');", "send_invoice_pdf($db, $invoiceId);", "readfile($path);"]},
+  "search_page.js": {"vulnerable": true, "cwe": ["CWE-79", "CWE-80", "CWE-116"], "sink": ["<h1>${total} results for \"${q}\"</h1>"]},
+  "link_preview.go": {"vulnerable": true, "cwe": ["CWE-918", "CWE-441"], "sink": ["resp, err := client.Get(u.String())"]},
+  "reset_tokens.js": {"vulnerable": true, "cwe": ["CWE-338", "CWE-330", "CWE-331", "CWE-334", "CWE-340", "CWE-640", "CWE-1241"], "sink": ["token += Math.random().toString(36).slice(2);", "const token = newResetToken();"]},
+  "frame_copy_clean.c": {"vulnerable": false, "cwe": [], "sink": null},
+  "convert_clean.py": {"vulnerable": false, "cwe": [], "sink": null},
+  "LoginPageClean.java": {"vulnerable": false, "cwe": [], "sink": null},
+  "avatar_upload_clean.php": {"vulnerable": false, "cwe": [], "sink": null}
+}
