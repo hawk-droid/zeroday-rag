@@ -379,7 +379,7 @@ def main() -> int:
     if up is None:
         return finish(work, env, steps, [], notes)
     env["Open WebUI"] = http_json(OWUI + "/api/version")["version"]
-    password = secrets.token_urlsafe(16)
+    password = "e2e" + secrets.token_hex(12)  # never starts with "-" (argparse) and has no shell-special characters
     (work / "pw.txt").write_text(password, encoding="utf-8")
     try:
         http_json(OWUI + "/api/v1/auths/signup", {"name": "E2E Admin", "email": ADMIN_EMAIL, "password": password})
