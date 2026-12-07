@@ -1,8 +1,13 @@
 # holdout6 (blind confirmation set)
 
 Written on 2026-12-07 (07:30–07:45), **before** any run of the candidate chat-prompt variants it is meant to check,
-and committed before those runs. It is used only for a final confirmation: the shipped configuration and at most one
-candidate are each run on it once; nothing is tuned on it.
+and committed before those runs. It is used only for a final confirmation; nothing is tuned on it. Each of these
+configurations is run on it exactly once (fixed list, written before any of them ran here):
+
+1. the shipped configuration: `qwen3.5:4b-q4_K_M`, shipped system prompt, RAG template and query template;
+2. the same with `qwen3.5:9b` as the base model (model comparison);
+3. at most one system-prompt candidate (with the 4B model), and only if it first passes the screening and the
+   full comparison on the older sets.
 
 Honest caveat: it was written by the same team (with the same AI assistant) after quality tuning had started on the
 older sets, so it is independent of the tuning runs but not of the authors' knowledge of the system's weak spots.
