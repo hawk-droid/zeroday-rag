@@ -57,6 +57,10 @@ function Test-Docker {
     & docker info *> $null
     return ($LASTEXITCODE -eq 0)
 }
+function Start-AsUser([string]$path) {
+    # start a program through Explorer, i.e. with the normal (not elevated) rights of the user
+    Start-Process explorer.exe -ArgumentList ('"' + $path + '"')
+}
 function Write-Utf8File([string]$path, [string]$text) {
     $dir = Split-Path $path -Parent
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
@@ -222,6 +226,11 @@ if (-not ((Test-Command git) -and (Test-Command gh))) {
             if (-not $CheckOnly -and (Test-Path (Join-Path $r.Dir '.git'))) {
                 & git -C $r.Dir config user.email $noreply
                 & git -C $r.Dir config user.name $GitName
+                # cloned as administrator: let git trust the folder from normal (not elevated) windows too
+                $safe = $r.Dir -replace '\\', '/'
+                if (@(& git config --global --get-all safe.directory) -notcontains $safe) {
+                    & git config --global --add safe.directory $safe
+                }
             }
         }
     }
@@ -278,7 +287,7 @@ if ((Test-Command uv) -and (Test-Path (Join-Path $RepoDir 'pyproject.toml'))) {
 Write-Step 'Ollama and the models of TUTORIAL.md'
 if (-not (Test-Ollama) -and -not $CheckOnly) {
     $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
-    if (Test-Path $app) { Start-Process $app }
+    if (Test-Path $app) { Start-AsUser $app }
     for ($i = 0; $i -lt 30 -and -not (Test-Ollama); $i++) { Start-Sleep -Seconds 2 }
 }
 if (-not (Test-Ollama)) {
@@ -323,7 +332,7 @@ if ($script:needReboot) {
 } else {
     if (-not (Test-Docker) -and -not $CheckOnly) {
         Write-Host '    starting Docker Desktop (first start: accept the terms; signing in is optional, "Skip" is fine) ...'
-        Start-Process $dd
+        Start-AsUser $dd
         for ($i = 0; $i -lt 60 -and -not (Test-Docker); $i++) { Start-Sleep -Seconds 5 }
     }
     if (Test-Docker) {
