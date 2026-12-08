@@ -52,12 +52,12 @@ or on an NVIDIA GPU if there is one); no commercial API and no internet connecti
 ## Results
 
 Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
-details in [TUTORIAL.md §4](TUTORIAL.md) and [`src/eval/`](src/eval).
+details in [TUTORIAL.md, Appendix D](TUTORIAL.md#appendix-d--measured-quality-and-speed) and [`src/eval/`](src/eval).
 
 | Test | **VulnHunter 9B (RAG)**, `qwen3.5:9b` (default) | VulnHunter 4B (RAG), `qwen3.5:4b-q4_K_M` |
 |---|---|---|
 | **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
-| Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL §4) | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
+| Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL Appendix D) | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
 | CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | 4/5 found | 4/5 found |
 | Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | 3/3 found | — |
 | Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min | first words ~1.5 min, complete 2–4 min |
