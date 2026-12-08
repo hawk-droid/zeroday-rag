@@ -1,18 +1,21 @@
 # VulnHunter RAG — How to implement (Ollama + Open WebUI + RAG, fully offline)
 
 VulnHunter finds security vulnerabilities, including previously unknown (zero-day) ones, in source code. It uses
-**only local components**: a small open model (Qwen 3.5, 9B parameters) served by **Ollama**, **Open WebUI**
-(running in Docker) as the chat interface, and the **VulnHunter RAG knowledge base** contained in this `rag.zip`.
-No commercial API and no internet connection are needed at analysis time. It runs on a normal PC with 16 GB of RAM:
-Ollama uses an NVIDIA GPU automatically if the PC has one, otherwise the CPU (slower, several minutes per answer).
+**only local components**: a small open model (Qwen 3.5, in two sizes: 9B and 4B parameters) served by **Ollama**,
+**Open WebUI** (running in Docker) as the chat interface, and the **VulnHunter RAG knowledge base** contained in this
+`rag.zip`. No commercial API and no internet connection are needed at analysis time. It runs on a normal PC with
+16 GB of RAM (8 GB with the 4B model): Ollama uses an NVIDIA GPU automatically if the PC has one, otherwise the CPU
+(slower, several minutes per answer); each model also comes as a "CPU only" version that never uses the GPU
+(section 1.4).
 
-How it works: you paste source code into a chat with the model **VulnHunter (RAG)**. Open WebUI turns the code into
+How it works: you paste source code into a chat with the model **VulnHunter 9B (RAG)** (or one of the other
+VulnHunter models, section 1.4). Open WebUI turns the code into
 security search queries, retrieves the most relevant knowledge-base chunks (CWE weakness cards, CVE case studies,
 language source→sink guides, audit methodology) and gives them to the model together with the code. The model
 reviews every suspicious spot, decides which ones are real and reports each vulnerability with CWE, line, root
 cause, attack scenario, similar known CVE pattern and fix, citing the knowledge it used.
 
-**Part 1 (online, once)** downloads the models (about 7 GB, or 10 GB with the optional smaller model) and installs
+**Part 1 (online, once)** downloads the models (about 10 GB) and installs
 the RAG into Open WebUI (about 10 minutes of embedding on a CPU, 5 with a GPU). **Part 2 (offline)** is the test: after Part 1 the network can be disconnected; nothing is
 downloaded anymore. Part 2 starts by running the setup command of Part 1 once more (30 seconds, works offline), so
 that VulnHunter's retrieval settings are active even if other projects were installed in the same Open WebUI.
@@ -44,9 +47,9 @@ its own vector database. When you ask a question it uses hybrid search (vectors 
 ## Part 1 — Setup (online, do once)
 
 Requirements: **Ollama** (running) and **Open WebUI in Docker** (Docker Desktop running) on a PC with **16 GB of
-RAM** (the model needs about 8 GB while it answers). A GPU is not required; if there is an NVIDIA GPU, Ollama uses
-it automatically. On a PC with only 8 GB of RAM use the smaller model instead (section 1.2). If Open WebUI is not
-installed yet, the usual command is:
+RAM** (the 9B model needs about 8 GB while it answers, the 4B model about 5 GB). A GPU is not required; if there is
+an NVIDIA GPU, Ollama uses it automatically. On a PC with only 8 GB of RAM use only the 4B model (section 1.2). If
+Open WebUI is not installed yet, the usual command is:
 
 ```powershell
 docker run -d -p 3000:8080 --add-host=host.docker.internal:host-gateway -v open-webui:/app/backend/data --name open-webui ghcr.io/open-webui/open-webui:main
@@ -69,19 +72,18 @@ cd C:\rag
 
 ```powershell
 ollama pull qwen3.5:9b             # LLM, Qwen family, 9B parameters, Q4_K_M quantized (6.6 GB)
+ollama pull qwen3.5:4b-q4_K_M      # LLM, Qwen family, 4B parameters, Q4_K_M quantized (3.3 GB)
 ollama pull nomic-embed-text       # embedding model of the RAG (274 MB)
-ollama pull qwen3.5:4b-q4_K_M      # optional: smaller and faster LLM (3.3 GB), see the table
 ollama list                        # the models must be listed
 ```
 
 | Role | Model | Why |
 |---|---|---|
-| LLM | `qwen3.5:9b` (Qwen) | found the most vulnerabilities in our tests: 26 of 33 hold-out bugs, against 19 of 33 for the 4B model, with fewer false alarms (section 4) |
+| LLM of **VulnHunter 9B** | `qwen3.5:9b` (Qwen) | found the most vulnerabilities in our tests: 26 of 33 hold-out bugs, against 19 of 33 for the 4B model, with fewer false alarms (section 4) |
+| LLM of **VulnHunter 4B** | `qwen3.5:4b-q4_K_M` (Qwen) | 2–3 times faster on a CPU and enough for a PC with 8 GB of RAM, but finds fewer vulnerabilities |
 | Embedding | `nomic-embed-text` | most accurate and fastest on CPU among 4 candidates (recall@1 0.95 on our retrieval test) |
-| Optional LLM | `qwen3.5:4b-q4_K_M` (Qwen) | 2–3 times faster on a CPU and enough for a PC with 8 GB of RAM, but finds fewer vulnerabilities. If it is pulled, the setup also creates the model **VulnHunter 4B (RAG)** with the same knowledge and prompt |
 
-**PC with 8 GB of RAM:** pull only `qwen3.5:4b-q4_K_M` and `nomic-embed-text`, and add
-`--base-model qwen3.5:4b-q4_K_M` to the setup command below; **VulnHunter (RAG)** then uses the smaller model.
+**PC with 8 GB of RAM:** skip `qwen3.5:9b`; the setup then creates only the 4B models.
 If `ollama pull` fails with "unknown model architecture", update Ollama (https://ollama.com/download).
 
 ### 1.3 Connect the RAG and the model to Open WebUI
@@ -103,17 +105,16 @@ without a login screen (`WEBUI_AUTH=False`), use `--email admin@localhost --pass
 on Windows the same script also runs directly:
 `py .\openwebui\setup_openwebui.py --url http://localhost:3000 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'`.)
 
-What it does, only through the Open WebUI API: it checks that Open WebUI reaches Ollama and sees both models (before
+What it does, only through the Open WebUI API: it checks that Open WebUI reaches Ollama and sees the models (before
 changing anything), sets the embedding engine to **Ollama `nomic-embed-text`**, sets retrieval (hybrid search,
 Top-K 6, Markdown-header chunking, our RAG template, a security-specific query template), creates the Knowledge
 base **VulnHunter KB** from the 16 files of `kb_openwebui/` (Ollama embeds every chunk: **about 10 minutes on a
-CPU**, 5 minutes with a GPU) and creates the model **VulnHunter (RAG)** (base model + system prompt + knowledge +
-parameters), plus **VulnHunter 4B (RAG)** if the optional smaller model was pulled. Expected output:
+CPU**, 0.5–5 minutes with a GPU) and creates the four VulnHunter models of section 1.4 (base model + system prompt +
+knowledge + parameters). Expected output:
 
 ```text
-[0/3] Open WebUI 0.13.5 at http://host.docker.internal:3000
-      Ollama at http://host.docker.internal:11434: qwen3.5:9b and nomic-embed-text found
-      optional smaller model qwen3.5:4b-q4_K_M found: the faster preset 'VulnHunter 4B (RAG)' will be added
+[0/3] Open WebUI 0.14.0 at http://host.docker.internal:3000
+      Ollama at http://host.docker.internal:11434: qwen3.5:9b, qwen3.5:4b-q4_K_M and nomic-embed-text found
 [0b] your previous Open WebUI settings were saved to openwebui/settings_before_vulnhunter.json (undo with --restore)
 [1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150
 [1b] background tasks: title/tags/follow-ups off; retrieval query generation: security
@@ -122,18 +123,22 @@ parameters), plus **VulnHunter 4B (RAG)** if the optional smaller model was pull
       ...
       uploaded 16/16: method-methodology.md (666s)
 [2/3] knowledge 'VulnHunter KB' ready with 16 files
-[3/3] model preset 'VulnHunter (RAG)' created (base qwen3.5:9b)
+[3/3] model preset 'VulnHunter 9B (RAG)' created (base qwen3.5:9b)
+[3/3] model preset 'VulnHunter 9B (RAG, CPU only)' created (base qwen3.5:9b, CPU only: num_gpu 0)
 [3b] model preset 'VulnHunter 4B (RAG)' created (base qwen3.5:4b-q4_K_M)
-Done. In Open WebUI choose the model 'VulnHunter (RAG)' (or 'VulnHunter 4B (RAG)' for faster, less complete answers) and paste code to analyze.
+[3b] model preset 'VulnHunter 4B (RAG, CPU only)' created (base qwen3.5:4b-q4_K_M, CPU only: num_gpu 0)
+Done. In Open WebUI choose the model 'VulnHunter 9B (RAG)' (or 'VulnHunter 4B (RAG)': faster on a CPU, finds fewer vulnerabilities); the '(CPU only)' versions never use the GPU. Paste code to analyze.
 ```
 
-(The lines about `VulnHunter 4B (RAG)` appear only if the optional model was pulled. The times are from the Docker test
-on a 4-core cloud machine without a GPU, section 7; with a GPU the upload is about twice as fast.)
+(Without `qwen3.5:9b`, e.g. on a PC with 8 GB of RAM, only the 4B lines appear. The upload times are from the Docker
+test on a 4-core cloud machine without a GPU, section 7.) If Open WebUI is open in the browser, reload the page (F5)
+so that the model list shows the VulnHunter models.
 
 If anything stops it (network, timeout, a closed window), **run the same command again**: settings are re-applied,
 files already in the knowledge base are kept and only the missing ones are uploaded. If it prints an `ERROR`, the
 message says what to do; the common cases are also in section 6. The script was tested on fresh installs of Open
-WebUI 0.6.43, 0.9.6 and 0.13.5, and with the Open WebUI Docker image in GitHub Actions (CPU only).
+WebUI 0.6.43, 0.9.6, 0.13.5 and 0.14.0, with the Open WebUI Docker image in GitHub Actions (CPU only) and on
+Windows 11 with Docker Desktop (offline part included).
 
 **Good to know — shared settings.** The document settings (embedding model, chunking, hybrid search, RAG template,
 query template) and the background-task switches are *global* in Open WebUI, not per model. The script saves your
@@ -142,7 +147,7 @@ previous values first (`openwebui/settings_before_vulnhunter.json`); to put them
 setup command again before testing VulnHunter (Part 2 starts with it): it takes about 30 seconds (nothing is
 uploaded again) and makes sure the questions are embedded with the same model as the knowledge base.
 
-**Option B — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.13):
+**Option B — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.14):
 
 1. *Admin Panel → Settings → Documents*
    - Embedding Model Engine: **Ollama**; URL: `http://host.docker.internal:11434`; Embedding Model: **`nomic-embed-text`**
@@ -152,7 +157,8 @@ uploaded again) and makes sure the questions are embedded with the same model as
    - Text splitter: **Character** (not Token), **Markdown Header Text Splitter: On** (older versions without this
      switch: leave it), Chunk Size **1600**, Chunk Overlap **150**
    - RAG Template: paste the content of `openwebui/rag_template.md` → **Save**
-2. *Admin Panel → Settings → Interface* (these are global settings of your Open WebUI)
+2. *Admin Panel → Settings → Interface* (Open WebUI 0.14 and newer: *System Model*; these are global settings of
+   your Open WebUI)
    - **Retrieval Query Generation: On**; Query Generation Prompt: paste the content of `openwebui/query_template.md`
      (it turns the pasted code into security search queries such as "SQL injection string concatenation Java";
      the default template is written for web search and finds less relevant knowledge)
@@ -160,14 +166,33 @@ uploaded again) and makes sure the questions are embedded with the same model as
      answer; on a CPU that keeps Ollama busy for about a minute) → **Save**
 3. *Workspace → Knowledge → +* — name `VulnHunter KB` → upload **all 16 files of `kb_openwebui/`** (drag and drop) and wait
    until all are processed.
-4. *Workspace → Models → +* (for the optional smaller model, repeat this step with the name `VulnHunter 4B (RAG)`
-   and the base model `qwen3.5:4b-q4_K_M`)
-   - Name `VulnHunter (RAG)`; Base model **`qwen3.5:9b`**
+4. *Workspace → Models → +*
+   - Name `VulnHunter 9B (RAG)`; Base model **`qwen3.5:9b`**
    - System Prompt: paste the content of `openwebui/system_prompt.md`
    - Knowledge: select **VulnHunter KB**
    - Advanced Params: **Function Calling = Legacy** (named *Default* in older versions; it makes Open WebUI search
      the knowledge for every message), Temperature **0.1**, Context Length (num_ctx) **12288**, Max Tokens
      (num_predict) **2048**, Think/Reasoning **Off**, Keep Alive **0** → **Save**
+   - Repeat for `VulnHunter 4B (RAG)` with the base model `qwen3.5:4b-q4_K_M`. For the "CPU only" versions
+     (`VulnHunter 9B (RAG, CPU only)`, `VulnHunter 4B (RAG, CPU only)`) also set *Advanced Params → num_gpu* to **0**.
+
+### 1.4 Choose the model: 9B or 4B, GPU or CPU
+
+The setup creates four models in Open WebUI. They share the knowledge base, the prompt and the settings; to switch,
+choose another model in the model list at the top of a chat (no command, no restart):
+
+| Model in Open WebUI | Ollama model | Runs on | Use it for |
+|---|---|---|---|
+| **VulnHunter 9B (RAG)** | `qwen3.5:9b` | the NVIDIA GPU if Ollama finds one, otherwise the CPU | the best results (default) |
+| VulnHunter 9B (RAG, CPU only) | `qwen3.5:9b` | always the CPU | the 9B model on the CPU, also on a PC with a GPU |
+| VulnHunter 4B (RAG) | `qwen3.5:4b-q4_K_M` | the NVIDIA GPU if Ollama finds one, otherwise the CPU | faster answers on a CPU; PCs with 8 GB of RAM |
+| VulnHunter 4B (RAG, CPU only) | `qwen3.5:4b-q4_K_M` | always the CPU | the 4B model on the CPU, also on a PC with a GPU |
+
+The "CPU only" models set the Ollama option `num_gpu` to 0 (no layer of the model on the GPU); everything else is
+the same (checked with Open WebUI 0.6.43, 0.13.5 and 0.14.0: 0% of the model on the GPU). To see where a model runs, type `ollama ps` in PowerShell while it answers: the PROCESSOR column shows
+`100% GPU`, `100% CPU`, or a split such as `46%/54% CPU/GPU` when the GPU memory is too small for the whole model.
+(The small embedding model `nomic-embed-text` may be listed on the GPU: it only turns the question into a vector.)
+Answer times of each model are in section 4.
 
 ---
 
@@ -180,8 +205,9 @@ From here on the network can be disconnected. Analysis uses only Ollama and Open
 retrieval settings, which are global in Open WebUI: if other projects were installed in this Open WebUI after
 VulnHunter, their embedding model and templates would otherwise be used for VulnHunter's questions too.
 
-Open Open WebUI → **New Chat** → select the model **VulnHunter (RAG)** → paste the code into the message box with a
-short request, e.g. "Find the security vulnerabilities in this code:" followed by the code.
+Open Open WebUI → **New Chat** → select the model **VulnHunter 9B (RAG)** (or another model of section 1.4) → paste
+the code into the message box with a short request, e.g. "Find the security vulnerabilities in this code:" followed
+by the code.
 
 - **One file per chat:** start a **New Chat** for every file. In the same chat the previous answers are sent again
   with every message, which makes a CPU answer slower and can push the new code out of the model's context.
@@ -192,13 +218,15 @@ short request, e.g. "Find the security vulnerabilities in this code:" followed b
 **How long it takes.** If the PC has an NVIDIA GPU, Ollama runs the model on it automatically and answers are
 faster: on a laptop GTX 1660 Ti with 6 GB, which holds only about half of the model, the first words appeared after
 about 1 minute and the complete answer after 1.3–3.3 minutes; a GPU with more memory (the model needs about 6.5 GB)
-runs the whole model and answers sooner. **On the CPU only** (measured with the GPU switched off, files of 18–54 lines, 6-core
+runs the whole model and answers sooner: on a desktop RTX 4060 Ti with 16 GB (Windows 11, Docker Desktop) the first
+words appeared after 5–31 seconds and the complete answer after 21–45 seconds. **On the CPU only** (measured with the GPU switched off, files of 18–54 lines, 6-core
 laptop CPU Intel i7-9750H): the first words appear after **about 3 minutes** (Ollama loads the model, Open WebUI
 turns the code into search queries and searches the knowledge base, the model reads code and knowledge) and the
 complete answer after **4.5–7 minutes**; on a slower 4-core cloud machine (GitHub Actions) answers took 5–17
 minutes. Until the first words appear Open WebUI only shows a loading indicator: please wait, do not press
-*Regenerate* or send the message again (a second request waits behind the first and doubles the time). The optional
-**VulnHunter 4B (RAG)** answers 2–3 times faster on a CPU, but finds fewer vulnerabilities (section 4).
+*Regenerate* or send the message again (a second request waits behind the first and doubles the time).
+**VulnHunter 4B (RAG)** answers 2–3 times faster on a CPU, but finds fewer vulnerabilities (section 4). To see the
+CPU-only behaviour on a PC with a GPU, choose a "(CPU only)" model (section 1.4).
 
 The answer has two parts:
 1. **Candidates reviewed** — every suspicious spot the model looked at, each marked `REAL` or `NOT REAL` with the
@@ -222,10 +250,10 @@ gateway whose packet parser trusts a length field (the Heartbleed pattern), a ba
 extraction + shell command) and an invoice preview that builds an EJS template from user input. The answers below
 are real and were produced **on the CPU only** (no GPU).
 
-Fresh Open WebUI 0.13.5 set up with section 1.3, model **VulnHunter (RAG)** (`qwen3.5:9b`), Ollama on the CPU of a
-6-core laptop (Intel i7-9750H), each file pasted as "Find the security vulnerabilities in this code
-(backup_restore.py):" followed by the code. (The preset was still named "VulnHunter 9B (RAG)" then, with the same
-prompt, knowledge and parameters; a later fresh install from this `rag.zip` found the same bugs on the laptop GPU.)
+Fresh Open WebUI 0.13.5 set up with section 1.3, model **VulnHunter 9B (RAG)** (`qwen3.5:9b`), Ollama on the CPU
+of a 6-core laptop (Intel i7-9750H; the GPU was switched off in Ollama, which is what the "CPU only" models do), each
+file pasted as "Find the security vulnerabilities in this code (backup_restore.py):" followed by the code. (A later
+fresh install from this `rag.zip` found the same bugs on the laptop GPU.)
 All three answers, unedited, are in `examples/output/openwebui_cpu_answers.md`. Results:
 
 | File | Bug in the code | What the chat answer reported | First text / full answer |
@@ -302,7 +330,7 @@ Clean programs (correct code that looks similar) measure false alarms. A detecti
 part of the answer names the right CWE **and** points at the vulnerable line (a CWE that appears only in the
 "Candidates reviewed" part does not count). Shipped knowledge base, prompt and templates.
 
-| Test | Files | `qwen3.5:9b` — **VulnHunter (RAG)** | `qwen3.5:4b-q4_K_M` — VulnHunter 4B (RAG) |
+| Test | Files | `qwen3.5:9b` — **VulnHunter 9B (RAG)** | `qwen3.5:4b-q4_K_M` — VulnHunter 4B (RAG) |
 |---|---|---|---|
 | **Blind** hold-out 6 ¹ ² | 9 vulnerable + 4 clean | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
 | Hold-outs 3, 4, 5 ¹ ³ | 24 vulnerable + 9 clean | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
@@ -344,11 +372,11 @@ What this means in practice:
 
 Speed (Ollama 0.40, files of 18–54 lines):
 
-| Step | NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | CPU only: 6-core laptop (i7-9750H) | CPU only: 4-core cloud machine |
-|---|---|---|---|
-| Setup: embedding the knowledge base (once) | about 5 min | about 9.5 min | 10–11 min |
-| Answer of **VulnHunter (RAG)** (9B) | first words ~1 min, complete 1.3–3.3 min (about half of the model on the GPU: 6 GB is too small for all of it) | first words ~3 min, complete 4.6–6.8 min | complete 4.9–16.8 min (two runs) |
-| Answer of VulnHunter 4B (RAG) | 30–60 s | first words ~1.5 min, complete 2–4 min | complete 1.8–5.2 min |
+| Step | NVIDIA GPU, 16 GB (desktop RTX 4060 Ti) | NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | CPU only: 6-core laptop (i7-9750H) | CPU only: 4-core cloud machine |
+|---|---|---|---|---|
+| Setup: embedding the knowledge base (once) | 0.5–2 min | about 5 min | about 9.5 min | 10–11 min |
+| Answer of **VulnHunter 9B (RAG)** | first words 5–31 s, complete 21–45 s (all of the model on the GPU; 12 answers) | first words ~1 min, complete 1.3–3.3 min (about half of the model on the GPU: 6 GB is too small for all of it) | first words ~3 min, complete 4.6–6.8 min | complete 4.9–16.8 min (three runs) |
+| Answer of VulnHunter 4B (RAG) | complete 36 s (one answer; no faster than the 9B on such a GPU) | 30–60 s | first words ~1.5 min, complete 2–4 min | complete 1.8–5.2 min |
 
 ---
 
@@ -371,20 +399,23 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 | Problem | Fix |
 |---|---|
 | Open WebUI cannot reach Ollama / no models listed | In Open WebUI (*Admin Panel → Settings → Connections*) use `http://host.docker.internal:11434`. If it still fails, make Ollama listen on all interfaces: `setx OLLAMA_HOST 0.0.0.0` in PowerShell, then quit Ollama from the tray icon and start it again. |
-| Setup: `does not see: qwen3.5:9b` (or `nomic-embed-text`) | run `ollama pull <that model>` on the same computer, then run the setup command again. If the list of models it sees is empty, Open WebUI cannot reach Ollama: see the row above. On a PC with 8 GB of RAM use the smaller model: `ollama pull qwen3.5:4b-q4_K_M` and add `--base-model qwen3.5:4b-q4_K_M` to the setup command. |
+| Setup: `does not see: ...` (a model name) | run `ollama pull <that model>` on the same computer, then run the setup command again. If the list of models it sees is empty, Open WebUI cannot reach Ollama: see the row above. The setup needs `nomic-embed-text` and at least one of `qwen3.5:9b` / `qwen3.5:4b-q4_K_M` (a PC with 8 GB of RAM: only the 4B). |
+| Setup: `qwen3.5:... not found: its presets are not created` | that model was not pulled; the other model's VulnHunter models are created. Pull it and run the setup command again to add its models. |
 | Setup: `Open WebUI rejected the login` / `did not accept the login or API key` | use the email and password of the Open WebUI **admin** account, inside single quotes (a `'` that is part of the password is written twice: `''`), or create an API key in *Settings → Account* and pass `--token KEY` instead of `--email`/`--password`; without a login screen (`WEBUI_AUTH=False`) use `--email admin@localhost --password admin` |
 | Setup: `cannot reach Open WebUI at ...` | open Open WebUI in the browser and check its port; in the Docker command keep `host.docker.internal` and change only the port (e.g. `http://host.docker.internal:8080`) |
 | Setup: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get embeddings from Ollama, or the computer was busy. Check the first row, then run the same command again; it continues where it stopped. |
 | Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the options of *Option B, step 2* by hand |
 | Setup: `can't open file '/rag/openwebui/setup_openwebui.py'` (Docker cannot share the folder), or it still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'` (`open-webui` is the container name shown by `docker ps`) |
 | Answers stop in the middle, end without a **Findings** part, or the same finding is written several times | the answer limit (2048 tokens) was reached because the model kept reasoning ("Wait, ...") or repeated itself; findings written before are valid. Start a New Chat and paste the code again (the answer differs a little from run to run). |
+| The answer ends with an error such as `prediction aborted, token repeat limit reached` (HTTP 500) | Ollama stopped the model because it wrote the same token many times in a row (rare: 1 of 116 answers in our last full test). Start a New Chat and paste the code again. |
 | Answers do not use the knowledge base after another project was set up | run the setup command of section 1.3 again (about 30 s): the embedding settings are global in Open WebUI and must match the ones the knowledge base was built with |
 | Open WebUI container started with `--network=host` | use `--url http://127.0.0.1:8080` with `docker run --network=host ...` for the setup, and `http://127.0.0.1:11434` as Ollama URL |
-| Answers do not cite VulnHunter KB | the model must be "VulnHunter (RAG)" with Knowledge attached and Function Calling = Legacy (*Default* in older versions) |
-| Slow on CPU | expected without a GPU: first words after about 3 minutes, complete answer after 4.5–7 minutes for a file of 20–50 lines on a 6-core CPU (longer files take longer); do not press Regenerate meanwhile; close other heavy programs. For faster, less complete answers pull `qwen3.5:4b-q4_K_M`, run the setup again and choose **VulnHunter 4B (RAG)** |
+| Answers do not cite VulnHunter KB | the model must be one of the VulnHunter models (section 1.4), which have the Knowledge attached and Function Calling = Legacy (*Default* in older versions) |
+| Slow on CPU | expected without a GPU: first words after about 3 minutes, complete answer after 4.5–7 minutes for a file of 20–50 lines on a 6-core CPU (longer files take longer); do not press Regenerate meanwhile; close other heavy programs. For faster, less complete answers choose **VulnHunter 4B (RAG)** |
+| A "(CPU only)" model, but `ollama ps` shows the GPU | the line of `nomic-embed-text` may show the GPU (it only embeds the question); the line of `qwen3.5:9b` / `qwen3.5:4b-q4_K_M` must show `100% CPU`. If not, run the setup command again (it re-applies `num_gpu` 0) and start a New Chat |
 | Ollama's memory keeps growing (`llama-server` several GB in Task Manager) | seen with Ollama 0.40 + qwen3.5 when the model stays loaded for many requests. The preset sets `keep_alive` 0 (the model is unloaded after each answer; reloading takes a few seconds). If you created the model by hand, set *Advanced Params → Keep Alive* to `0`. |
 | `unknown model architecture` | the Ollama version is too old for Qwen 3.5: update Ollama (https://ollama.com/download) and pull the model again |
-| Ollama or the PC becomes very slow, `llama-server` uses most of the memory | the PC has less than 16 GB of RAM: use the smaller model (section 1.2, `--base-model qwen3.5:4b-q4_K_M`), or pull it as well and choose **VulnHunter 4B (RAG)** |
+| Ollama or the PC becomes very slow, `llama-server` uses most of the memory | the PC has less than 16 GB of RAM: choose **VulnHunter 4B (RAG)** (section 1.4) |
 
 ---
 

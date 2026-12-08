@@ -1,7 +1,7 @@
 # Open WebUI answers on CPU
 
-Real answers of the model "VulnHunter (RAG)" (`qwen3.5:9b`) in Open WebUI 0.13.5 (fresh install with `openwebui/setup_openwebui.py`;
-the preset was still named "VulnHunter 9B (RAG)" then, with the same system prompt, knowledge base and parameters).
+Real answers of the model "VulnHunter 9B (RAG)" (`qwen3.5:9b`) in Open WebUI 0.13.5 (fresh install with
+`openwebui/setup_openwebui.py`, same system prompt, knowledge base and parameters as now).
 Ollama 0.40 running on the CPU only (GPU switched off), laptop CPU Intel i7-9750H (6 cores). Each file was pasted as
 "Find the security vulnerabilities in this code (FILE):" followed by the code. Answers are copied unedited,
 including their mistakes: the line numbers counted by the model are 1–4 lines too low here (see TUTORIAL.md section 3).

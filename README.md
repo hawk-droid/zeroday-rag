@@ -28,15 +28,18 @@ A fully local system that reads source code and reports security vulnerabilities
 (zero-day) ones. It runs with **Ollama** and **Open WebUI (Docker)** on a normal PC with 16 GB of RAM (on the CPU,
 or on an NVIDIA GPU if there is one); no commercial API and no internet connection are used at analysis time.
 
-- **LLM:** `qwen3.5:9b` (Qwen family, 9B parameters, Q4_K_M) served by Ollama. Optional smaller model
-  `qwen3.5:4b-q4_K_M` for PCs with 8 GB of RAM (preset "VulnHunter 4B (RAG)": faster, finds fewer bugs).
+- **LLM, two versions:** `qwen3.5:9b` (Qwen family, 9B parameters, Q4_K_M; "VulnHunter 9B (RAG)", finds the most)
+  and `qwen3.5:4b-q4_K_M` ("VulnHunter 4B (RAG)": 2–3x faster on a CPU, enough for 8 GB of RAM, finds fewer bugs),
+  served by Ollama. Each runs on an NVIDIA GPU if Ollama finds one, otherwise on the CPU, and each also comes as a
+  "(CPU only)" version that never uses the GPU: choosing CPU or GPU is choosing the model in the chat.
 - **RAG knowledge base:** 176 CWE weakness cards generated from MITRE CWE v5.0, 24 CVE case studies that explain
   the *code pattern* behind famous vulnerabilities (Heartbleed, Shellshock, Log4Shell, Baron Samedit, Spring4Shell,
   Apache path traversal, …), source→sink guides for C/C++, Python, Java, PHP, JavaScript and Go, and an audit
   methodology — delivered as 16 Markdown files for Open WebUI Knowledge.
 - **Embedding and retrieval:** Ollama `nomic-embed-text` (with search prefixes), hybrid search (vectors + BM25),
   Top-K 6, Markdown-header chunking, and a query template that turns pasted code into security search queries.
-- **Model preset "VulnHunter (RAG)":** base model + system prompt + knowledge + parameters. The model first reviews
+- **Model presets "VulnHunter 9B / 4B (RAG)"** (+ "CPU only" versions): base model + system prompt + knowledge +
+  parameters. The model first reviews
   every suspicious spot (REAL / NOT REAL with the check that does or does not stop the attack), then reports each
   real vulnerability with CWE, line, source → sink, root cause, attack scenario, similar CVE pattern, fix and
   citations of the knowledge used.
@@ -51,13 +54,14 @@ or on an NVIDIA GPU if there is one); no commercial API and no internet connecti
 Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
 details in [TUTORIAL.md §4](TUTORIAL.md) and [`src/eval/`](src/eval).
 
-| Test | **VulnHunter (RAG)**, `qwen3.5:9b` (default) | VulnHunter 4B (RAG), `qwen3.5:4b-q4_K_M` (optional) |
+| Test | **VulnHunter 9B (RAG)**, `qwen3.5:9b` (default) | VulnHunter 4B (RAG), `qwen3.5:4b-q4_K_M` |
 |---|---|---|
 | **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
 | Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL §4) | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
 | CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | 4/5 found | 4/5 found |
 | Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | 3/3 found | — |
 | Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min | first words ~1.5 min, complete 2–4 min |
+| Time per answer, NVIDIA GPU with 16 GB (desktop RTX 4060 Ti) | first words 5–31 s, complete 21–45 s | complete 36 s (one answer) |
 | Time per answer, NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | first words ~1 min, complete 1.3–3.3 min (half of the model fits on this GPU) | 30–60 s |
 
 A detection counts only if the **Findings** part names the right CWE and points at the vulnerable line. The system
