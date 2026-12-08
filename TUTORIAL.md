@@ -133,7 +133,8 @@ on a 4-core cloud machine without a GPU, section 7; with a GPU the upload is abo
 If anything stops it (network, timeout, a closed window), **run the same command again**: settings are re-applied,
 files already in the knowledge base are kept and only the missing ones are uploaded. If it prints an `ERROR`, the
 message says what to do; the common cases are also in section 6. The script was tested on fresh installs of Open
-WebUI 0.6.43, 0.9.6 and 0.13.5, and with the Open WebUI Docker image in GitHub Actions (CPU only).
+WebUI 0.6.43, 0.9.6, 0.13.5 and 0.14.0, with the Open WebUI Docker image in GitHub Actions (CPU only) and on
+Windows 11 with Docker Desktop (offline part included).
 
 **Good to know — shared settings.** The document settings (embedding model, chunking, hybrid search, RAG template,
 query template) and the background-task switches are *global* in Open WebUI, not per model. The script saves your
@@ -142,7 +143,7 @@ previous values first (`openwebui/settings_before_vulnhunter.json`); to put them
 setup command again before testing VulnHunter (Part 2 starts with it): it takes about 30 seconds (nothing is
 uploaded again) and makes sure the questions are embedded with the same model as the knowledge base.
 
-**Option B — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.13):
+**Option B — by hand in the Open WebUI interface** (same result; menu names are from Open WebUI 0.6–0.14):
 
 1. *Admin Panel → Settings → Documents*
    - Embedding Model Engine: **Ollama**; URL: `http://host.docker.internal:11434`; Embedding Model: **`nomic-embed-text`**
@@ -152,7 +153,8 @@ uploaded again) and makes sure the questions are embedded with the same model as
    - Text splitter: **Character** (not Token), **Markdown Header Text Splitter: On** (older versions without this
      switch: leave it), Chunk Size **1600**, Chunk Overlap **150**
    - RAG Template: paste the content of `openwebui/rag_template.md` → **Save**
-2. *Admin Panel → Settings → Interface* (these are global settings of your Open WebUI)
+2. *Admin Panel → Settings → Interface* (Open WebUI 0.14 and newer: *System Model*; these are global settings of
+   your Open WebUI)
    - **Retrieval Query Generation: On**; Query Generation Prompt: paste the content of `openwebui/query_template.md`
      (it turns the pasted code into security search queries such as "SQL injection string concatenation Java";
      the default template is written for web search and finds less relevant knowledge)
