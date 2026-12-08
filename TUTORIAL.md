@@ -194,7 +194,8 @@ short request, e.g. "Find the security vulnerabilities in this code:" followed b
 **How long it takes.** If the PC has an NVIDIA GPU, Ollama runs the model on it automatically and answers are
 faster: on a laptop GTX 1660 Ti with 6 GB, which holds only about half of the model, the first words appeared after
 about 1 minute and the complete answer after 1.3–3.3 minutes; a GPU with more memory (the model needs about 6.5 GB)
-runs the whole model and answers sooner. **On the CPU only** (measured with the GPU switched off, files of 18–54 lines, 6-core
+runs the whole model and answers sooner: on a desktop RTX 4060 Ti with 16 GB (Windows 11, Docker Desktop) the first
+words appeared after 5–31 seconds and the complete answer after 21–45 seconds. **On the CPU only** (measured with the GPU switched off, files of 18–54 lines, 6-core
 laptop CPU Intel i7-9750H): the first words appear after **about 3 minutes** (Ollama loads the model, Open WebUI
 turns the code into search queries and searches the knowledge base, the model reads code and knowledge) and the
 complete answer after **4.5–7 minutes**; on a slower 4-core cloud machine (GitHub Actions) answers took 5–17
@@ -346,11 +347,11 @@ What this means in practice:
 
 Speed (Ollama 0.40, files of 18–54 lines):
 
-| Step | NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | CPU only: 6-core laptop (i7-9750H) | CPU only: 4-core cloud machine |
-|---|---|---|---|
-| Setup: embedding the knowledge base (once) | about 5 min | about 9.5 min | 10–11 min |
-| Answer of **VulnHunter (RAG)** (9B) | first words ~1 min, complete 1.3–3.3 min (about half of the model on the GPU: 6 GB is too small for all of it) | first words ~3 min, complete 4.6–6.8 min | complete 4.9–16.8 min (two runs) |
-| Answer of VulnHunter 4B (RAG) | 30–60 s | first words ~1.5 min, complete 2–4 min | complete 1.8–5.2 min |
+| Step | NVIDIA GPU, 16 GB (desktop RTX 4060 Ti) | NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | CPU only: 6-core laptop (i7-9750H) | CPU only: 4-core cloud machine |
+|---|---|---|---|---|
+| Setup: embedding the knowledge base (once) | 0.5–2 min | about 5 min | about 9.5 min | 10–11 min |
+| Answer of **VulnHunter (RAG)** (9B) | first words 5–31 s, complete 21–45 s (all of the model on the GPU; 12 answers) | first words ~1 min, complete 1.3–3.3 min (about half of the model on the GPU: 6 GB is too small for all of it) | first words ~3 min, complete 4.6–6.8 min | complete 4.9–16.8 min (three runs) |
+| Answer of VulnHunter 4B (RAG) | complete 36 s (one answer; no faster than the 9B on such a GPU) | 30–60 s | first words ~1.5 min, complete 2–4 min | complete 1.8–5.2 min |
 
 ---
 
