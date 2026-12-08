@@ -186,17 +186,40 @@ RETRIEVAL_KEYS = ["RAG_TEMPLATE", "TOP_K", "TOP_K_RERANKER", "RELEVANCE_THRESHOL
                   "CHUNK_OVERLAP"]
 
 
+# Background task settings: /api/v1/tasks/config up to Open WebUI 0.13; 0.14 moved the same fields to
+# /api/v1/system_model/config (and uses /api/v1/tasks for a to-do list feature).
+TASK_CONFIG_PATHS = ("/api/v1/system_model/config", "/api/v1/tasks/config")
+
+
+def get_task_config(api: Api):
+    """(path, settings) of the background task settings in this Open WebUI version."""
+    errors = []
+    for path in TASK_CONFIG_PATHS:
+        try:
+            cfg = api.get(path)
+        except (SystemExit, Exception) as e:
+            errors.append(f"{path}: {e}")
+            continue
+        if isinstance(cfg, dict) and "ENABLE_TITLE_GENERATION" in cfg:
+            return path, cfg
+        errors.append(f"{path}: not the task settings")
+    raise SystemExit("background task settings not found (" + "; ".join(errors) + ")")
+
+
 def backup_settings(api: Api) -> None:
     """Save the global settings once, before this script changes them the first time (never fatal)."""
     if BACKUP.exists():
         return
     saved = {}
-    for name, path in (("embedding", "/api/v1/retrieval/embedding"), ("retrieval", "/api/v1/retrieval/config"),
-                       ("tasks", "/api/v1/tasks/config")):
+    for name, path in (("embedding", "/api/v1/retrieval/embedding"), ("retrieval", "/api/v1/retrieval/config")):
         try:
             saved[name] = api.get(path)
         except (SystemExit, Exception):
             pass
+    try:
+        saved["tasks_path"], saved["tasks"] = get_task_config(api)
+    except (SystemExit, Exception):
+        pass
     try:
         BACKUP.write_text(json.dumps(saved, indent=2), encoding="utf-8")
         print(f"[0b] your previous Open WebUI settings were saved to openwebui/{BACKUP.name} "
@@ -215,8 +238,9 @@ def restore_settings(api: Api) -> None:
         api.post("/api/v1/retrieval/config/update",
                  {k: v for k, v in saved["retrieval"].items() if k in RETRIEVAL_KEYS})
     if saved.get("tasks"):
-        api.post("/api/v1/tasks/config/update", saved["tasks"])
-    print(f"Restored the Open WebUI settings saved in openwebui/{BACKUP.name} ({', '.join(saved)}).\n"
+        api.post(saved.get("tasks_path", "/api/v1/tasks/config") + "/update", saved["tasks"])
+    done = ", ".join(k for k in saved if k != "tasks_path")
+    print(f"Restored the Open WebUI settings saved in openwebui/{BACKUP.name} ({done}).\n"
           f"The knowledge base '{KB_NAME}' and the model '{MODEL_NAME}' were kept; delete them in Workspace if you\n"
           "wish. To use VulnHunter again, run the setup command again (it re-applies its settings in seconds).")
 
@@ -266,7 +290,7 @@ def configure_tasks(api: Api, query_mode: str) -> None:
     tag, follow-up and autocomplete generation are switched off. The retrieval query is generated with a
     security-specific template (better knowledge-base hits than the raw code or the default web-search
     template)."""
-    cfg = api.get("/api/v1/tasks/config")
+    path, cfg = get_task_config(api)
     cfg.update({
         "ENABLE_TITLE_GENERATION": False,
         "ENABLE_TAGS_GENERATION": False,
@@ -277,7 +301,7 @@ def configure_tasks(api: Api, query_mode: str) -> None:
         "QUERY_GENERATION_PROMPT_TEMPLATE":
             (HERE / "query_template.md").read_text(encoding="utf-8") if query_mode == "security" else "",
     })
-    api.post("/api/v1/tasks/config/update", cfg)
+    api.post(path + "/update", cfg)
     print(f"[1b] background tasks: title/tags/follow-ups off; retrieval query generation: {query_mode}")
 
 
