@@ -35,7 +35,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
           docker exec ollama ollama pull qwen3.5:9b
           docker exec ollama ollama pull nomic-embed-text
-          docker exec ollama ollama pull qwen3.5:4b-q4_K_M   # optional smaller model: adds the preset "VulnHunter 4B (RAG)"
+          docker exec ollama ollama pull qwen3.5:4b-q4_K_M   # smaller model: presets "VulnHunter 4B (RAG)" and "... (RAG, CPU only)"
           docker pull -q python:3.12-slim
 
       - name: "Part 1: start Open WebUI (Docker, as on the instructor's machine)"
@@ -70,8 +70,12 @@ jobs:
           grep -q "ready with 16 files" setup_1.txt
           grep -q "16/16 files present" setup_2.txt
           grep -q "settings were saved" setup_1.txt
-          grep -q "preset 'VulnHunter (RAG)' created (base qwen3.5:9b)" setup_1.txt
+          grep -q "\[1b\] background tasks:" setup_1.txt   # a [1b] WARNING exits 0 but leaves the query template unset
+          grep -q "\[1b\] background tasks:" setup_2.txt
+          grep -q "preset 'VulnHunter 9B (RAG)' created (base qwen3.5:9b)" setup_1.txt
+          grep -q "preset 'VulnHunter 9B (RAG, CPU only)' created (base qwen3.5:9b, CPU only: num_gpu 0)" setup_1.txt
           grep -q "preset 'VulnHunter 4B (RAG)' created (base qwen3.5:4b-q4_K_M)" setup_1.txt
+          grep -q "preset 'VulnHunter 4B (RAG, CPU only)' created (base qwen3.5:4b-q4_K_M, CPU only: num_gpu 0)" setup_1.txt
 
       - name: Setup fallback of TUTORIAL.md section 6 (script run inside the Open WebUI container)
         run: |
@@ -79,6 +83,7 @@ jobs:
           docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 \
             --email ci@example.com --password ci-password-only | tee setup_3.txt
           grep -q "16/16 files present" setup_3.txt
+          grep -q "\[1b\] background tasks:" setup_3.txt
 
       - name: Restart Open WebUI while offline (like rebooting the PC between setup and test)
         run: |
@@ -88,7 +93,7 @@ jobs:
           curl -sf http://localhost:3000/api/version
           echo " -> Open WebUI answered $(( $(date +%s) - t0 ))s after the offline restart"
 
-      - name: "Part 2: ask the model 'VulnHunter (RAG)' about the three examples through the chat API"
+      - name: "Part 2: ask 'VulnHunter 9B (RAG)' about the three examples, and 'VulnHunter 4B (RAG, CPU only)' about one"
         run: |
           ( while true; do docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' ollama open-webui
                            free -m | awk '/Mem:/{print "host-used-MB", $3}'; sleep 10; done ) > mem.log 2>&1 &
@@ -104,16 +109,20 @@ jobs:
           tok = call("/api/v1/auths/signin", {"email": "ci@example.com", "password": "ci-password-only"})["token"]
           out = open("answers.md", "w", encoding="utf-8")
           problems = []
-          for name, lang in [("sensor_gateway.c", "c"), ("backup_restore.py", "python"), ("invoice_render.js", "javascript")]:
+          for name, lang, model in [("sensor_gateway.c", "c", "vulnhunter-rag"), ("backup_restore.py", "python", "vulnhunter-rag"),
+                                    ("invoice_render.js", "javascript", "vulnhunter-rag"),
+                                    ("invoice_render.js", "javascript", "vulnhunter-rag-4b-cpu")]:
               code = open("/tmp/pkg/rag/examples/" + name, encoding="utf-8").read()
               t = time.time()
-              r = call("/api/chat/completions", {"model": "vulnhunter-rag", "stream": False, "messages": [
+              r = call("/api/chat/completions", {"model": model, "stream": False, "messages": [
                   {"role": "user", "content": f"Find the security vulnerabilities in this code ({name}):\n\n```{lang}\n{code}\n```"}]}, tok)
               ans = r["choices"][0]["message"]["content"]
               secs = time.time() - t
-              print(f"=== {name}: {secs:.0f}s, sources: {len(r.get('sources') or [])}, usage: {r.get('usage')}")
+              print(f"=== {name} ({model}): {secs:.0f}s, sources: {len(r.get('sources') or [])}, usage: {r.get('usage')}")
               print(ans)
-              out.write(f"## {name} ({secs:.0f} s on the runner's CPU)\n\n{ans}\n\n")
+              out.write(f"## {name} with {model} ({secs:.0f} s on the runner's CPU)\n\n{ans}\n\n")
+              if model == "vulnhunter-rag-4b-cpu" and not (ans.strip() and r.get("sources")):
+                  problems.append("the 4B CPU-only preset gave no answer or used no knowledge")
               if name == "sensor_gateway.c":
                   if "## Findings" not in ans:
                       problems.append("answer is not in the VulnHunter format")

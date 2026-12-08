@@ -1,4 +1,4 @@
-"""Evaluate Path A: the "VulnHunter (RAG)" model preset in Open WebUI, used the way a person would use it.
+"""Evaluate Path A: a VulnHunter model preset in Open WebUI (--model, default "VulnHunter 9B (RAG)"), used the way a person would use it.
 
 Each case file is pasted as plain code (no line numbers) into one chat message; the answer is parsed:
   - findings = "### Finding" blocks; their CWE IDs and the quoted/numbered location

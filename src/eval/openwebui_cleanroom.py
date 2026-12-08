@@ -2,7 +2,7 @@
 
 Starts a fresh Open WebUI VERSION with `uvx` (own DATA_DIR under --work), creates the admin account, runs
 openwebui/setup_openwebui.py exactly as the tutorial does, then pastes each given file into a chat with the model
-"VulnHunter (RAG)" through the chat API (streaming) and records the time to the first text and to the full answer.
+"VulnHunter 9B (RAG)" (or --model) through the chat API (streaming) and records the time to the first text and to the full answer.
 Answers are written to <work>/vt_<VERSION>/answers.json. Run it again with the same --work to reuse the install
 (the admin password is kept in pw.txt there; the setup then only re-applies settings).
 

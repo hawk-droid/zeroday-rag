@@ -5,8 +5,10 @@ What it does, through the Open WebUI REST API:
   2. Sets retrieval options: hybrid search (BM25 + vectors, no reranker download), Top-K,
      Markdown-header chunking, chunk size, and a security-focused RAG template.
   3. Creates the Knowledge collection "VulnHunter KB" and uploads the Markdown files of kb_openwebui/.
-  4. Creates the model preset "VulnHunter (RAG)" = base model (qwen3.5:9b) + system prompt + parameters + knowledge,
-     and "VulnHunter 4B (RAG)" with the same settings when the optional smaller model qwen3.5:4b-q4_K_M is in Ollama.
+  4. Creates the model presets = base model + system prompt + parameters + knowledge, for each of the two models
+     that is in Ollama: "VulnHunter 9B (RAG)" (qwen3.5:9b) and "VulnHunter 4B (RAG)" (qwen3.5:4b-q4_K_M), which use
+     an NVIDIA GPU when Ollama finds one, and "VulnHunter 9B (RAG, CPU only)" / "VulnHunter 4B (RAG, CPU only)",
+     the same with the Ollama option num_gpu = 0, so that they always run on the CPU.
 
 Steps 1-2 and the background-task settings are global in Open WebUI. Before changing them the first time, the
 current values are saved to openwebui/settings_before_vulnhunter.json; --restore puts them back.
@@ -16,7 +18,7 @@ Usage (PowerShell or bash, from the unpacked rag folder):
     python openwebui/setup_openwebui.py --url http://localhost:3000 --token <API key from Settings > Account>
     python openwebui/setup_openwebui.py --url http://localhost:3000 --email ... --password ... --restore
 
-Options --base-model, --ollama-url, --skip-kb, --skip-model, --skip-settings are available (see --help).
+Options --models, --ollama-url, --skip-kb, --skip-model, --skip-settings are available (see --help).
 Everything is sent only to the given Open WebUI URL; nothing else is contacted.
 """
 
@@ -45,14 +47,18 @@ def find_root() -> Path:
 
 ROOT = find_root()
 KB_NAME = "VulnHunter KB"
-MODEL_ID = "vulnhunter-rag"
-MODEL_NAME = "VulnHunter (RAG)"
-MAIN_MODEL = "qwen3.5:9b"  # needs about 8 GB of RAM for itself (a PC with 16 GB)
-# Smaller model: answers faster on a CPU and fits a PC with 8 GB of RAM, but finds fewer vulnerabilities in our
-# tests. Its preset is created only when the model has been pulled into Ollama.
-OPTIONAL_MODEL = "qwen3.5:4b-q4_K_M"
-OPTIONAL_ID = "vulnhunter-rag-4b"
-OPTIONAL_NAME = "VulnHunter 4B (RAG)"
+MAIN_MODEL = "qwen3.5:9b"           # finds the most; needs about 8 GB of RAM for itself (a PC with 16 GB)
+SMALL_MODEL = "qwen3.5:4b-q4_K_M"   # 2-3x faster on a CPU, fits a PC with 8 GB of RAM, finds fewer vulnerabilities
+# (Ollama model, preset id, preset name, CPU only). The presets of every model that is in Ollama are created; ids are
+# stable (an existing preset is updated by id). "CPU only" = Ollama option num_gpu 0: no layer on the GPU.
+PRESETS = [
+    (MAIN_MODEL, "vulnhunter-rag", "VulnHunter 9B (RAG)", False),
+    (MAIN_MODEL, "vulnhunter-rag-cpu", "VulnHunter 9B (RAG, CPU only)", True),
+    (SMALL_MODEL, "vulnhunter-rag-4b", "VulnHunter 4B (RAG)", False),
+    (SMALL_MODEL, "vulnhunter-rag-4b-cpu", "VulnHunter 4B (RAG, CPU only)", True),
+]
+MODEL_NAME = PRESETS[0][2]
+MODEL_CHOICES = {"all": (MAIN_MODEL, SMALL_MODEL), "9b": (MAIN_MODEL,), "4b": (SMALL_MODEL,)}
 
 
 class Api:
@@ -130,10 +136,10 @@ OLLAMA_HELP = (
     "    run  setx OLLAMA_HOST 0.0.0.0  in PowerShell, start Ollama again and rerun this command.")
 
 
-def preflight(api: Api, base_model: str) -> tuple[str | None, bool]:
-    """Check before changing anything that Open WebUI sees Ollama and both models. Returns Ollama's URL
-    as configured in Open WebUI (used for the embedding engine) or None if it cannot be read, and whether the
-    optional smaller model is available."""
+def preflight(api: Api, wanted: tuple[str, ...]) -> tuple[str | None, list[str]]:
+    """Check before changing anything that Open WebUI sees Ollama, the embedding model and at least one of the
+    wanted LLMs. Returns Ollama's URL as configured in Open WebUI (used for the embedding engine) or None if it
+    cannot be read, and the wanted LLMs that are in Ollama (their presets are created)."""
     ver = (api.get("/api/version") or {}).get("version", "?")  # exits with a clear message if unreachable
     print(f"[0/3] Open WebUI {ver} at {api.url}")
     try:
@@ -156,26 +162,23 @@ def preflight(api: Api, base_model: str) -> tuple[str | None, bool]:
         names = {m.get("name") or m.get("model") or "" for m in tags.get("models", [])}
     except SystemExit as e:
         raise SystemExit(f"ERROR: Open WebUI cannot list the Ollama models ({e}).\n"
-                         + OLLAMA_HELP.format(missing=f"{base_model} / nomic-embed-text")) from None
+                         + OLLAMA_HELP.format(missing=" / ".join((*wanted, "nomic-embed-text")))) from None
 
     def has(model: str) -> bool:
         want = model if ":" in model else model + ":latest"
         return want in names or model in names
 
-    missing = [m for m in (base_model, "nomic-embed-text") if not has(m)]
+    found = [m for m in wanted if has(m)]
+    missing = [m for m in (*([] if found else wanted), "nomic-embed-text") if not has(m)]
     if missing:
         seen = ", ".join(sorted(n for n in names if n)) or "none"
-        low_ram = (f"\n  - on a PC with less than 16 GB of RAM use the smaller model instead: ollama pull {OPTIONAL_MODEL}"
-                   f"  and add  --base-model {OPTIONAL_MODEL}  to this command."
-                   if base_model == MAIN_MODEL and MAIN_MODEL in missing else "")
         raise SystemExit(f"ERROR: Open WebUI (Ollama at {ollama_url or '?'}) does not see: {', '.join(missing)}.\n"
-                         f"  Models it sees: {seen}\n" + OLLAMA_HELP.format(missing="  /  ollama pull ".join(missing))
-                         + low_ram)
-    print(f"      Ollama at {ollama_url or '?'}: {base_model} and nomic-embed-text found")
-    optional = OPTIONAL_MODEL != base_model and has(OPTIONAL_MODEL)
-    if optional:
-        print(f"      optional smaller model {OPTIONAL_MODEL} found: the faster preset '{OPTIONAL_NAME}' will be added")
-    return ollama_url, optional
+                         f"  Models it sees: {seen}\n" + OLLAMA_HELP.format(missing="  /  ollama pull ".join(missing)))
+    print(f"      Ollama at {ollama_url or '?'}: {', '.join(found)} and nomic-embed-text found")
+    for m in wanted:
+        if m not in found:
+            print(f"      {m} not found: its presets are not created (ollama pull {m}, then run this command again)")
+    return ollama_url, found
 
 
 BACKUP = HERE / "settings_before_vulnhunter.json"
@@ -241,7 +244,7 @@ def restore_settings(api: Api) -> None:
         api.post(saved.get("tasks_path", "/api/v1/tasks/config") + "/update", saved["tasks"])
     done = ", ".join(k for k in saved if k != "tasks_path")
     print(f"Restored the Open WebUI settings saved in openwebui/{BACKUP.name} ({done}).\n"
-          f"The knowledge base '{KB_NAME}' and the model '{MODEL_NAME}' were kept; delete them in Workspace if you\n"
+          f"The knowledge base '{KB_NAME}' and the VulnHunter models were kept; delete them in Workspace if you\n"
           "wish. To use VulnHunter again, run the setup command again (it re-applies its settings in seconds).")
 
 
@@ -361,44 +364,52 @@ def ensure_knowledge(api: Api, kb_dir: Path) -> dict:
     return k
 
 
-def ensure_model(api: Api, base_model: str, knowledge: dict, model_id: str = MODEL_ID, model_name: str = MODEL_NAME,
-                 step: str = "[3/3]", description: str = "") -> None:
+def ensure_model(api: Api, base_model: str, knowledge: dict, model_id: str, model_name: str, cpu_only: bool,
+                 step: str) -> None:
     system = (HERE / "system_prompt.md").read_text(encoding="utf-8").strip()
+    size = "Larger model: finds the most." if base_model == MAIN_MODEL else \
+        "Smaller model: 2-3x faster on a CPU, finds fewer vulnerabilities."
+    where = "Always runs on the CPU (Ollama num_gpu 0)." if cpu_only else \
+        "Runs on the NVIDIA GPU if Ollama finds one, otherwise on the CPU."
+    params = {
+        "system": system,
+        "temperature": 0.1,
+        "num_ctx": 12288,
+        "num_predict": 2048,
+        "think": False,
+        # 'legacy' = always retrieve from the attached knowledge for every message
+        # (small models are unreliable at calling a knowledge-search tool themselves).
+        "function_calling": "legacy",
+        # unload after each answer: with qwen3.5 the Ollama runner's memory keeps growing while it stays
+        # loaded (several GB after a few minutes of requests); reloading costs only a few seconds
+        "keep_alive": "0",
+    }
+    if cpu_only:
+        params["num_gpu"] = 0  # number of model layers Ollama puts on the GPU: none
     body = {
         "id": model_id,
         "base_model_id": base_model,
         "name": model_name,
         "meta": {
-            "description": "Offline source-code vulnerability auditor (Ollama + VulnHunter RAG)." + description,
+            "description": f"Offline source-code vulnerability auditor (Ollama + VulnHunter RAG). {size} {where}",
             "knowledge": [{"type": "collection", "id": knowledge["id"], "name": knowledge.get("name", KB_NAME),
                            "description": knowledge.get("description", "")}],
             "capabilities": {"citations": True},
         },
-        "params": {
-            "system": system,
-            "temperature": 0.1,
-            "num_ctx": 12288,
-            "num_predict": 2048,
-            "think": False,
-            # 'legacy' = always retrieve from the attached knowledge for every message
-            # (small models are unreliable at calling a knowledge-search tool themselves).
-            "function_calling": "legacy",
-            # unload after each answer: with qwen3.5 the Ollama runner's memory keeps growing while it stays
-            # loaded (several GB after a few minutes of requests); reloading costs only a few seconds
-            "keep_alive": "0",
-        },
+        "params": params,
         "is_active": True,
     }
     try:
         exists = api.get(f"/api/v1/models/model?id={model_id}") is not None
     except SystemExit:  # 401/404 when the preset does not exist yet
         exists = False
+    base = f"base {base_model}" + (", CPU only: num_gpu 0" if cpu_only else "")
     if exists:
         api.post("/api/v1/models/model/update", body)
-        print(f"{step} model preset '{model_name}' updated (base {base_model})")
+        print(f"{step} model preset '{model_name}' updated ({base})")
     else:
         api.post("/api/v1/models/create", body)
-        print(f"{step} model preset '{model_name}' created (base {base_model})")
+        print(f"{step} model preset '{model_name}' created ({base})")
 
 
 def main() -> None:
@@ -409,9 +420,10 @@ def main() -> None:
     ap.add_argument("--token", help="Open WebUI API key / JWT (Settings > Account)")
     ap.add_argument("--email")
     ap.add_argument("--password")
-    ap.add_argument("--base-model", default=MAIN_MODEL,
-                    help="Ollama model of the preset 'VulnHunter (RAG)' (default %(default)s; on a PC with less than "
-                         "16 GB of RAM use qwen3.5:4b-q4_K_M)")
+    ap.add_argument("--models", choices=sorted(MODEL_CHOICES), default="all",
+                    help="which models get presets (default: every one of qwen3.5:9b and qwen3.5:4b-q4_K_M that is "
+                         "in Ollama)")
+    ap.add_argument("--base-model", help=argparse.SUPPRESS)  # earlier versions: one preset with this model
     ap.add_argument("--ollama-url", default=None,
                     help="Ollama URL as seen from Open WebUI (keep the current one if omitted)")
     default_kb = ROOT / "kb_openwebui" if (ROOT / "kb_openwebui").is_dir() else ROOT / "kb"
@@ -437,7 +449,13 @@ def main() -> None:
     if args.restore:
         restore_settings(api)
         return
-    seen_url, optional = preflight(api, args.base_model)
+    wanted = MODEL_CHOICES[args.models]
+    if args.base_model:  # earlier "--base-model qwen3.5:4b-q4_K_M" (PC with 8 GB of RAM) = only that model
+        if args.base_model not in (MAIN_MODEL, SMALL_MODEL):
+            raise SystemExit(f"ERROR: --base-model {args.base_model}: the presets are made for {MAIN_MODEL} and "
+                             f"{SMALL_MODEL}; choose them with --models 9b or --models 4b")
+        wanted = (args.base_model,)
+    seen_url, found = preflight(api, wanted)
     if not args.skip_settings:
         backup_settings(api)
         configure(api, args.ollama_url or seen_url)
@@ -456,15 +474,14 @@ def main() -> None:
             kb = next((k for k in items if k.get("name") == KB_NAME), None)
             if kb is None:
                 raise SystemExit(f"knowledge '{KB_NAME}' not found; run without --skip-kb first")
-        ensure_model(api, args.base_model, kb)
-        if optional:
-            ensure_model(api, OPTIONAL_MODEL, kb, OPTIONAL_ID, OPTIONAL_NAME, step="[3b]",
-                         description=" Smaller model: faster on a CPU, finds fewer vulnerabilities.")
-    if optional and not args.skip_model:
-        print(f"Done. In Open WebUI choose the model '{MODEL_NAME}' (or '{OPTIONAL_NAME}' for faster, less complete "
-              "answers) and paste code to analyze.")
-    else:
-        print(f"Done. In Open WebUI choose the model '{MODEL_NAME}' and paste code to analyze.")
+        for base_model, model_id, model_name, cpu_only in PRESETS:
+            if base_model in found:
+                ensure_model(api, base_model, kb, model_id, model_name, cpu_only,
+                             "[3/3]" if base_model == MAIN_MODEL else "[3b]")
+    names = [name for base_model, _, name, cpu_only in PRESETS if base_model in found and not cpu_only]
+    print(f"Done. In Open WebUI choose the model '{names[0] if names else MODEL_NAME}'"
+          + (f" (or '{names[1]}': faster on a CPU, finds fewer vulnerabilities)" if len(names) > 1 else "")
+          + "; the '(CPU only)' versions never use the GPU. Paste code to analyze.")
 
 
 if __name__ == "__main__":
