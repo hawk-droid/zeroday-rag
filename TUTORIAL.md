@@ -189,7 +189,7 @@ choose another model in the model list at the top of a chat (no command, no rest
 | VulnHunter 4B (RAG, CPU only) | `qwen3.5:4b-q4_K_M` | always the CPU | the 4B model on the CPU, also on a PC with a GPU |
 
 The "CPU only" models set the Ollama option `num_gpu` to 0 (no layer of the model on the GPU); everything else is
-the same. To see where a model runs, type `ollama ps` in PowerShell while it answers: the PROCESSOR column shows
+the same (checked with Open WebUI 0.6.43, 0.13.5 and 0.14.0: 0% of the model on the GPU). To see where a model runs, type `ollama ps` in PowerShell while it answers: the PROCESSOR column shows
 `100% GPU`, `100% CPU`, or a split such as `46%/54% CPU/GPU` when the GPU memory is too small for the whole model.
 (The small embedding model `nomic-embed-text` may be listed on the GPU: it only turns the question into a vector.)
 Answer times of each model are in section 4.
