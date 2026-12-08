@@ -18,6 +18,7 @@ Steps 1–4. Step 5, the test, works with the internet switched off.
   [Step 2 Models](#step-2--download-the-ai-models) · [Step 3 Open WebUI](#step-3--start-open-webui-and-create-your-account) ·
   [Step 4 Connect](#step-4--connect-vulnhunter-to-open-webui) · [Step 5 Test](#step-5--test-it-without-the-internet) ·
   [Step 6 CPU or GPU](#step-6--choose-the-model-9b-or-4b-gpu-or-cpu)
+- [Using the Open WebUI desktop app instead of Docker](#using-the-open-webui-desktop-app-instead-of-docker)
 - [If something goes wrong](#if-something-goes-wrong)
 - Details: [A. How the RAG works and is embedded with Ollama](#appendix-a--how-the-rag-works-and-how-it-is-embedded-with-ollama) ·
   [B. Setting it up by hand](#appendix-b--setting-it-up-by-hand-without-the-script) ·
@@ -35,7 +36,7 @@ You need a Windows PC with:
 | **16 GB of RAM** (8 GB is enough if you use only the smaller 4B model) | *Settings → System → About* |
 | About **12 GB of free disk space** | File Explorer → *This PC* |
 | **Ollama**, installed and running ([ollama.com/download](https://ollama.com/download)) | a llama icon near the clock |
-| **Docker Desktop**, installed and running ([docker.com](https://www.docker.com/products/docker-desktop/)) | a whale icon near the clock; Docker Desktop shows "Engine running" |
+| **Docker Desktop**, installed and running ([docker.com](https://www.docker.com/products/docker-desktop/)); or the Open WebUI desktop app instead ([see here](#using-the-open-webui-desktop-app-instead-of-docker)) | a whale icon near the clock; Docker Desktop shows "Engine running" |
 | The file **`rag.zip`** from this project, in your **Downloads** folder | |
 
 A graphics card (GPU) is **not** required. If the PC has an NVIDIA GPU, Ollama uses it by itself and answers come much
@@ -157,7 +158,7 @@ The last line, starting with `Done.`, means it worked.
   created yet (Step 3). More in [If something goes wrong](#if-something-goes-wrong).
 - **Open WebUI uses another port** than 3000 (for example 8080)? Change only the number in
   `http://host.docker.internal:3000`; keep `host.docker.internal`.
-- **Using the Open WebUI desktop app instead of Docker?** See [Appendix B](#appendix-b--setting-it-up-by-hand-without-the-script).
+- **Using the Open WebUI desktop app instead of Docker?** See [the desktop app section](#using-the-open-webui-desktop-app-instead-of-docker).
 
 ---
 
@@ -227,6 +228,35 @@ finds fewer vulnerabilities and gives more false alarms ([Appendix D](#appendix-
 model. With a "(CPU only)" model the line of `qwen3.5:9b` or `qwen3.5:4b-q4_K_M` shows `100% CPU`. The small
 `nomic-embed-text` model may still be shown on the GPU; it only prepares the knowledge search. (The "CPU only" models
 set the Ollama option `num_gpu` to 0; checked with Open WebUI 0.6.43, 0.13.5 and 0.14.0.)
+
+---
+
+## Using the Open WebUI desktop app instead of Docker
+
+The Open WebUI desktop app ([github.com/open-webui/desktop](https://github.com/open-webui/desktop)) runs Open WebUI on
+your PC without Docker. VulnHunter works with it too (tested with the desktop app 0.1.4 and Open WebUI 0.14.0). Steps
+1, 2, 5 and 6 stay the same; only Steps 3 and 4 change:
+
+**Step 3 with the app.** Start the app and click **Get Started**. In the window *Set up your environment* leave
+*llama.cpp* switched off (VulnHunter uses Ollama) and click **Continue**. The app now installs Python and Open WebUI by
+itself (about 2–5 minutes). When the Open WebUI page appears inside the app, create the first account there, exactly as
+in Step 3: it becomes the admin.
+
+**Step 4 with the app.** The app's Open WebUI runs at `http://127.0.0.1:8080` (if port 8080 is taken: the next free
+port, 8081, ...) and finds Ollama by itself. Use one of these two ways:
+
+- **If Docker Desktop is installed:** use the Step 4 command and change only the port: `3000` → `8080`
+  (`--url http://host.docker.internal:8080`).
+- **Without Docker:** the app brought its own Python, and the VulnHunter script runs with it. Copy these two lines into
+  PowerShell, with your email and password, as in Step 4:
+
+```powershell
+cd C:\rag
+& "$env:APPDATA\open-webui\python\python.exe" .\openwebui\setup_openwebui.py --url http://127.0.0.1:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'
+```
+
+The output is the same as in Step 4 and ends with `Done.` Then close the app window and open the app again, so that the
+model list shows the four VulnHunter models, and continue with Step 5.
 
 ---
 
@@ -331,13 +361,10 @@ when Open WebUI runs in Docker, `http://localhost:11434` when it runs directly o
    - Repeat for `VulnHunter 4B (RAG)` with the base model `qwen3.5:4b-q4_K_M`. For the "CPU only" versions
      (`VulnHunter 9B (RAG, CPU only)`, `VulnHunter 4B (RAG, CPU only)`) also set *Advanced Params → num_gpu* to **0**.
 
-**Open WebUI desktop app or an Open WebUI without Docker.** The Open WebUI desktop app (github.com/open-webui/desktop)
-runs its own Open WebUI on the PC without Docker; we have not tested VulnHunter with it. Steps 1, 2 and 5 are the
-same; in Step 3 open the app instead of the browser and create the first account there. For Step 4 you can try the
-command with the app's address (its port instead of 3000), or, if Python is installed, run the script directly
-without Docker: `py .\openwebui\setup_openwebui.py --url http://localhost:PORT --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'`
-(from `C:\rag`, with the port the app uses). If neither works, follow steps 1–4 above by hand with
-`http://localhost:11434` as the Ollama address.
+**Any other Open WebUI without Docker** (for example installed with `pip` or `uv`): if Python is installed, the Step 4
+script also runs directly, from `C:\rag`: `py .\openwebui\setup_openwebui.py --url http://localhost:PORT --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'`
+(with the port of that Open WebUI). For the Open WebUI desktop app see
+[its own section](#using-the-open-webui-desktop-app-instead-of-docker).
 
 ---
 
