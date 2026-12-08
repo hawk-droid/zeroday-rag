@@ -82,6 +82,9 @@ def main() -> None:
     ap.add_argument("--timeout", type=int, default=1800)
     args = ap.parse_args()
     token = args.token_file.read_text(encoding="utf-8").strip()
+    # as the browser does on page load: Open WebUI 0.14 answers chats only for presets in its reloaded model list
+    urllib.request.urlopen(urllib.request.Request(f"{args.url}/api/models",
+                                                  headers={"Authorization": f"Bearer {token}"}), timeout=120).read()
     labels = json.loads((args.cases / "labels.json").read_text(encoding="utf-8"))
     only = {x.strip() for x in args.only.split(",") if x.strip()}
 

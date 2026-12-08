@@ -131,7 +131,8 @@ Done. In Open WebUI choose the model 'VulnHunter 9B (RAG)' (or 'VulnHunter 4B (R
 ```
 
 (Without `qwen3.5:9b`, e.g. on a PC with 8 GB of RAM, only the 4B lines appear. The upload times are from the Docker
-test on a 4-core cloud machine without a GPU, section 7.)
+test on a 4-core cloud machine without a GPU, section 7.) If Open WebUI is open in the browser, reload the page (F5)
+so that the model list shows the VulnHunter models.
 
 If anything stops it (network, timeout, a closed window), **run the same command again**: settings are re-applied,
 files already in the knowledge base are kept and only the missing ones are uploaded. If it prints an `ERROR`, the
@@ -406,6 +407,7 @@ scripts that generate it from the MITRE CWE XML are in the repository (`kb/`, `s
 | Setup: `WARNING: could not change the background task settings` | the rest of the setup is done; set the options of *Option B, step 2* by hand |
 | Setup: `can't open file '/rag/openwebui/setup_openwebui.py'` (Docker cannot share the folder), or it still cannot reach Open WebUI from the helper container | run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'` (`open-webui` is the container name shown by `docker ps`) |
 | Answers stop in the middle, end without a **Findings** part, or the same finding is written several times | the answer limit (2048 tokens) was reached because the model kept reasoning ("Wait, ...") or repeated itself; findings written before are valid. Start a New Chat and paste the code again (the answer differs a little from run to run). |
+| The answer ends with an error such as `prediction aborted, token repeat limit reached` (HTTP 500) | Ollama stopped the model because it wrote the same token many times in a row (rare: 1 of 116 answers in our last full test). Start a New Chat and paste the code again. |
 | Answers do not use the knowledge base after another project was set up | run the setup command of section 1.3 again (about 30 s): the embedding settings are global in Open WebUI and must match the ones the knowledge base was built with |
 | Open WebUI container started with `--network=host` | use `--url http://127.0.0.1:8080` with `docker run --network=host ...` for the setup, and `http://127.0.0.1:11434` as Ollama URL |
 | Answers do not cite VulnHunter KB | the model must be one of the VulnHunter models (section 1.4), which have the Knowledge attached and Function Calling = Legacy (*Default* in older versions) |

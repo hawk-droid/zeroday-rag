@@ -478,7 +478,13 @@ def main() -> None:
             if base_model in found:
                 ensure_model(api, base_model, kb, model_id, model_name, cpu_only,
                              "[3/3]" if base_model == MAIN_MODEL else "[3b]")
-    names = [name for base_model, _, name, cpu_only in PRESETS if base_model in found and not cpu_only]
+        # Open WebUI 0.14 answers chats from an in-memory model list: a new or changed preset is used only after
+        # that list is reloaded (the browser does it when the page is loaded). Reload it now.
+        try:
+            api.get("/api/models")
+        except (SystemExit, Exception):
+            pass
+    names =[name for base_model, _, name, cpu_only in PRESETS if base_model in found and not cpu_only]
     print(f"Done. In Open WebUI choose the model '{names[0] if names else MODEL_NAME}'"
           + (f" (or '{names[1]}': faster on a CPU, finds fewer vulnerabilities)" if len(names) > 1 else "")
           + "; the '(CPU only)' versions never use the GPU. Paste code to analyze.")
