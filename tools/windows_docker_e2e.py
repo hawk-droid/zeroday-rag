@@ -2,8 +2,8 @@
 
 It runs the tutorial's own PowerShell commands, read from TUTORIAL.md inside rag.zip; only the placeholders
 ADMIN_EMAIL / ADMIN_PASSWORD are replaced:
-  Part 1, online: unpack rag.zip from Downloads to C:\\rag (section 1.1), `ollama pull` (1.2), start Open WebUI in
-  Docker (the tutorial's command), create the admin account, run the setup command (1.3) twice; the second run
+  Part 1, online: unpack rag.zip from Downloads to C:\\rag (Step 1), `ollama pull` (Step 2), start Open WebUI in
+  Docker (the tutorial's command), create the admin account, run the setup command (Step 4) twice; the second run
   must find 16/16 files.
   Part 2, offline: asks you to disconnect the network (Wi-Fi off / cable out) and waits until the PC is offline,
   restarts the Open WebUI container (like a reboot), runs the setup command again (as Part 2 says), then asks the
@@ -257,7 +257,7 @@ def ask_examples(url: str, token: str, examples_dir: Path, quick: bool, has_gpu:
                   ("no stream error", not r["errors"])]
         found = [(label, fn(findings)) for label, fn in CHECKS[name]]
         if "4b" in model and len(found) > 1:
-            # the 4B model finds fewer vulnerabilities (TUTORIAL section 4): one of the expected ones is enough here
+            # the 4B model finds fewer vulnerabilities (TUTORIAL Appendix D): one of the expected ones is enough here
             labels = " or ".join(label for label, _ in found)
             found = [(labels, any(ok for _, ok in found))]
         checks += found
@@ -390,7 +390,7 @@ def main() -> int:
     notes: list[str] = []
 
     # ---- Part 1 (online) -----------------------------------------------------------------------------------------
-    banner("PART 1 (online): the commands of TUTORIAL.md sections 1.1-1.3")
+    banner("PART 1 (online): the commands of TUTORIAL.md Steps 1-4")
     say("  [1.1] unpack rag.zip")
     rc, out, secs = run_ps_block(blocks["unpack"], work / "1_unpack.log")
     good = (RAG_DIR / "openwebui" / "setup_openwebui.py").exists()
@@ -400,7 +400,7 @@ def main() -> int:
 
     say("  [1.2] ollama pull")
     rc, out, secs = run_ps_block(blocks["pull"], work / "2_pull.log")
-    steps.append(("1.2 ollama pull (models of the tutorial)", rc == 0, secs, f"exit code {rc}"))
+    steps.append(("Step 2: ollama pull (models of the tutorial)", rc == 0, secs, f"exit code {rc}"))
 
     say("  [Part 1] start Open WebUI in Docker (the tutorial's command)")
     rc, out, secs = run_ps_block(blocks["owui"], work / "3_open_webui.log")

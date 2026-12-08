@@ -122,6 +122,14 @@ def login(api: Api, email: str, password: str) -> str:
         r = api.post("/api/v1/auths/signin", {"email": email, "password": password})
     except SystemExit as e:
         if "HTTP 400" in str(e) or "HTTP 401" in str(e) or "HTTP 403" in str(e):
+            try:  # a fresh Open WebUI has no account yet: /api/config then says "onboarding" (older versions too)
+                no_account = bool((api.get("/api/config") or {}).get("onboarding"))
+            except (SystemExit, Exception):
+                no_account = False
+            if no_account:
+                raise SystemExit("ERROR: this Open WebUI has no account yet. Open it in the browser (for example "
+                                 "http://localhost:3000), click 'Get started' and create the first account: it "
+                                 "becomes the admin. Then run this command again with that email and password.") from None
             raise SystemExit("ERROR: Open WebUI rejected the login. Use the email and password of an Open WebUI "
                              "ADMIN account (the first account created), or --token with an API key. "
                              "Open WebUI without a login screen (WEBUI_AUTH=False): --email admin@localhost --password admin") from None
@@ -356,7 +364,7 @@ def ensure_knowledge(api: Api, kb_dir: Path) -> dict:
             f = api.upload(path)
         except SystemExit as e:
             raise SystemExit(f"{e}\nUploading {path.name} failed. Usually Open WebUI cannot reach Ollama for the "
-                             "embedding (see TUTORIAL.md section 6). Run the same command again afterwards: "
+                             "embedding (see TUTORIAL.md, 'If something goes wrong'). Run the same command again afterwards: "
                              "files already uploaded are kept.") from None
         api.post(f"/api/v1/knowledge/{k['id']}/file/add", {"file_id": f["id"]})
         print(f"      uploaded {i}/{len(todo)}: {path.name} ({time.time() - t0:.0f}s)", flush=True)
@@ -463,7 +471,7 @@ def main() -> None:
             configure_tasks(api, args.query_mode)
         except (SystemExit, Exception) as e:  # other Open WebUI versions may name these settings differently
             print(f"[1b] WARNING: could not change the background task settings ({e}).\n"
-                  "     Set them by hand: TUTORIAL.md section 1.3, Option B step 2. Continuing.")
+                  "     Set them by hand: TUTORIAL.md, Appendix B, step 2. Continuing.")
     kb = None
     if not args.skip_kb:
         kb = ensure_knowledge(api, args.kb)

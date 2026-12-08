@@ -4,7 +4,7 @@ Real answers of the model "VulnHunter 9B (RAG)" (`qwen3.5:9b`) in Open WebUI 0.1
 `openwebui/setup_openwebui.py`, same system prompt, knowledge base and parameters as now).
 Ollama 0.40 running on the CPU only (GPU switched off), laptop CPU Intel i7-9750H (6 cores). Each file was pasted as
 "Find the security vulnerabilities in this code (FILE):" followed by the code. Answers are copied unedited,
-including their mistakes: the line numbers counted by the model are 1–4 lines too low here (see TUTORIAL.md section 3).
+including their mistakes: the line numbers counted by the model are 1–4 lines too low here (see TUTORIAL.md, Appendix C).
 
 ## sensor_gateway.c
 
