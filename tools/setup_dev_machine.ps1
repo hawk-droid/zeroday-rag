@@ -155,31 +155,64 @@ Update-SessionPath
 
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step 'WSL 2 (Docker Desktop runs on it)'
-$wslState = 'unknown'
-if ($isAdmin) {
-    try {
-        $f1 = (Get-WindowsOptionalFeature -Online -FeatureName Microsoft-Windows-Subsystem-Linux -ErrorAction Stop).State
-        $f2 = (Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State
-        if ($f1 -eq 'Enabled' -and $f2 -eq 'Enabled') { $wslState = 'enabled' }
-        elseif ("$f1 $f2" -match 'Pending') { $wslState = 'pending' }
-        else { $wslState = 'off' }
-    } catch { }
-} else {
-    & wsl.exe --status *> $null
-    if ($LASTEXITCODE -eq 0) { $wslState = 'enabled' }
+# Docker Desktop needs the Windows feature "Virtual Machine Platform" and the WSL package ("wsl --version" works).
+# The feature "Windows Subsystem for Linux" is for WSL 1 only and "wsl --install" no longer turns it on, so it is
+# not checked here: requiring it made this step run "wsl --install" and ask for a restart on every run.
+$env:WSL_UTF8 = '1'   # wsl.exe writes UTF-16 otherwise
+$wslMark = Join-Path $HOME 'setup_dev_machine.wsl-restart'   # written when this step asks for a restart
+function Get-VmpState {
+    if (-not $isAdmin) { return 'unknown' }   # the feature query needs administrator rights
+    try { return [string](Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction Stop).State }
+    catch { return 'unknown' }
 }
-if ($wslState -eq 'enabled') {
-    Write-Ok 'WSL is enabled'
-    if (-not $CheckOnly) { & wsl.exe --update *> $null }
-} elseif ($wslState -eq 'pending') {
+function Get-WslVersion {
+    # first line of "wsl --version" ("WSL version: 2.x.y.z"), or $null when the WSL package is not installed
+    if (-not (Test-Command wsl.exe)) { return $null }
+    $out = & wsl.exe --version 2>$null
+    if ($LASTEXITCODE -ne 0) { return $null }
+    $lines = @($out | ForEach-Object { ([string]$_ -replace "`0", '').Trim() } | Where-Object { $_ })
+    if ($lines.Count -gt 0) { return $lines[0] }
+    return 'WSL'
+}
+function Request-WslRestart([string]$why) {
+    # Ask only once: if the PC has restarted since the last request and WSL is still not ready, another restart
+    # will not help, so it becomes a manual step instead of a loop.
+    if ((Test-Path $wslMark) -and ($os.LastBootUpTime -gt (Get-Item $wslMark).LastWriteTime)) {
+        Add-Manual ("WSL is still not ready after a restart ($why). Run  wsl --install --no-distribution  and  " +
+                    "wsl --status  in this window and show their output to Claude.")
+        return
+    }
+    Set-Content -Path $wslMark -Value $why -Encoding Ascii
     $script:needReboot = $true
-    Write-Todo 'WSL is enabled after the next restart'
+    Write-Todo "$why - restart the PC"
+}
+$script:wslReady = $false
+$vmp = Get-VmpState
+$wslVer = Get-WslVersion
+if ($vmp -like '*Pending') {
+    if ($CheckOnly) { Write-Todo "Virtual Machine Platform is $vmp (a restart is needed)" }
+    else { Request-WslRestart "Virtual Machine Platform is $vmp" }
+} elseif ($wslVer -and ($vmp -notlike 'Disabled*')) {
+    $script:wslReady = $true
+    Write-Ok "WSL is installed ($wslVer)"
+    if (-not $CheckOnly) {
+        if (Test-Path $wslMark) { Remove-Item $wslMark -Force -ErrorAction SilentlyContinue }
+        Write-Host '    wsl --update ...'
+        & wsl.exe --update *> $null
+    }
 } elseif ($CheckOnly) {
-    Write-Todo "WSL: $wslState; would run: wsl --install --no-distribution (then a restart)"
+    Write-Todo "WSL package: $(if ($wslVer) { 'installed' } else { 'missing' }); Virtual Machine Platform: $vmp; would run: wsl --install --no-distribution"
 } else {
+    Write-Host '    wsl --install --no-distribution ...'
     & wsl.exe --install --no-distribution
-    $script:needReboot = $true
-    Write-Ok 'WSL installed: a restart is needed'
+    $vmp = Get-VmpState
+    $wslVer = Get-WslVersion
+    if ($wslVer -and ($vmp -eq 'Enabled' -or $vmp -eq 'unknown')) {
+        $script:wslReady = $true
+        Write-Ok "WSL installed ($wslVer), no restart needed"
+    } else {
+        Request-WslRestart "WSL installed (package: $(if ($wslVer) { 'ok' } else { 'not yet' }); Virtual Machine Platform: $vmp)"
+    }
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -324,9 +357,15 @@ if (-not (Test-Ollama)) {
 
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step 'Docker Desktop'
-$dd = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'
+# Docker Desktop installs either for all users (Program Files) or, in newer versions, per user (LocalAppData)
+$dd = @((Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe'),
+        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\Docker Desktop.exe')) |
+      Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $dd) { $dd = Join-Path $env:ProgramFiles 'Docker\Docker\Docker Desktop.exe' }
 if ($script:needReboot) {
     Write-Todo 'Docker Desktop starts after the restart'
+} elseif (-not $script:wslReady) {
+    Write-Todo 'Docker Desktop needs WSL 2 (see the WSL step above)'
 } elseif (-not (Test-Path $dd)) {
     Write-Todo 'Docker Desktop is not installed (see above)'
 } else {
@@ -353,19 +392,60 @@ if ($script:needReboot) {
 
 # ---------------------------------------------------------------------------------------------------------------
 Write-Step 'Claude Code'
-$claudeExe = Join-Path $HOME '.local\bin\claude.exe'
-if ((Test-Command claude) -or (Test-Path $claudeExe)) {
-    Write-Ok 'Claude Code is installed'
-} elseif ($CheckOnly) {
-    Write-Todo 'would install Claude Code (official installer, winget as fallback)'
-} else {
+$claudeBin = Join-Path $HOME '.local\bin'
+$claudeExe = Join-Path $claudeBin 'claude.exe'
+function Test-UserPathHas([string]$dir) {
+    $want = $dir.TrimEnd('\')
+    foreach ($p in ([string][Environment]::GetEnvironmentVariable('Path', 'User')) -split ';') {
+        if ($p.Trim().TrimEnd('\') -ieq $want) { return $true }
+    }
+    return $false
+}
+function Add-ClaudeBinToUserPath {
+    # The official installer puts claude.exe in %USERPROFILE%\.local\bin but does not always add that folder to the
+    # user PATH; without it "claude" is not found in a new window.
+    if (Test-UserPathHas $claudeBin) { return }
+    if ($CheckOnly) { Write-Todo "would add $claudeBin to the user PATH"; return }
+    $old = [string][Environment]::GetEnvironmentVariable('Path', 'User')
+    $new = if ($old.Trim()) { $old.TrimEnd(';') + ';' + $claudeBin } else { $claudeBin }
+    [Environment]::SetEnvironmentVariable('Path', $new, 'User')
+    Update-SessionPath
+    Write-Ok "$claudeBin added to the user PATH (new windows see it)"
+}
+function Get-ClaudeVersion {
+    # "claude --version" output when Claude Code really runs, else $null (a file that is there is not enough)
+    $cands = @()
+    if (Test-Path $claudeExe) { $cands += $claudeExe }
+    $cmd = Get-Command claude -ErrorAction SilentlyContinue
+    if ($cmd) { $cands += $cmd.Source }
+    foreach ($c in $cands) {
+        try {
+            $out = & $c --version 2>$null
+            if ($LASTEXITCODE -eq 0 -and "$out".Trim()) { return ("$out".Trim() -split "`n")[0].Trim() }
+        } catch { }
+    }
+    return $null
+}
+$claudeVer = Get-ClaudeVersion
+if (-not $claudeVer -and -not $CheckOnly) {
     try { Invoke-RestMethod -Uri 'https://claude.ai/install.ps1' -UseBasicParsing | Invoke-Expression } catch { Write-Bad "official installer: $($_.Exception.Message)" }
     Update-SessionPath
-    if (-not ((Test-Command claude) -or (Test-Path $claudeExe))) {
+    $claudeVer = Get-ClaudeVersion
+    if (-not $claudeVer) {
         & winget install -e --id Anthropic.ClaudeCode --accept-source-agreements --accept-package-agreements --silent --disable-interactivity
         Update-SessionPath
+        $claudeVer = Get-ClaudeVersion
     }
-    if ((Test-Command claude) -or (Test-Path $claudeExe)) { Write-Ok 'Claude Code installed' } else { Add-Manual 'Claude Code could not be installed: see https://docs.claude.com/en/docs/claude-code/setup' }
+}
+if (Test-Path $claudeExe) { Add-ClaudeBinToUserPath }
+if ($claudeVer) {
+    Write-Ok "Claude Code runs ($claudeVer)"
+    if (-not (Test-Command claude)) { Write-Todo 'claude is not on PATH in this window yet: open a new PowerShell window' }
+} elseif ($CheckOnly) {
+    if (Test-Path $claudeExe) { Write-Todo "$claudeExe is there but does not run; would reinstall Claude Code" }
+    else { Write-Todo 'would install Claude Code (official installer, winget as fallback)' }
+} else {
+    Add-Manual 'Claude Code could not be installed or does not run (claude --version failed): see https://docs.claude.com/en/docs/claude-code/setup'
 }
 
 # ---------------------------------------------------------------------------------------------------------------
