@@ -171,8 +171,8 @@ The last line, starting with `Done.`, means it worked.
 3. **Reload Open WebUI**: press F5 in the browser (desktop app: close its window and open the app again).
 4. Click **New Chat** and open the **model list**. In Open WebUI 0.14 it is inside the message box, left of the
    microphone, and shows the name of the selected model (on a new install often `nomic-embed-text:latest`, which
-   cannot chat); in older versions it is at the top left. Choose **VulnHunter 9B (RAG)**. Tip: click **Set as
-   default** at the bottom of the list, and every New Chat starts with this model.
+   cannot chat); in older versions it is at the top left. Choose **VulnHunter 9B (RAG)**. Tip: **Set as default**
+   (at the bottom of the list in 0.14) makes every New Chat start with this model.
 5. Open a file to check. To try one of our examples, type this into PowerShell; it opens the file in Notepad:
 
    ```text
@@ -238,7 +238,7 @@ set the Ollama option `num_gpu` to 0; checked with Open WebUI 0.6.43, 0.13.5 and
 
 The Open WebUI desktop app ([github.com/open-webui/desktop](https://github.com/open-webui/desktop)) runs Open WebUI on
 your PC without Docker. VulnHunter works with it too (tested with the desktop app 0.1.4 and Open WebUI 0.14.0). Steps
-1, 2, 5 and 6 stay the same; only Steps 3 and 4 change:
+1, 2, 5 and 6 stay the same; Steps 3 and 4 change, and one setting of the app must be switched off before Step 5:
 
 **Step 3 with the app.** Start the app and click **Get Started**. In the window *Set up your environment* leave
 *llama.cpp* switched off (VulnHunter uses Ollama) and click **Continue**. The app now installs Python and Open WebUI by
@@ -260,7 +260,14 @@ cd C:\rag
 
 The output is the same as in Step 4 and ends with `Done.` Then close the app window and open the app again: closing the
 window keeps the app running in the background, and opening it again refreshes the model list, which now shows the four
-VulnHunter models. Continue with Step 5.
+VulnHunter models.
+
+**Before Step 5 (no internet): switch off the app's automatic updates.** In the app open **Settings** (bottom left) →
+**Open WebUI** and switch **Auto-update** off. With Auto-update on, the app tries to update Open WebUI every time it
+starts; without internet that fails and Open WebUI does not start. (Tested: with Auto-update off the app started Open
+WebUI without internet in 20 seconds and VulnHunter answered.) If it already happened, connect to the internet, quit the
+app completely (click the arrow `^` near the clock, right-click the Open WebUI icon → **Quit Open WebUI Desktop**) and
+start it again: it repairs itself. Then switch Auto-update off. Continue with Step 5.
 
 ---
 
@@ -276,6 +283,7 @@ VulnHunter models. Continue with Step 5.
 | Step 4: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get the embeddings from Ollama, or the computer was too busy. Check the row above, then run the same command again; it continues where it stopped. |
 | Step 4: `WARNING: could not change the background task settings` | Everything else is done. Set these options by hand: [Appendix B](#appendix-b--setting-it-up-by-hand-without-the-script), step 2. |
 | Step 4: `can't open file '/rag/openwebui/setup_openwebui.py'`, or the helper container cannot reach Open WebUI | Run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` and then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'` (`open-webui` is the container name shown by `docker ps`). |
+| Desktop app: an error appears instead of Open WebUI after the app was started without internet | The app tried to update Open WebUI. Connect to the internet, quit the app completely (arrow `^` near the clock → right-click the Open WebUI icon → **Quit Open WebUI Desktop**) and start it again; then switch **Auto-update** off ([desktop app section](#using-the-open-webui-desktop-app-instead-of-docker)). |
 | The VulnHunter models are not in the model list | Reload the page: F5 in the browser (desktop app: close its window and open the app again). Still missing? Run the Step 4 command again and check that it ends with `Done.` |
 | No answer after 10 minutes on a PC without a GPU | Answers on a CPU take 5–7 minutes for a file of 20–50 lines, longer for long files. Close other heavy programs. For faster answers choose **VulnHunter 4B (RAG)**. |
 | The answer stops in the middle, has no **Findings** part, or repeats a finding | The answer length limit was reached because the model kept thinking aloud ("Wait, ...") or repeated itself. Findings written before that are valid. Start a New Chat and paste the code again. |
