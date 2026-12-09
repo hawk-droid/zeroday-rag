@@ -34,7 +34,7 @@ You need a Windows PC with:
 | What | How to check |
 |---|---|
 | **16 GB of RAM** (8 GB is enough if you use only the smaller 4B model) | *Settings → System → About* |
-| About **12 GB of free disk space** | File Explorer → *This PC* |
+| About **20 GB of free disk space** (the AI models take about 10 GB, Open WebUI about 6 GB) | File Explorer → *This PC* |
 | **Ollama**, installed and running ([ollama.com/download](https://ollama.com/download)) | a llama icon near the clock |
 | **Docker Desktop**, installed and running ([docker.com](https://www.docker.com/products/docker-desktop/)); or the Open WebUI desktop app instead ([see here](#using-the-open-webui-desktop-app-instead-of-docker)) | a whale icon near the clock; Docker Desktop shows "Engine running" |
 | The file **`rag.zip`** from this project, in your **Downloads** folder | |
@@ -168,8 +168,11 @@ The last line, starting with `Done.`, means it worked.
 2. **Run the Step 4 command once more** in the same PowerShell window (press the up arrow key until it appears,
    then Enter). It takes about 30 seconds and uploads nothing; it makes sure VulnHunter's search settings are active,
    in case another project was set up in the same Open WebUI after VulnHunter.
-3. In the browser, **reload Open WebUI** (press F5).
-4. Click **New Chat**. At the top left, open the model list and choose **VulnHunter 9B (RAG)**.
+3. **Reload Open WebUI**: press F5 in the browser (desktop app: close its window and open the app again).
+4. Click **New Chat** and open the **model list**. In Open WebUI 0.14 it is inside the message box, left of the
+   microphone, and shows the name of the selected model (on a new install often `nomic-embed-text:latest`, which
+   cannot chat); in older versions it is at the top left. Choose **VulnHunter 9B (RAG)**. Tip: **Set as default**
+   (at the bottom of the list in 0.14) makes every New Chat start with this model.
 5. Open a file to check. To try one of our examples, type this into PowerShell; it opens the file in Notepad:
 
    ```text
@@ -211,7 +214,7 @@ When you are done, you can switch the internet on again.
 ## Step 6 — Choose the model: 9B or 4B, GPU or CPU
 
 Step 4 created four models. They all use the same knowledge base and instructions. To switch, choose another model
-in the model list at the top of a chat; nothing has to be installed or restarted.
+in the model list (Step 5); nothing has to be installed or restarted.
 
 | Model in Open WebUI | Runs on | Use it for |
 |---|---|---|
@@ -235,7 +238,7 @@ set the Ollama option `num_gpu` to 0; checked with Open WebUI 0.6.43, 0.13.5 and
 
 The Open WebUI desktop app ([github.com/open-webui/desktop](https://github.com/open-webui/desktop)) runs Open WebUI on
 your PC without Docker. VulnHunter works with it too (tested with the desktop app 0.1.4 and Open WebUI 0.14.0). Steps
-1, 2, 5 and 6 stay the same; only Steps 3 and 4 change:
+1, 2, 5 and 6 stay the same; Steps 3 and 4 change, and one setting of the app must be switched off before Step 5:
 
 **Step 3 with the app.** Start the app and click **Get Started**. In the window *Set up your environment* leave
 *llama.cpp* switched off (VulnHunter uses Ollama) and click **Continue**. The app now installs Python and Open WebUI by
@@ -255,8 +258,16 @@ cd C:\rag
 & "$env:APPDATA\open-webui\python\python.exe" .\openwebui\setup_openwebui.py --url http://127.0.0.1:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'
 ```
 
-The output is the same as in Step 4 and ends with `Done.` Then close the app window and open the app again, so that the
-model list shows the four VulnHunter models, and continue with Step 5.
+The output is the same as in Step 4 and ends with `Done.` Then close the app window and open the app again: closing the
+window keeps the app running in the background, and opening it again refreshes the model list, which now shows the four
+VulnHunter models.
+
+**Before Step 5 (no internet): switch off the app's automatic updates.** In the app open **Settings** (bottom left) →
+**Open WebUI** and switch **Auto-update** off. With Auto-update on, the app tries to update Open WebUI every time it
+starts; without internet that fails and Open WebUI does not start. (Tested: with Auto-update off the app started Open
+WebUI without internet in 20 seconds and VulnHunter answered.) If it already happened, connect to the internet, quit the
+app completely (click the arrow `^` near the clock, right-click the Open WebUI icon → **Quit Open WebUI Desktop**) and
+start it again: it repairs itself. Then switch Auto-update off. Continue with Step 5.
 
 ---
 
@@ -272,7 +283,8 @@ model list shows the four VulnHunter models, and continue with Step 5.
 | Step 4: `Uploading ... failed` or `did not answer within ... s` | Open WebUI could not get the embeddings from Ollama, or the computer was too busy. Check the row above, then run the same command again; it continues where it stopped. |
 | Step 4: `WARNING: could not change the background task settings` | Everything else is done. Set these options by hand: [Appendix B](#appendix-b--setting-it-up-by-hand-without-the-script), step 2. |
 | Step 4: `can't open file '/rag/openwebui/setup_openwebui.py'`, or the helper container cannot reach Open WebUI | Run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` and then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'` (`open-webui` is the container name shown by `docker ps`). |
-| The VulnHunter models are not in the model list | Reload the page (F5). Still missing? Run the Step 4 command again and check that it ends with `Done.` |
+| Desktop app: an error appears instead of Open WebUI after the app was started without internet | The app tried to update Open WebUI. Connect to the internet, quit the app completely (arrow `^` near the clock → right-click the Open WebUI icon → **Quit Open WebUI Desktop**) and start it again; then switch **Auto-update** off ([desktop app section](#using-the-open-webui-desktop-app-instead-of-docker)). |
+| The VulnHunter models are not in the model list | Reload the page: F5 in the browser (desktop app: close its window and open the app again). Still missing? Run the Step 4 command again and check that it ends with `Done.` |
 | No answer after 10 minutes on a PC without a GPU | Answers on a CPU take 5–7 minutes for a file of 20–50 lines, longer for long files. Close other heavy programs. For faster answers choose **VulnHunter 4B (RAG)**. |
 | The answer stops in the middle, has no **Findings** part, or repeats a finding | The answer length limit was reached because the model kept thinking aloud ("Wait, ...") or repeated itself. Findings written before that are valid. Start a New Chat and paste the code again. |
 | The answer ends with an error such as `prediction aborted, token repeat limit reached` | Ollama stopped the model because it repeated itself (rare: 1 of 116 answers in our last full test). Start a New Chat and ask again. |
@@ -447,32 +459,44 @@ guide). Read the quoted code line and the stated check before trusting a finding
 
 ## Appendix D — Measured quality and speed
 
-All test programs were written for this project (`src/eval/` in the repository). Each one re-creates the *pattern* of
-a real vulnerability class in new code, so the bug is in no database: the same situation as a zero-day test. Clean
-programs (correct code that looks similar) measure false alarms. A vulnerability counts as found only if the
-**Findings** part names the right CWE **and** points at the vulnerable line.
+All test programs were written for this project (`src/eval/` in the repository; hold-out 7 is kept outside it, see
+below). Each one re-creates the *pattern* of a real vulnerability class in new code, so the bug is in no database: the
+same situation as a zero-day test. Clean programs (correct code that looks similar) measure false alarms. A
+vulnerability counts as found only if the **Findings** part names the right CWE **and** points at the vulnerable line.
 
 | Test | Files | **VulnHunter 9B (RAG)** | VulnHunter 4B (RAG) |
 |---|---|---|---|
-| **Blind** hold-out 6 ¹ ² | 9 vulnerable + 4 clean | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
-| Hold-outs 3, 4, 5 ¹ ³ | 24 vulnerable + 9 clean | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
-| All our test files, real Open WebUI 0.14.0 on a 16 GB NVIDIA GPU ⁴ | 86 vulnerable + 30 clean | **68/86** found, false alarm on 13/30 clean | 64/86 found, false alarm on 26/30 clean |
-| **CPU only**, real Open WebUI: the 3 `examples/` + 2 hold-out files ⁵ | 5 vulnerable | 4/5 found (6-core laptop; also 4/5 on a 4-core cloud machine) | 4/5 found (4-core cloud machine) |
+| **Blind** hold-out 7, real Open WebUI 0.14.0 ¹ | 10 vulnerable + 4 clean | **6/10** found, false alarm on 2/4 clean | 5/10 found, false alarm on 4/4 clean |
+| **Blind** hold-out 6 ² ³ | 9 vulnerable + 4 clean | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
+| Hold-outs 3, 4, 5 ² ⁴ | 24 vulnerable + 9 clean | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
+| All 9 test sets of the repository (hold-outs 1–6 included), real Open WebUI 0.14.0, two runs ⁵ | 86 vulnerable + 30 clean | **63–68/86** found, false alarm on 13–18/30 clean | 63–64/86 found, false alarm on 25–26/30 clean |
+| **CPU only**, real Open WebUI: the 3 `examples/` + 2 hold-out files ⁶ | 5 vulnerable | 4/5 found (6-core laptop; also 4/5 on a 4-core cloud machine) | 4/5 found (4-core cloud machine) |
 
-¹ Measured by sending exactly what Open WebUI sends (system prompt, RAG template, six retrieved knowledge pieces, same
+¹ Hold-out 7 was written by the team and frozen before the last round of experiments (December 2026); nothing was tuned
+on it, and each model ran on it once, through the Open WebUI chat with exactly the Step 4 setup (16 GB NVIDIA GPU).
+Unlike the older sets, its file names give no hint whether a file is vulnerable. It is kept outside this repository so
+that it can stay blind for later checks. The 9B model found the server-side template injection, the SQL injection
+through a `LIKE` filter, the `XMLDecoder` deserialization, the PHP `include` path traversal, the shell injection
+through a file name and the XSS behind a blocklist; it missed a missing authorization check, a zip-slip check that
+rejected only absolute paths, a double `free` (reported as a heap overflow) and an off-by-one write (its candidate
+list marked the copy into the buffer as REAL, but the Findings part said no vulnerability).
+² Measured by sending exactly what Open WebUI sends (system prompt, RAG template, six retrieved knowledge pieces, same
 parameters) directly to Ollama, so that many files could be run automatically.
-² Hold-out 6 was written and committed before it was run, nothing was tuned on it, and each model ran on it once.
+³ Hold-out 6 was written and committed before it was run, nothing was tuned on it, and each model ran on it once.
 The 9B model found the missing ownership check (IDOR), the reflected XSS, SSRF, XXE, tar path traversal and the
 signed-length overflow; it missed the weak `Math.random()` reset token (its answer ran out of length while it
 reasoned), the webhook signature that is checked only when the header is present, and named the Heartbleed-style
 over-read in one C file with an overflow CWE.
-³ Hold-outs 3–5 were written before any tuning of the chat and were never used to change the knowledge base, but they
+⁴ Hold-outs 3–5 were written before any tuning of the chat and were never used to change the knowledge base, but they
 were used to choose between chat variants (prompt wording, a 3-finding limit, Ollama's repeat penalty, a prompt line
 against "thinking aloud" — all rejected), so they are not blind.
-⁴ All 9 labelled sets of the repository, pasted through the Open WebUI chat API with exactly the Step 4 setup
-(December 2026). All of these files were used at some point while the system was built, so this row is not blind; it
-is our largest measurement with the real interface.
-⁵ `invoices.py` (a PDF download that checks the login but not the owner of the invoice) was missed by both models.
+⁵ All 9 labelled sets of the repository, pasted through the Open WebUI chat API with exactly the Step 4 setup (16 GB
+NVIDIA GPU, December 2026), twice, each time on a freshly set-up Open WebUI. The two runs differ by up to 5 files: the
+model's answers vary from run to run. All of these files were used at some point while the system was built, so this
+row is not blind; it is our largest measurement with the real interface. Giving the model 10 instead of 6 knowledge
+pieces (Top K 10) was also tried on these files: the 9B model found 72/86 (false alarms 19/30), but the 4B model did
+not improve (63/86, more answers without findings); the setting is shared by both models, so it stays at 6.
+⁶ `invoices.py` (a PDF download that checks the login but not the owner of the invoice) was missed by both models.
 Together, hold-outs 3–6: the 9B model found **26 of 33** vulnerabilities with false alarms on 8 of 13 clean files; the
 4B model 19 of 33 with 10 of 13. The test sets are small, so each number is uncertain by about ±15 points, and the same
 model gives slightly different answers on another run or another computer.
@@ -483,9 +507,9 @@ What this means in practice:
   bypass, prototype pollution, Heartbleed-style length trust, integer and signedness bugs before `memcpy`.
 - It struggles with bugs that need several functions or long files to understand, and with *missing* logic (an
   ownership check that is not there, a signature that is checked only sometimes).
-- False alarms are the main weakness: correct code that *looks* dangerous is sometimes reported, much less often with
-  the 9B model than with the 4B model. Read the "Candidates reviewed" list and the quoted check before trusting a
-  finding.
+- False alarms are the main weakness: correct code that *looks* dangerous is often reported (by the 9B model on about
+  half of our clean files, by the 4B model on most of them). Read the "Candidates reviewed" list and the quoted check
+  before trusting a finding.
 - The RAG is what makes a small model useful: in our model comparison the 4B models without the RAG usually spotted
   the bug but named the right CWE in only 2–3 of 7 files, with the RAG in 7 of 7. Adding knowledge for the patterns it
   missed (escaping that does not fit the context, URL checks that look only at the scheme, weak random tokens in Go)
@@ -497,8 +521,8 @@ Speed (Ollama 0.40, files of 18–54 lines):
 | Step | NVIDIA GPU, 16 GB (desktop RTX 4060 Ti) | NVIDIA GPU, 6 GB (laptop GTX 1660 Ti) | CPU only: 6-core laptop (i7-9750H) | CPU only: 4-core cloud machine |
 |---|---|---|---|---|
 | Step 4: embedding the knowledge base (once) | 0.5–2 min | about 5 min | about 9.5 min | 10–11 min |
-| Answer of **VulnHunter 9B (RAG)** | first words 5–31 s, complete 21–45 s (whole model on the GPU; 12 answers) | first words ~1 min, complete 1.3–3.3 min (about half of the model fits on this GPU) | first words ~3 min, complete 4.6–6.8 min | complete 4–17 min |
-| Answer of VulnHunter 4B (RAG) | complete 17–36 s | 30–60 s | first words 1.3–1.7 min, complete 2.5–6 min | complete 1.8–5.4 min |
+| Answer of **VulnHunter 9B (RAG)** | complete 7–56 s, median 28 s (98 answers; whole model on the GPU); first words 5–31 s (12 answers) | first words ~1 min, complete 1.3–3.3 min (about half of the model fits on this GPU) | first words ~3 min, complete 4.6–6.8 min | complete 4–17 min |
+| Answer of VulnHunter 4B (RAG) | complete 5–34 s, median 16 s (98 answers) | 30–60 s | first words 1.3–1.7 min, complete 2.5–6 min | complete 1.8–5.4 min |
 
 ---
 
