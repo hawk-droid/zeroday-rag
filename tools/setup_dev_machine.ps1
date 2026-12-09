@@ -31,7 +31,7 @@ $script:needReboot = $false
 $script:manual = New-Object System.Collections.ArrayList
 $RepoDir = Join-Path $HOME 'zeroday-rag'
 $NotesDir = Join-Path $HOME 'zeroday-rag-notes'
-$Models = @('qwen3.5:9b', 'nomic-embed-text', 'qwen3.5:4b-q4_K_M')
+$Models = @('qwen3.5:9b', 'nomic-embed-text')
 $Images = @('ghcr.io/open-webui/open-webui:main', 'python:3.12-slim')
 $OllamaUrl = 'http://127.0.0.1:11434'
 
