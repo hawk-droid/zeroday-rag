@@ -56,12 +56,14 @@ details in [TUTORIAL.md, Appendix D](TUTORIAL.md#appendix-d--measured-quality-an
 
 | Test | **VulnHunter 9B (RAG)**, `qwen3.5:9b` (default) | VulnHunter 4B (RAG), `qwen3.5:4b-q4_K_M` |
 |---|---|---|
+| **Blind** hold-out 7 (10 vulnerable + 4 clean; real Open WebUI; frozen before the last experiments, nothing tuned on it, run once) | **6/10** found, false alarm on 2/4 clean | 5/10 found, false alarm on 4/4 clean |
 | **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean | 5/9 found, false alarm on 4/4 clean |
 | Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL Appendix D) | **20/24** found, false alarm on 7/9 clean | 14/24 found, false alarm on 6/9 clean |
+| All 9 test sets of the repository (86 vulnerable + 30 clean; real Open WebUI, two runs; not blind) | **63–68/86** found, false alarm on 13–18/30 clean | 63–64/86 found, false alarm on 25–26/30 clean |
 | CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | 4/5 found | 4/5 found |
 | Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | 3/3 found | — |
-| Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min | first words ~1.5 min, complete 2–4 min |
-| Time per answer, NVIDIA GPU with 16 GB (desktop RTX 4060 Ti) | first words 5–31 s, complete 21–45 s | complete 36 s (one answer) |
+| Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min | first words 1.3–1.7 min, complete 2.5–6 min |
+| Time per answer, NVIDIA GPU with 16 GB (desktop RTX 4060 Ti) | complete 7–56 s (median 28 s), first words 5–31 s | complete 5–34 s (median 16 s) |
 | Time per answer, NVIDIA GPU (laptop GTX 1660 Ti, 6 GB) | first words ~1 min, complete 1.3–3.3 min (half of the model fits on this GPU) | 30–60 s |
 
 A detection counts only if the **Findings** part names the right CWE and points at the vulnerable line. The system
