@@ -8,7 +8,7 @@ Group project, Gazi University, Department of Computer Engineering, Fall 2026.
 | | |
 |---|---|
 | **Group** | **12** |
-| **Members** | Toprak Şahin — 23118080786 — CENG367 Scripting Languages<br>Ilgaz Dönmez — 21118080805 — CENG367 Scripting Languages<br>Okan Özkardeş — 23118080782 — CENG472 Secure Coding |
+| **Members** | Toprak Şahin — 23118080786 — CENG367 Scripting Languages<br>Hasan Ilgaz Dönmez — 21118080805 — CENG367 Scripting Languages<br>Okan Özkardeş — 23118080782 — CENG472 Secure Coding |
 | **License** | [MIT](LICENSE) (code); third-party data under its own terms, see [DATA_SOURCES.md](DATA_SOURCES.md) |
 
 ## Deliverable
