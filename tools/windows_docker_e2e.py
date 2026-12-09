@@ -6,12 +6,10 @@ ADMIN_EMAIL / ADMIN_PASSWORD are replaced:
   Docker (the tutorial's command), create the admin account, run the setup command (Step 4) twice; the second run
   must find 16/16 files.
   Part 2, offline: asks you to disconnect the network (Wi-Fi off / cable out) and waits until the PC is offline,
-  restarts the Open WebUI container (like a reboot), runs the setup command again (as Part 2 says), then asks the
-  models about the examples through the chat API (code pasted, answer streamed): "VulnHunter 9B (RAG)" about all
-  three, and once each "VulnHunter 9B (RAG, CPU only)", "VulnHunter 4B (RAG, CPU only)" and "VulnHunter 4B (RAG)".
-  A CPU-only answer must have 0% of the model on the GPU, and the next answer of the same model with the normal
-  preset must be back on the GPU (when the PC has an NVIDIA GPU). It records the time to the first text and to the
-  full answer and how much of the model was on the GPU.
+  restarts the Open WebUI container (like a reboot), runs the setup command again (as Part 2 says), then asks
+  "VulnHunter 9B (RAG)" about the three examples through the chat API (code pasted, answer streamed). When the PC
+  has an NVIDIA GPU, the model must run on it. It records the time to the first text and to the full answer and
+  how much of the model was on the GPU.
 Ollama and Docker Desktop are used with their default settings: nothing is set up that the instructor's PC would
 not have. The report goes to %USERPROFILE%\\vulnhunter-e2e\\<date-time>\\report.md (+ answers and logs); the
 exit code is 0 only if every check passed.
@@ -20,8 +18,7 @@ Usage (normal PowerShell window in the repository folder; Docker Desktop and Oll
     uv run python tools\\windows_docker_e2e.py --fresh          # recommended on a test PC
     uv run python tools\\windows_docker_e2e.py --from-github    # test the public rag.zip instead of this checkout's
 Options: --fresh deletes C:\\rag (only if it is a VulnHunter package) and the container and volume "open-webui"
-first; --skip-offline runs Part 2 online; --quick asks only "VulnHunter 9B (RAG)" about the three examples (no
-CPU-only answers, which take minutes each); --dry-run only prints the tutorial commands that would run.
+first; --skip-offline runs Part 2 online; --dry-run only prints the tutorial commands that would run.
 Developer check of the chat part against a running Open WebUI:
     --chat-only http://localhost:8096 --email E --password-file F --examples-dir examples
 """
@@ -56,18 +53,7 @@ CONTAINER = "open-webui"
 ADMIN_EMAIL = "e2e-admin@example.com"
 EXAMPLES = [("sensor_gateway.c", "c"), ("backup_restore.py", "python"), ("invoice_render.js", "javascript")]
 LANGS = dict(EXAMPLES)
-PRESETS = {  # preset id -> (Ollama model, CPU only)
-    "vulnhunter-rag": ("qwen3.5:9b", False),
-    "vulnhunter-rag-cpu": ("qwen3.5:9b", True),
-    "vulnhunter-rag-4b": ("qwen3.5:4b-q4_K_M", False),
-    "vulnhunter-rag-4b-cpu": ("qwen3.5:4b-q4_K_M", True),
-}
-# order matters: each CPU-only answer is followed by an answer of the same model with the normal preset, which must
-# be back on the GPU (Ollama must not keep using a model it loaded for the CPU)
-RUNS = [("sensor_gateway.c", "vulnhunter-rag-cpu"), ("sensor_gateway.c", "vulnhunter-rag"),
-        ("backup_restore.py", "vulnhunter-rag"), ("invoice_render.js", "vulnhunter-rag"),
-        ("backup_restore.py", "vulnhunter-rag-4b-cpu"), ("invoice_render.js", "vulnhunter-rag-4b")]
-QUICK_RUNS = [(name, "vulnhunter-rag") for name, _ in EXAMPLES]
+MODEL_ID, BASE_MODEL = "vulnhunter-rag", "qwen3.5:9b"   # the preset of the setup script ("VulnHunter 9B (RAG)")
 BLOCK_KEYS = {  # which PowerShell block of TUTORIAL.md is which step (each key must occur in exactly one block)
     "unpack": "Expand-Archive",
     "pull": "ollama pull qwen3.5:9b",
@@ -235,16 +221,16 @@ def chat(url: str, token: str, model: str, prompt: str) -> dict:
             "sources": nsrc, "errors": errors, "answer": "".join(parts)}
 
 
-def ask_examples(url: str, token: str, examples_dir: Path, quick: bool, has_gpu: bool) -> list[dict]:
+def ask_examples(url: str, token: str, examples_dir: Path, has_gpu: bool) -> list[dict]:
     results = []
     # as the browser does on page load: Open WebUI 0.14 answers chats only for presets in its reloaded model list
     http_json(url + "/api/models", token=token, timeout=120)
-    for name, model in QUICK_RUNS if quick else RUNS:
+    model = MODEL_ID
+    for name, _ in EXAMPLES:
         code = (examples_dir / name).read_text(encoding="utf-8")
         prompt = f"Find the security vulnerabilities in this code ({name}):\n\n```{LANGS[name]}\n{code}\n```"
         say(f"    {name} with {model} ...")
-        base_model, cpu_only = PRESETS[model]
-        sampler = GpuSampler(base_model)
+        sampler = GpuSampler(BASE_MODEL)
         sampler.start()
         try:
             r = chat(url, token, model, prompt)
@@ -255,15 +241,8 @@ def ask_examples(url: str, token: str, examples_dir: Path, quick: bool, has_gpu:
         findings = r["answer"].split("## Findings", 1)[1] if "## Findings" in r["answer"] else ""
         checks = [("answer has a Findings part", bool(findings)), ("knowledge base used (sources)", r["sources"] > 0),
                   ("no stream error", not r["errors"])]
-        found = [(label, fn(findings)) for label, fn in CHECKS[name]]
-        if "4b" in model and len(found) > 1:
-            # the 4B model finds fewer vulnerabilities (TUTORIAL Appendix D): one of the expected ones is enough here
-            labels = " or ".join(label for label, _ in found)
-            found = [(labels, any(ok for _, ok in found))]
-        checks += found
-        if cpu_only:
-            checks.append(("ran on the CPU only (0% on the GPU)", bool(sampler.samples) and max(sampler.samples) == 0))
-        elif has_gpu:
+        checks += [(label, fn(findings)) for label, fn in CHECKS[name]]
+        if has_gpu:
             checks.append(("used the NVIDIA GPU", bool(sampler.samples) and max(sampler.samples) > 0))
         r.update(file=name, model=model, gpu=sampler.result(), checks=checks, ok=all(ok for _, ok in checks))
         say(f"      {name}: first text {r['first_s']}s, full answer {r['total_s']}s, model on GPU {r['gpu']}, "
@@ -322,8 +301,6 @@ def main() -> int:
     ap.add_argument("--fresh", action="store_true", help="delete C:\\rag and the open-webui container + volume first")
     ap.add_argument("--from-github", action="store_true", help="download the public rag.zip (as the instructor does)")
     ap.add_argument("--skip-offline", action="store_true", help="run Part 2 without disconnecting the network")
-    ap.add_argument("--quick", action="store_true",
-                    help="only 'VulnHunter 9B (RAG)' on the three examples (skip the CPU-only and 4B answers)")
     ap.add_argument("--dry-run", action="store_true", help="only print the tutorial commands that would run")
     ap.add_argument("--chat-only", metavar="URL", help="developer check: only the chat part, against this Open WebUI")
     ap.add_argument("--email", default=ADMIN_EMAIL)
@@ -339,7 +316,7 @@ def main() -> int:
         password = args.password_file.read_text(encoding="utf-8").strip()
         token = http_json(args.chat_only + "/api/v1/auths/signin", {"email": args.email, "password": password})["token"]
         env = environment() | {"Open WebUI": http_json(args.chat_only + "/api/version")["version"] + " (chat-only check)"}
-        answers = ask_examples(args.chat_only, token, args.examples_dir, args.quick, has_nvidia_gpu(env))
+        answers = ask_examples(args.chat_only, token, args.examples_dir, has_nvidia_gpu(env))
         return 0 if write_report(work, env, steps, answers, ["Chat part only (developer check)."]) else 1
 
     if platform.system() != "Windows":
@@ -420,19 +397,15 @@ def main() -> int:
         return finish(work, env, steps, [], notes)
 
     fill = {"ADMIN_EMAIL": ADMIN_EMAIL, "ADMIN_PASSWORD": password}
-    tags = [m["name"] for m in http_json(OLLAMA + "/api/tags").get("models", [])]
     for i in (1, 2):
         say(f"  [1.3] setup command, run {i}")
         rc, out, secs = run_ps_block(blocks["setup"], work / f"4_setup_{i}.log", fill)
-        need = ["[1b] background tasks:", "ready with 16 files"]
-        if i == 1:
-            need += ["preset 'VulnHunter 9B (RAG)' created (base qwen3.5:9b)",
-                     "preset 'VulnHunter 9B (RAG, CPU only)' created"]
-            if "qwen3.5:4b-q4_K_M" in tags:
-                need += ["preset 'VulnHunter 4B (RAG)' created", "preset 'VulnHunter 4B (RAG, CPU only)' created"]
+        need = ["[1b] background tasks:", "ready with 16 files", "preset 'VulnHunter 9B (RAG)' created (base qwen3.5:9b)"]
         if i == 2:
-            need = ["[1b] background tasks:", "16/16 files present"]
+            need = ["[1b] background tasks:", "16/16 files present", "preset 'VulnHunter 9B (RAG)' updated"]
         missing = [n for n in need if n not in out]
+        if out.count("model preset") != 1:  # exactly one model: "VulnHunter 9B (RAG)"
+            missing.append("exactly one 'model preset' line")
         good = rc == 0 and not missing and "ERROR" not in out
         steps.append((f"1.3 setup command (run {i})", good, secs, "; ".join(f"missing: {m}" for m in missing)))
         if i == 1 and not good:
@@ -469,7 +442,7 @@ def main() -> int:
 
     say("  [Part 2] the examples, pasted into chats with the VulnHunter models")
     token = http_json(OWUI + "/api/v1/auths/signin", {"email": ADMIN_EMAIL, "password": password})["token"]
-    answers = ask_examples(OWUI, token, RAG_DIR / "examples", args.quick, has_nvidia_gpu(env))
+    answers = ask_examples(OWUI, token, RAG_DIR / "examples", has_nvidia_gpu(env))
     if not args.skip_offline and is_online():
         notes.append("WARNING: the PC was online again at the end of Part 2.")
     return finish(work, env, steps, answers, notes, offline=not args.skip_offline)
