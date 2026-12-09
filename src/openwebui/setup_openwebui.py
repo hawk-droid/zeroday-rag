@@ -257,10 +257,7 @@ def configure(api: Api, ollama_url: str | None) -> None:
     template = (HERE / "rag_template.md").read_text(encoding="utf-8")
     settings = {
         "RAG_TEMPLATE": template,
-        # 10 knowledge pieces per answer: Open WebUI keeps the best 6 of each search query (TOP_K_RERANKER), then
-        # the best TOP_K of all queries. With 10 the right CWE card reaches the model more often (measured: more
-        # vulnerabilities found by the 9B model); the prompt still fits num_ctx 12288.
-        "TOP_K": 10,
+        "TOP_K": 6,
         "TOP_K_RERANKER": 6,
         "RELEVANCE_THRESHOLD": 0.0,
         "ENABLE_RAG_HYBRID_SEARCH": True,
@@ -273,14 +270,14 @@ def configure(api: Api, ollama_url: str | None) -> None:
         "CHUNK_OVERLAP": 150,
     }
     # Chunk sizes are in characters: a token splitter left by another setup would make chunks ~4x larger
-    # (10 of them would not fit the model's context). Older versions without the Markdown switch keep theirs.
+    # (6 of them would not fit the model's context). Older versions without the Markdown switch keep theirs.
     current = api.get("/api/v1/retrieval/config") or {}
     if "ENABLE_MARKDOWN_HEADER_TEXT_SPLITTER" in current or current.get("TEXT_SPLITTER") in ("token", "token_transformers"):
         settings["TEXT_SPLITTER"] = ""      # character splitter
     if "CHUNK_MIN_SIZE_TARGET" in current:
         settings["CHUNK_MIN_SIZE_TARGET"] = 0
     api.post("/api/v1/retrieval/config/update", settings)
-    print("[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 10, chunk 1600/150")
+    print("[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150")
 
 
 def configure_tasks(api: Api, query_mode: str) -> None:

@@ -37,7 +37,7 @@ used at analysis time.
   Apache path traversal, …), source→sink guides for C/C++, Python, Java, PHP, JavaScript and Go, and an audit
   methodology — delivered as 16 Markdown files for Open WebUI Knowledge.
 - **Embedding and retrieval:** Ollama `nomic-embed-text` (with search prefixes), hybrid search (vectors + BM25),
-  Top-K 10, Markdown-header chunking, and a query template that turns pasted code into security search queries.
+  Top-K 6, Markdown-header chunking, and a query template that turns pasted code into security search queries.
 - **Model preset "VulnHunter 9B (RAG)":** base model + system prompt + knowledge + parameters. The model first reviews
   every suspicious spot (REAL / NOT REAL with the check that does or does not stop the attack), then reports each
   real vulnerability with CWE, line, source → sink, root cause, attack scenario, similar CVE pattern, fix and
@@ -53,17 +53,17 @@ used at analysis time.
 Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
 details in [TUTORIAL.md, Appendix D](TUTORIAL.md#appendix-d--measured-quality-and-speed) and [`src/eval/`](src/eval).
 
-| Test | **VulnHunter 9B (RAG)**, `qwen3.5:9b`, as delivered (10 knowledge pieces per question) | Earlier setting (6 pieces) |
-|---|---|---|
-| **Blind** hold-out 7 (10 vulnerable + 4 clean; real Open WebUI; frozen before the last experiments, nothing tuned on it) | **7/10** found, false alarm on 2/4 clean | 6/10 found, false alarm on 2/4 clean |
-| All 9 test sets of the repository (86 vulnerable + 30 clean; real Open WebUI; not blind) | **72/86** found, false alarm on 19/30 clean (one run) | 63–68/86 found, false alarm on 13–18/30 clean (two runs) |
-| **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | – | 6/9 found, false alarm on 1/4 clean |
-| Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL Appendix D) | – | 20/24 found, false alarm on 7/9 clean |
-| CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | – | 4/5 found |
-| Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | – | 3/3 found |
-| Time per answer, NVIDIA GPU with 16 GB (desktop RTX 4060 Ti; whole model on the GPU) | complete 9–55 s (median 25 s) | complete 7–56 s (median 28 s), first words 5–31 s |
-| Time per answer, NVIDIA GPU with 6 GB (laptop GTX 1660 Ti; half of the model fits) | – | first words ~1 min, complete 1.3–3.3 min |
-| Time per answer, CPU only (6-core laptop, files of 18–54 lines) | about 15–20 s more than with 6 pieces | first words ~3 min, complete 4.6–6.8 min |
+| Test | **VulnHunter 9B (RAG)**, `qwen3.5:9b` |
+|---|---|
+| **Blind** hold-out 7 (10 vulnerable + 4 clean; real Open WebUI; frozen before the last experiments, nothing tuned on it) | **6/10** found, false alarm on 2/4 clean |
+| **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean |
+| Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL Appendix D) | **20/24** found, false alarm on 7/9 clean |
+| All 9 test sets of the repository (86 vulnerable + 30 clean; real Open WebUI, two runs; not blind) | **63–68/86** found, false alarm on 13–18/30 clean |
+| CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | 4/5 found |
+| Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | 3/3 found |
+| Time per answer, NVIDIA GPU with 16 GB (desktop RTX 4060 Ti; whole model on the GPU) | complete 7–56 s (median 28 s), first words 5–31 s |
+| Time per answer, NVIDIA GPU with 6 GB (laptop GTX 1660 Ti; half of the model fits) | first words ~1 min, complete 1.3–3.3 min |
+| Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min |
 
 The smaller `qwen3.5:4b-q4_K_M` was evaluated in the same way and is **not delivered**: 5/10 on hold-out 7 with false
 alarms on 4/4 clean files, 5/9 on hold-out 6 (4/4), 63–64/86 on all 9 sets (false alarms on 25–26/30).

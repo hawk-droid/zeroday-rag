@@ -133,7 +133,7 @@ For example, with the email `admin@example.com` and the password `MyPass#2026`, 
 [0/3] Open WebUI 0.14.0 at http://host.docker.internal:3000
       Ollama at http://host.docker.internal:11434: qwen3.5:9b and nomic-embed-text found
 [0b] your previous Open WebUI settings were saved to openwebui/settings_before_vulnhunter.json (undo with --restore)
-[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 10, chunk 1600/150
+[1/3] retrieval settings: Ollama nomic-embed-text, hybrid search, Top-K 6, chunk 1600/150
 [1b] background tasks: title/tags/follow-ups off; retrieval query generation: security
       uploading 16 files; Ollama embeds every chunk (0.5-5 min with a GPU, about 10 min on a CPU)
       uploaded 1/16: cve-case-studies.md (3s)
@@ -293,7 +293,7 @@ start it again: it repairs itself. Then switch Auto-update off. Continue with St
 **What happens when you ask a question.** Open WebUI first turns your code into a few security search queries (for
 example "SQL injection string concatenation Java"), using the model and the template in
 `openwebui/query_template.md`. It searches the VulnHunter knowledge base with these queries, using hybrid search
-(vector similarity plus BM25 keyword search), and gives the 10 best-matching pieces of knowledge to the model together
+(vector similarity plus BM25 keyword search), and gives the 6 best-matching pieces of knowledge to the model together
 with your code (template: `openwebui/rag_template.md`). The model follows the instructions in
 `openwebui/system_prompt.md`: list every suspicious spot, decide REAL or NOT REAL, then report the real ones.
 
@@ -345,7 +345,7 @@ when Open WebUI runs in Docker, `http://localhost:11434` when it runs directly o
    - Embedding Model Engine: **Ollama**; URL: the Ollama address above; Embedding Model: **`nomic-embed-text`**
      (if your version shows *Query Prefix* / *Content Prefix*, set `search_query: ` and `search_document: `)
    - **Hybrid Search: On**; Reranking Model: **leave empty** (an empty reranker needs no download, so it works offline)
-   - Top K: **10**; Relevance threshold: **0** (if your version also has *Top K Reranker*: **6**)
+   - Top K: **6**; Relevance threshold: **0** (if your version also has *Top K Reranker*: **6**)
    - Text splitter: **Character** (not Token), **Markdown Header Text Splitter: On** (if your version has this
      switch), Chunk Size **1600**, Chunk Overlap **150**
    - RAG Template: paste the content of `openwebui/rag_template.md` → **Save**
@@ -377,11 +377,11 @@ The three programs in `examples/` are small original services, each with a vulne
 gateway whose packet parser trusts a length field (the Heartbleed pattern), a backup-restore endpoint (archive
 extraction plus a shell command) and an invoice preview that builds an EJS template from user input.
 
-The answers below are real. They were made **on the CPU only** (no GPU) with the earlier setting of 6 knowledge pieces
-(see Appendix D): a fresh Open WebUI 0.13.5 set up with Step 4, model **VulnHunter 9B (RAG)**, Ollama on a 6-core
-laptop CPU (Intel i7-9750H; the GPU was switched off in Ollama to measure the slowest case). Each file was pasted as
-"Find the security vulnerabilities in this code (backup_restore.py):" followed by the code. All three answers,
-unedited, are in `examples/output/openwebui_cpu_answers.md`.
+The answers below are real. They were made **on the CPU only** (no GPU): a fresh Open WebUI 0.13.5 set up with Step 4,
+model **VulnHunter 9B (RAG)**, Ollama on a 6-core laptop CPU (Intel i7-9750H; the GPU was switched off in Ollama to
+measure the slowest case). Each file was pasted as "Find the security vulnerabilities in this code
+(backup_restore.py):" followed by the code. All three answers, unedited, are in
+`examples/output/openwebui_cpu_answers.md`.
 
 | File | Bug in the code | What the answer reported | First words / full answer |
 |---|---|---|---|
@@ -455,32 +455,28 @@ below). Each one re-creates the *pattern* of a real vulnerability class in new c
 same situation as a zero-day test. Clean programs (correct code that looks similar) measure false alarms. A
 vulnerability counts as found only if the **Findings** part names the right CWE **and** points at the vulnerable line.
 
-VulnHunter gives the model the **10** best-matching knowledge pieces per question (Step 4 sets *Top K* to 10). Until
-the last round of tests it gave 6; the right column shows those earlier results.
+| Test | Files | **VulnHunter 9B (RAG)** |
+|---|---|---|
+| **Blind** hold-out 7, real Open WebUI 0.14.0 ¹ | 10 vulnerable + 4 clean | **6/10** found, false alarm on 2/4 clean |
+| **Blind** hold-out 6 ² ³ | 9 vulnerable + 4 clean | **6/9** found, false alarm on 1/4 clean |
+| Hold-outs 3, 4, 5 ² ⁴ | 24 vulnerable + 9 clean | **20/24** found, false alarm on 7/9 clean |
+| All 9 test sets of the repository (hold-outs 1–6 included), real Open WebUI 0.14.0, two runs ⁵ | 86 vulnerable + 30 clean | **63–68/86** found, false alarm on 13–18/30 clean |
+| **CPU only**, real Open WebUI: the 3 `examples/` + 2 hold-out files ⁶ | 5 vulnerable | 4/5 found (6-core laptop; also 4/5 on a 4-core cloud machine) |
 
-| Test | Files | **VulnHunter 9B (RAG), as delivered (10 pieces)** | Earlier setting (6 pieces) |
-|---|---|---|---|
-| **Blind** hold-out 7, real Open WebUI 0.14.0 ¹ | 10 vulnerable + 4 clean | **7/10** found, false alarm on 2/4 clean | 6/10 found, false alarm on 2/4 clean |
-| All 9 test sets of the repository (hold-outs 1–6 included), real Open WebUI 0.14.0 ⁵ | 86 vulnerable + 30 clean | **72/86** found, false alarm on 19/30 clean (one run) | 63–68/86 found, false alarm on 13–18/30 clean (two runs) |
-| **Blind** hold-out 6 ² ³ | 9 vulnerable + 4 clean | – | 6/9 found, false alarm on 1/4 clean |
-| Hold-outs 3, 4, 5 ² ⁴ | 24 vulnerable + 9 clean | – | 20/24 found, false alarm on 7/9 clean |
-| **CPU only**, real Open WebUI: the 3 `examples/` + 2 hold-out files ⁶ | 5 vulnerable | – | 4/5 found (6-core laptop; also 4/5 on a 4-core cloud machine) |
-
-**The smaller model, tested in the same way and not delivered:** `qwen3.5:4b-q4_K_M` (6 pieces) found 5/10 on
-hold-out 7 with false alarms on 4/4 clean files, 5/9 on hold-out 6 (4/4), 14/24 on hold-outs 3–5 (6/9) and 63–64/86
-on all 9 sets (false alarms on 25–26/30); 10 pieces did not help it (63/86). It is 2–3 times faster on a CPU, but it
-reports a vulnerability in almost every clean file, so only the 9B model is delivered.
+**The smaller model, tested in the same way and not delivered:** `qwen3.5:4b-q4_K_M` found 5/10 on hold-out 7 with
+false alarms on 4/4 clean files, 5/9 on hold-out 6 (4/4), 14/24 on hold-outs 3–5 (6/9) and 63–64/86 on all 9 sets
+(false alarms on 25–26/30). It is 2–3 times faster on a CPU, but it reports a vulnerability in almost every clean file,
+so only the 9B model is delivered.
 
 ¹ Hold-out 7 was written by the team and frozen before the last round of experiments (December 2026); nothing was tuned
-on it. Unlike the older sets, its file names give no hint whether a file is vulnerable. It is kept outside this
-repository so that it can stay blind for later checks. It was run once with each setting, through the Open WebUI chat
-with exactly the Step 4 setup (16 GB NVIDIA GPU); the rule for switching to 10 pieces was written down before the run
-with 10. With 10 pieces the model found the SQL injection through a `LIKE` filter, a zip-slip check that rejected only
-absolute paths, the `XMLDecoder` deserialization, the shell injection through a file name, a missing authorization
-check, the XSS behind a blocklist and an off-by-one write (named as a buffer overflow). It missed a double `free` and a
-PHP `include` path traversal (both answers ran out of length while the model reasoned) and a server-side template
-injection ("No vulnerability found"); the run with 6 pieces had found these two web bugs but missed the authorization
-check, the zip-slip check and the off-by-one write.
+on it. Each model ran on it once with exactly the Step 4 setup, through the Open WebUI chat (16 GB NVIDIA GPU); one more
+run of the 9B model, with a candidate setting that was not adopted, is described in note ⁵. Unlike the older sets, its
+file names give no hint whether a file is vulnerable. It is kept outside this repository so that it can stay blind
+for later checks. The 9B model found the server-side template injection, the SQL injection through a `LIKE` filter,
+the `XMLDecoder` deserialization, the PHP `include` path traversal, the shell injection through a file name and the
+XSS behind a blocklist; it missed a missing authorization check, a zip-slip check that rejected only absolute paths, a
+double `free` (reported as a heap overflow) and an off-by-one write (its candidate list marked the copy into the
+buffer as REAL, but the Findings part said no vulnerability).
 ² Measured by sending exactly what Open WebUI sends (system prompt, RAG template, six retrieved knowledge pieces, same
 parameters) directly to Ollama, so that many files could be run automatically.
 ³ Hold-out 6 was written and committed before it was run, nothing was tuned on it, and each model ran on it once.
@@ -492,17 +488,16 @@ over-read in one C file with an overflow CWE.
 were used to choose between chat variants (prompt wording, a 3-finding limit, Ollama's repeat penalty, a prompt line
 against "thinking aloud" — all rejected), so they are not blind.
 ⁵ All 9 labelled sets of the repository, pasted through the Open WebUI chat API with exactly the Step 4 setup (16 GB
-NVIDIA GPU, December 2026), each time on a freshly set-up Open WebUI: twice with 6 pieces, once with 10. The two runs
-with 6 pieces differ by up to 5 files: the model's answers vary from run to run. All of these files were used at some
-point while the system was built, so this row is not blind; it is our largest measurement with the real interface.
-Why 10 pieces help: Open WebUI searches with several queries per question and keeps the best-scoring pieces of all of
-them; with 6, the card of a less obvious weakness (such as a missing authorization check) was often pushed out by
-pieces found through an API name. With the model's own queries the right CWE card reached the model for 61 of the 86
-files with 10 pieces and for 50 with 6. The switch to 10 had to pass rules written down before these measurements,
-here and then on hold-out 7.
+NVIDIA GPU, December 2026), twice, each time on a freshly set-up Open WebUI. The two runs differ by up to 5 files: the
+model's answers vary from run to run. All of these files were used at some point while the system was built, so this
+row is not blind; it is our largest measurement with the real interface. Giving the model 10 instead of 6 knowledge
+pieces (Top K 10) was also tried: the 9B model found 72/86 here (false alarms 19/30) and 7/10 on hold-out 7 (false
+alarms 2/4). It was not adopted: on hold-out 7 more answers ran out of length (4 instead of 2), and in the offline
+cloud test the answer for `sensor_gateway.c` ran out of length before its Findings part. With the deadline close we
+kept the setting that had passed every end-to-end test.
 ⁶ `invoices.py` (a PDF download that checks the login but not the owner of the invoice) was missed.
-Together, hold-outs 3–6 (6 pieces): the 9B model found **26 of 33** vulnerabilities with false alarms on 8 of 13 clean
-files (the 4B model 19 of 33 with 10 of 13). The test sets are small, so each number is uncertain by about ±15 points,
+Together, hold-outs 3–6: the 9B model found **26 of 33** vulnerabilities with false alarms on 8 of 13 clean files (the
+4B model 19 of 33 with 10 of 13). The test sets are small, so each number is uncertain by about ±15 points,
 and the same model gives slightly different answers on another run or another computer.
 
 What this means in practice:
@@ -511,7 +506,7 @@ What this means in practice:
   bypass, prototype pollution, Heartbleed-style length trust, integer and signedness bugs before `memcpy`.
 - It struggles with bugs that need several functions or long files to understand, and with *missing* logic (an
   ownership check that is not there, a signature that is checked only sometimes).
-- False alarms are the main weakness: correct code that *looks* dangerous is often reported (on half or more of our
+- False alarms are the main weakness: correct code that *looks* dangerous is often reported (on about half of our
   clean files). Read the "Candidates reviewed" list and the quoted check before trusting a finding.
 - The RAG is what makes a small model useful: in our model comparison the 4B models without the RAG usually spotted
   the bug but named the right CWE in only 2–3 of 7 files, with the RAG in 7 of 7. Adding knowledge for the patterns it
@@ -524,11 +519,7 @@ Speed (Ollama 0.40, files of 18–54 lines):
 | Step | NVIDIA GPU, 16 GB (desktop RTX 4060 Ti) | NVIDIA GPU, 6 GB (laptop GTX 1660 Ti) | CPU only: 6-core laptop (i7-9750H) | CPU only: 4-core cloud machine |
 |---|---|---|---|---|
 | Step 4: embedding the knowledge base (once) | 0.5–2 min | about 5 min | about 9.5 min | 10–11 min |
-| Answer of **VulnHunter 9B (RAG)** | complete 9–55 s, median 25 s (49 answers; whole model on the GPU); first words 5–31 s | first words ~1 min, complete 1.3–3.3 min (about half of the model fits on this GPU) | first words ~3 min, complete 4.6–6.8 min | complete 4–17 min |
-
-The complete answers on the 16 GB GPU were measured with 10 knowledge pieces, everything else with 6 (with 6 pieces the
-16 GB GPU took 7–56 s, median 28 s). Ten pieces add about 550 tokens for the model to read: not noticeable on a GPU,
-about 15–20 seconds more on a CPU.
+| Answer of **VulnHunter 9B (RAG)** | complete 7–56 s, median 28 s (98 answers; whole model on the GPU); first words 5–31 s (12 answers) | first words ~1 min, complete 1.3–3.3 min (about half of the model fits on this GPU) | first words ~3 min, complete 4.6–6.8 min | complete 4–17 min |
 
 ---
 
