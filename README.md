@@ -25,20 +25,22 @@ VulnHunter's settings without uploading anything again.
 ## What it is
 
 A fully local system that reads source code and reports security vulnerabilities, including previously unknown
-(zero-day) ones. It runs with **Ollama** and **Open WebUI (Docker)** on a PC with an NVIDIA GPU (an answer in less
-than a minute), or more slowly on the CPU of a PC with 16 GB of RAM; no commercial API and no internet connection are
+(zero-day) ones. It runs with **Ollama** and **Open WebUI (Docker)** on the CPU of a PC with 16 GB of RAM (an answer in
+about 4–7 minutes), and much faster on an NVIDIA GPU (under a minute); no commercial API and no internet connection are
 used at analysis time.
 
-- **LLM:** `qwen3.5:9b` (Qwen family, 9B parameters, Q4_K_M), served by Ollama, on the NVIDIA GPU when Ollama finds
-  one, otherwise on the CPU. We also evaluated the smaller `qwen3.5:4b-q4_K_M`; it found fewer vulnerabilities with
-  far more false alarms (below), so only the 9B model is delivered.
+- **LLM:** `qwen3.5:9b` (Qwen family, 9B parameters, Q4_K_M), served by Ollama. The smaller `qwen3.5:4b-q4_K_M` is
+  optional (TUTORIAL Appendix F): faster on a CPU, but it found fewer vulnerabilities with far more false alarms
+  (below).
 - **RAG knowledge base:** 176 CWE weakness cards generated from MITRE CWE v5.0, 24 CVE case studies that explain
   the *code pattern* behind famous vulnerabilities (Heartbleed, Shellshock, Log4Shell, Baron Samedit, Spring4Shell,
   Apache path traversal, …), source→sink guides for C/C++, Python, Java, PHP, JavaScript and Go, and an audit
   methodology — delivered as 16 Markdown files for Open WebUI Knowledge.
 - **Embedding and retrieval:** Ollama `nomic-embed-text` (with search prefixes), hybrid search (vectors + BM25),
   Top-K 6, Markdown-header chunking, and a query template that turns pasted code into security search queries.
-- **Model preset "VulnHunter 9B (RAG)":** base model + system prompt + knowledge + parameters. The model first reviews
+- **Model presets "VulnHunter 9B (RAG, CPU)" (the default) and "VulnHunter 9B (RAG, GPU)":** base model + system
+  prompt + knowledge + parameters; the CPU version never uses the graphics card (Ollama option `num_gpu` 0), the GPU
+  version uses an NVIDIA GPU when Ollama finds one. Switching is one click in the model list. The model first reviews
   every suspicious spot (REAL / NOT REAL with the check that does or does not stop the attack), then reports each
   real vulnerability with CWE, line, source → sink, root cause, attack scenario, similar CVE pattern, fix and
   citations of the knowledge used.
@@ -53,7 +55,7 @@ used at analysis time.
 Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
 details in [TUTORIAL.md, Appendix D](TUTORIAL.md#appendix-d--measured-quality-and-speed) and [`src/eval/`](src/eval).
 
-| Test | **VulnHunter 9B (RAG)**, `qwen3.5:9b` |
+| Test | **VulnHunter 9B**, `qwen3.5:9b` |
 |---|---|
 | **Blind** hold-out 7 (10 vulnerable + 4 clean; real Open WebUI; frozen before the last experiments, nothing tuned on it) | **6/10** found, false alarm on 2/4 clean |
 | **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean |
@@ -65,8 +67,8 @@ details in [TUTORIAL.md, Appendix D](TUTORIAL.md#appendix-d--measured-quality-an
 | Time per answer, NVIDIA GPU with 6 GB (laptop GTX 1660 Ti; half of the model fits) | first words ~1 min, complete 1.3–3.3 min |
 | Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min |
 
-The smaller `qwen3.5:4b-q4_K_M` was evaluated in the same way and is **not delivered**: 5/10 on hold-out 7 with false
-alarms on 4/4 clean files, 5/9 on hold-out 6 (4/4), 63–64/86 on all 9 sets (false alarms on 25–26/30).
+The smaller `qwen3.5:4b-q4_K_M` (optional) was evaluated in the same way: 5/10 on hold-out 7 with false alarms on 4/4
+clean files, 5/9 on hold-out 6 (4/4), 63–64/86 on all 9 sets (false alarms on 25–26/30).
 
 A detection counts only if the **Findings** part names the right CWE and points at the vulnerable line. The system
 finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path traversal, open redirect,
