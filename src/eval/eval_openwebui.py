@@ -1,6 +1,10 @@
-"""Evaluate Path A: a VulnHunter model preset in Open WebUI (--model, default "VulnHunter 9B (RAG)"), used the way a person would use it.
+"""Evaluate Path A: a VulnHunter model preset in Open WebUI (--model, default "VulnHunter 9B (RAG, GPU)"), used the way a person would use it.
 
-Each case file is pasted as plain code (no line numbers) into one chat message; the answer is parsed:
+Each case file is sent the way the TUTORIAL tells a person to do it (--prompt tutorial, the default): one chat message
+with the line "Find the security vulnerabilities in this code:", a new line and the pasted code, nothing else. No
+file name and no code fence: a file name can give the answer away (many clean test files are named *_clean*).
+--prompt legacy reproduces the older measurements (file name in the message, code in a fenced block).
+The answer is parsed:
   - findings = "### Finding" blocks; their CWE IDs and the quoted/numbered location
   - CWE hit      : any finding has an accepted CWE
   - location hit : that finding quotes an expected sink snippet or names a line within +-3 of it
@@ -80,6 +84,8 @@ def main() -> None:
     ap.add_argument("--tag", default="")
     ap.add_argument("--only", default="")
     ap.add_argument("--timeout", type=int, default=1800)
+    ap.add_argument("--prompt", choices=["tutorial", "legacy"], default="tutorial",
+                    help="tutorial: exactly the TUTORIAL's message; legacy: file name + fenced code (older runs)")
     args = ap.parse_args()
     token = args.token_file.read_text(encoding="utf-8").strip()
     # as the browser does on page load: Open WebUI 0.14 answers chats only for presets in its reloaded model list
@@ -95,7 +101,10 @@ def main() -> None:
             continue
         path = args.cases / name
         src = path.read_text(encoding="utf-8")
-        prompt = f"Find the security vulnerabilities in this code ({name}):\n\n```{LANG.get(path.suffix, '')}\n{src}\n```"
+        if args.prompt == "legacy":
+            prompt = f"Find the security vulnerabilities in this code ({name}):\n\n```{LANG.get(path.suffix, '')}\n{src}\n```"
+        else:
+            prompt = f"Find the security vulnerabilities in this code:\n{src}"
         t0 = time.time()
         try:
             resp = ask(args.url, token, args.model, prompt, args.timeout)
@@ -133,7 +142,7 @@ def main() -> None:
     vuln = [r for r in rows if r["vulnerable"]]
     clean = [r for r in rows if not r["vulnerable"]]
     summary = {
-        "model": args.model, "cases": args.cases.name,
+        "model": args.model, "cases": args.cases.name, "prompt": args.prompt,
         "detected_cwe_and_location": f"{sum(bool(r['full_hit']) for r in vuln)}/{len(vuln)}",
         "cwe_correct": f"{sum(bool(r['cwe_hit']) for r in vuln)}/{len(vuln)}",
         "clean_files_with_findings": f"{sum(bool(r['found']) for r in clean)}/{len(clean)}",
