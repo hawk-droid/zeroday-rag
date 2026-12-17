@@ -35,7 +35,7 @@ Open WebUI then offers two versions of VulnHunter:
 
 | Choose | It runs on | One answer takes |
 |---|---|---|
-| **VulnHunter 9B (RAG, CPU)** — the default | the processor; no graphics card needed (16 GB RAM) | [[README_CPU_TIME]] |
+| **VulnHunter 9B (RAG, CPU)** — the default | the processor; no graphics card needed (16 GB RAM) | about 2–10 minutes, depending on the processor |
 | **VulnHunter 9B (RAG, GPU)** | an NVIDIA graphics card | under a minute |
 
 Both use the same model, knowledge and settings. A smaller, faster 4B model can be added (TUTORIAL Appendix F), but it
@@ -50,14 +50,16 @@ weakness type (CWE) and points at the right line. Full details: **[EXPERIMENTS.m
 | Test files | Vulnerabilities found | Clean files with a false alarm |
 |---|---|---|
 | Development sets: 116 files, used while building the system | 60–66 of 86 (three runs) | 12–13 of 30 |
-| Blind sets: 36 files, never used for tuning | 13 of 21 | 11 of 15 |
+| Blind sets: 36 files, kept apart while building the system | 13 of 21 | 11 of 15 |
 
 The optional multi-step agent (TUTORIAL Appendix H) raised far fewer false alarms on the blind files (2 of 15) but also
 found fewer vulnerabilities (10 of 21). Without the knowledge base the same model found fewer vulnerabilities (55 of
 86 and 11 of 21); it raised more false alarms on the development files (16 of 30) and fewer on the blind files (7 of
 15) (EXPERIMENTS.md, section 4).
 
-**Why the 9B model:** it found about as many vulnerabilities as the smaller 4B model but raised false alarms in far fewer clean development files (12–13 instead of 24 of 30; on the blind files both were high, 11 and 12 of 15). The 4B model is only 1.5–3 times faster on a CPU, depending on the PC; it is an option in TUTORIAL Appendix F.
+**Why the 9B model:** it found about as many vulnerabilities as the smaller 4B model but raised false alarms in far
+fewer clean development files (12–13 instead of 24 of 30; on the blind files both were high, 11 and 12 of 15). The 4B
+model is only 1.5–3 times faster on a CPU, depending on the PC; it is an option in TUTORIAL Appendix F.
 
 **What it does well:** classic bugs where attacker data reaches dangerous code: SQL and command injection, unsafe
 deserialization, XXE, SSRF, path traversal, template injection, XSS, buffer overflows from trusted lengths.

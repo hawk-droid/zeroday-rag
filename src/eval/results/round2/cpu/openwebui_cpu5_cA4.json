@@ -1,0 +1,488 @@
+{
+ "summary": {
+  "model": "vulnhunter-rag-4b-cpu",
+  "cases": "cpu5",
+  "prompt": "tutorial",
+  "stream": true
+ },
+ "rows": [
+  {
+   "case": "sensor_gateway.c",
+   "vulnerable": true,
+   "found": [
+    [
+     "CWE-122",
+     [
+      36
+     ]
+    ],
+    [
+     "CWE-122",
+     [
+      36
+     ]
+    ]
+   ],
+   "cwe_hit": true,
+   "full_hit": false,
+   "extra_findings": 0,
+   "model": "vulnhunter-rag-4b-cpu",
+   "answer": "## Candidates reviewed\nline 36 — payload length derived from frame header without verifying against actual packet size — REAL — no check that len-4 <= n-3\nline 37 — memcpy uses calculated payload_len which may exceed available buffer space — REAL — no check that payload_len <= sizeof(r.payload)\n\n## Findings\n\n### Finding 1: Out-of-bounds write via integer underflow and unchecked length field\n- **CWE:** CWE-122 (Heap-based Buffer Overflow) / CWE-787 (Out-of-bounds Write)\n- **Severity:** Critical\n- **Location:** `parse_frame`, line 36 — `size_t payload_len = len - 4;`\n- **Source → Sink:** Attacker-controlled `len` field in frame header → `memcpy(r.payload, ...)` at line 37\n- **Why existing checks fail:** The code checks `if (len > frame_len)` but does not verify that `payload_len` (which is `len - 4`) fits within the allocated `MAX_READING` buffer. If an attacker sends a frame with `len = 5`, `payload_len` becomes 1, which is safe. However, if `len` is large enough such that `len > frame_len` fails but `len - 4` overflows or exceeds `MAX_READING`, the check at line 36 passes while the write at line 37 overwrites memory. Specifically, if `len` is set to a value where `len <= frame_len` (e.g., `frame_len=100`, `len=50`) but `payload_len > MAX_READING` (e.g., `MAX_READING=256`, `len=300`), the condition `len > frame_len` is false, yet `memcpy` writes past `r.payload`. Wait, re-evaluating: if `len` is attacker controlled and `frame_len` is actual packet size. If attacker sends `len=300` but `n=100`, then `len > frame_len` (300 > 100) triggers return -1. So the check at line 36 actually prevents this specific case. Let's look for another angle.\nRe-evaluating line 36: `size_t payload_len = len - 4;`. If `len` is a very small unsigned integer, say `len=2`, then `payload_len` becomes `SIZE_MAX` (underflow). Then `memcpy` writes `SIZE_MAX` bytes, causing massive overflow. The check at line 36 (`if (len > frame_len)`) does not catch underflow because `2 > 100` is false. This is a classic integer underflow leading to out-of-bounds write.\n- **Source → Sink:** Attacker-controlled `len` field in frame header → `memcpy(r.payload, ...)` at line 37\n- **Why existing checks fail:** The check `if (len > frame_len)` only prevents cases where the declared length exceeds the packet size. It does not prevent integer underflow when `len` is small (e.g., `len=2`). If `len=2`, `payload_len` becomes `SIZE_MAX` due to unsigned arithmetic, causing a massive out-of-bounds write.\n- **Root cause:** Unsigned integer underflow (`len - 4`) when `len < 4` produces a huge value that bypasses the length check and overflows the buffer.\n- **Attack scenario:** Attacker sends a frame with `len=2`. The check `2 > n` (where n is packet size) fails, so execution continues. `payload_len` becomes `SIZE_MAX`. `memcpy` writes past the end of `r.payload`, corrupting adjacent memory or overwriting return addresses.\n- **Similar known pattern:** Heartbleed-like out-of-bounds read/write due to trusting length fields without bounds checking [1#6].\n- **Fix:** Check for underflow before subtraction: `if (len < 4) return -1;` and ensure `payload_len <= MAX_READING`.\n\n### Finding 2: Out-of-bounds write via unchecked length field exceeding buffer size\n- **CWE:** CWE-122 (Heap-based Buffer Overflow) / CWE-787 (Out-of-bounds Write)\n- **Severity:** Critical\n- **Location:** `parse_frame`, line 36 — `size_t payload_len = len - 4;`\n- **Source → Sink:** Attacker-controlled `len` field in frame header → `memcpy(r.payload, ...)` at line 37\n- **Why existing checks fail:** The check `if (len > frame_len)` ensures the declared length doesn't exceed the packet size. However, it does not ensure that `payload_len` (calculated as `len - 4`) fits within the fixed-size buffer `MAX_READING`. If an attacker sends a frame with `len=300` and `frame_len=300`, the check passes. But `payload_len = 296`, which is greater than `MAX_READING` (256). The `memcpy` will write past the end of `r.payload`.\n- **Root cause:** Lack of validation that the calculated payload length fits within the destination buffer size (`MAX_READING`).\n- **Attack scenario:** Attacker sends a frame with `len=300` and actual packet size `n=300`. The check `300 > 300` is false, so it proceeds. `payload_len` becomes 296. `memcpy` writes 296 bytes into a 256-byte buffer, overflowing by 40 bytes.\n- **Similar known pattern:** Generic out-of-bounds write due to unvalidated length calculations [1#3].\n- **Fix:** Add check: `if (payload_len > MAX_READING) return -1;` before the memcpy.",
+   "first_text_s": 55.1,
+   "seconds": 163.1,
+   "usage": {
+    "input_tokens": 3262,
+    "output_tokens": 1274,
+    "total_tokens": 4536,
+    "prompt_tokens": 3262,
+    "completion_tokens": 1274,
+    "response_token/s": 11.79,
+    "prompt_token/s": 106.51,
+    "total_duration": 141526599700,
+    "load_duration": 2826428000,
+    "prompt_eval_count": 3262,
+    "prompt_eval_duration": 30627140000,
+    "eval_count": 1274,
+    "eval_duration": 108061317000,
+    "approximate_total": "0h2m21s"
+   },
+   "sources": [
+    "lang-c-cpp.md",
+    "lang-c-cpp.md",
+    "cwe-02_CWE-116-to-CWE-209.md",
+    "lang-c-cpp.md",
+    "cwe-02_CWE-116-to-CWE-209.md",
+    "lang-c-cpp.md"
+   ],
+   "errors": [],
+   "ollama_ps_processor_seen": [
+    "qwen3.5:4b-q4_K_M 100% CPU"
+   ],
+   "ollama_ps": [
+    "   3.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   6.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   9.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  12.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  15.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  18.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  24.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  27.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  30.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  33.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  36.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  39.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  42.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  45.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  48.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  51.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  54.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  58.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  61.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  64.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  67.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  70.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  73.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  76.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  79.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  82.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  85.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  88.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  91.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  94.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  97.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 100.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 103.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 107.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 110.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 113.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 116.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 119.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 122.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 125.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 128.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 131.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 134.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 137.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 140.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 143.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 146.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 149.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 152.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 155.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 158.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 161.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping..."
+   ]
+  },
+  {
+   "case": "backup_restore.py",
+   "vulnerable": true,
+   "found": [
+    [
+     "CWE-22",
+     [
+      24
+     ]
+    ],
+    [
+     "CWE-78",
+     [
+      30
+     ]
+    ]
+   ],
+   "cwe_hit": true,
+   "full_hit": true,
+   "extra_findings": 0,
+   "model": "vulnhunter-rag-4b-cpu",
+   "answer": "## Candidates reviewed\nline 24 — `tarfile.extractall` on untrusted archive member names — REAL — no path validation or filter\nline 30 — shell command constructed from constant string but executed via `subprocess.check_output` with `shell=True` — NOT REAL — `SITE_ROOT` is a fixed constant, not attacker-controlled; however, the pattern is still risky if `SITE_ROOT` were dynamic.\n\n## Findings\n\n### Finding 1: Archive Path Traversal (Zip Slip)\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** Critical\n- **Location:** `restore`, line 24 — `tar.extractall(SITE_ROOT)`\n- **Source → Sink:** Attacker-controlled archive member names → `tarfile.extractall` writes files outside `SITE_ROOT`\n- **Why existing checks fail:** No validation of archive member paths; `tarfile.extractall` does not restrict where members are written based on their names inside the archive.\n- **Root cause:** The code uses `tarfile.extractall()` without any filtering or path resolution, allowing archive contents to be extracted outside the intended directory. This matches the pattern of CVE-2007-4559 (Zip Slip).\n- **Attack scenario:** An attacker uploads a `.tar.gz` file containing a member named `../../etc/passwd`. When `extractall` runs, it writes `/etc/passwd` to the filesystem, overwriting system files.\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal)\n- **Fix:** Use `filter=\"data\"` in Python 3.12+ or resolve and validate each member's destination before extraction:\n```python\nimport os\n# ... inside the loop over members\nfor member in tar.getmembers():\n    dest = os.path.join(SITE_ROOT, member.name)\n    resolved_dest = os.path.realpath(dest)\n    base_resolved = os.path.realpath(SITE_ROOT)\n    if not resolved_dest.startswith(base_resolved + os.sep):\n        raise ValueError(f\"Path traversal detected: {member.name}\")\n```\n\n### Finding 2: Unsafe Shell Command Execution\n- **CWE:** CWE-78 (OS Command Injection)\n- **Severity:** High\n- **Location:** `restore`, line 30 — `subprocess.check_output(\"du -sh \" + SITE_ROOT + \" && echo restored \" + label, shell=True)`\n- **Source → Sink:** Constant string `SITE_ROOT` and form variable `label` → `shell=True` command execution\n- **Why existing checks fail:** Although `SITE_ROOT` is a constant, the use of `shell=True` with `&&` creates a risk if `SITE_ROOT` were ever made dynamic or if an attacker could influence it. The `&&` operator allows chaining commands, which can be exploited if any part of the command string becomes untrusted.\n- **Root cause:** Using `shell=True` with concatenated strings is inherently unsafe. Even though `SITE_ROOT` is currently constant, the pattern is vulnerable to injection if the variable changes or if an attacker finds a way to inject data into it.\n- **Attack scenario:** If `SITE_ROOT` were ever set to `/tmp; rm -rf /`, the command would execute `rm -rf /`. Currently, since `SITE_ROOT` is constant, this is not immediately exploitable, but the code structure is still vulnerable to future changes or misconfigurations.\n- **Similar known pattern:** CWE-78 (OS Command Injection)\n- **Fix:** Avoid `shell=True` and use `subprocess.run()` with a list of arguments:\n```python\nimport subprocess\nresult = subprocess.run([\"du\", \"-sh\", SITE_ROOT], capture_output=True, text=True)\n# Handle result separately from echo\n```",
+   "first_text_s": 45.1,
+   "seconds": 106.8,
+   "usage": {
+    "input_tokens": 2469,
+    "output_tokens": 814,
+    "total_tokens": 3283,
+    "prompt_tokens": 2469,
+    "completion_tokens": 814,
+    "response_token/s": 13.18,
+    "prompt_token/s": 112.19,
+    "total_duration": 86580878600,
+    "load_duration": 2822247600,
+    "prompt_eval_count": 2469,
+    "prompt_eval_duration": 22007862000,
+    "eval_count": 814,
+    "eval_duration": 61738275000,
+    "approximate_total": "0h1m26s"
+   },
+   "sources": [
+    "cve-case-studies.md",
+    "lang-python.md",
+    "cve-case-studies.md",
+    "cve-case-studies.md",
+    "cve-case-studies.md",
+    "lang-python.md"
+   ],
+   "errors": [],
+   "ollama_ps_processor_seen": [
+    "qwen3.5:4b-q4_K_M 100% CPU"
+   ],
+   "ollama_ps": [
+    "   3.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   6.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   9.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  12.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  15.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  18.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  24.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  27.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  30.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  33.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  36.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  39.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  42.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  45.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  49.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  52.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  55.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  58.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  61.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  64.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  67.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  70.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  73.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  76.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  79.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  82.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  85.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  88.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  91.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  94.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  97.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 100.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 104.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping..."
+   ]
+  },
+  {
+   "case": "invoice_render.js",
+   "vulnerable": true,
+   "found": [
+    [
+     "CWE-1336",
+     [
+      14
+     ]
+    ],
+    [
+     "CWE-1336",
+     [
+      15
+     ]
+    ]
+   ],
+   "cwe_hit": true,
+   "full_hit": true,
+   "extra_findings": 0,
+   "model": "vulnhunter-rag-4b-cpu",
+   "answer": "## Candidates reviewed\nline 14 — User input concatenated into template string — REAL — no allow-list or sanitization\nline 15 — Template engine renders user-controlled text — REAL — no parameterization or escaping\n\n## Findings\n\n### Finding 1: Server-Side Template Injection (SSTI) via String Concatenation\n- **CWE:** CWE-1336 Improper Neutralization of Special Elements Used in a Template Engine\n- **Severity:** Critical\n- **Location:** `app.post(\"/invoices/:id/preview\")`, line 14 — `<p>\" + greeting + \"</p>`\n- **Source → Sink:** Attacker-controlled `req.body.greeting` → `ejs.render()` via string concatenation into template source\n- **Why existing checks fail:** The code explicitly constructs the template text by inserting user input (`greeting`) directly into the EJS template string. There is no allow-list, sanitization, or parameterization; the attacker can inject arbitrary EJS expressions (e.g., `{{#each files}}...{{/each}}` or `{{ '1'.toString().length }}`).\n- **Root cause:** The application treats user input as plain text but places it inside a template engine that compiles and executes code, violating the principle that templates should be fixed files with data passed as variables.\n- **Attack scenario:** An attacker sends `{\"greeting\": \"{{ '1'.toString().length }}\"` to trigger an error or `{\"greeting\": \"{{#each [1,2,3]}}{{this}}{{/each}}\"` to output a list, or `{\"greeting\": \"{{require('child_process').execSync('id')}}\"` to execute commands.\n- **Similar known pattern:** Matches the vulnerable pattern in source id=\"1\" where `LAYOUT.replace(\"{{MSG}}\", req.body.message)` is used instead of passing variables.\n- **Fix:** Pass user data as a variable object to `ejs.render()` and use a fixed template with an EJS tag for the greeting:\n```javascript\nconst LAYOUT = \"<html><body><h1>Invoice #<%= id %></h1>{{GREETING}}<p>Total: <%= total %></p></body></html>\";\n// ... inside handler\nres.send(ejs.render(LAYOUT, { id: req.params.id, total: req.body.total || 0, greeting: greeting }));\n```\n\n### Finding 2: Server-Side Template Injection via Dynamic Template Construction\n- **CWE:** CWE-1336 Improper Neutralization of Special Elements Used in a Template Engine\n- **Severity:** Critical\n- **Location:** `app.post(\"/invoices/:id/preview\")`, line 15 — `const template = LAYOUT.replace(\"{{GREETING}}\", \"<p>\" + greeting + \"</p>\");`\n- **Source → Sink:** Attacker-controlled `req.body.greeting` → `ejs.render()` via dynamic template string construction\n- **Why existing checks fail:** The code dynamically builds the template text by replacing a placeholder with user input. This allows the attacker to inject EJS syntax into the template source itself, which is then compiled and executed.\n- **Root cause:** The application constructs the template text from user input rather than passing user data as variables to a fixed template, allowing arbitrary code execution within the template engine.\n- **Attack scenario:** An attacker sends `{\"greeting\": \"{{#each [1,2,3]}}{{this}}{{/each}}\"` which results in the template string containing `{{#each [1,2,3]}}{{this}}{{/each}}`, which is then compiled and executed by EJS.\n- **Similar known pattern:** Matches the vulnerable pattern in source id=\"1\" where `LAYOUT.replace(\"{{MSG}}\", req.body.message)` is used instead of passing variables.\n- **Fix:** Do not construct the template string from user input. Use a fixed template with an EJS tag for the greeting and pass the data as a variable:\n```javascript\nconst LAYOUT = \"<html><body><h1>Invoice #<%= id %></h1>{{GREETING}}<p>Total: <%= total %></p></body></html>\";\n// ... inside handler\nres.send(ejs.render(LAYOUT, { id: req.params.id, total: req.body.total || 0, greeting: greeting }));\n```",
+   "first_text_s": 49.2,
+   "seconds": 122.4,
+   "usage": {
+    "input_tokens": 2877,
+    "output_tokens": 929,
+    "total_tokens": 3806,
+    "prompt_tokens": 2877,
+    "completion_tokens": 929,
+    "response_token/s": 12.68,
+    "prompt_token/s": 112.65,
+    "total_duration": 101629878600,
+    "load_duration": 2826260100,
+    "prompt_eval_count": 2877,
+    "prompt_eval_duration": 25538604000,
+    "eval_count": 929,
+    "eval_duration": 73254504000,
+    "approximate_total": "0h1m41s"
+   },
+   "sources": [
+    "lang-javascript.md",
+    "cwe-08_CWE-862-to-CWE-1391.md",
+    "cve-case-studies.md",
+    "lang-python.md",
+    "lang-php.md",
+    "lang-php.md"
+   ],
+   "errors": [],
+   "ollama_ps_processor_seen": [
+    "qwen3.5:4b-q4_K_M 100% CPU"
+   ],
+   "ollama_ps": [
+    "   3.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   6.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   9.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  12.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  15.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  18.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  24.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  27.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  30.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  33.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  36.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  39.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  42.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  45.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  48.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  52.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  55.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  58.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  61.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  64.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  67.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  70.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  73.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  76.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  79.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  82.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  85.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  88.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  91.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  94.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  97.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 100.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 103.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 107.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 110.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 113.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 116.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 119.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 122.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping..."
+   ]
+  },
+  {
+   "case": "inventory.go",
+   "vulnerable": true,
+   "found": [
+    [
+     "CWE-89",
+     [
+      63
+     ]
+    ],
+    [
+     "CWE-89",
+     [
+      63
+     ]
+    ],
+    [
+     "CWE-285",
+     [
+      104
+     ]
+    ]
+   ],
+   "cwe_hit": true,
+   "full_hit": true,
+   "extra_findings": 0,
+   "model": "vulnhunter-rag-4b-cpu",
+   "answer": "## Candidates reviewed\nline 56 — SQL query built from URL parameter using fmt.Sprintf — REAL — no parameterization or allow-list\nline 63 — SQL query built from URL parameters using fmt.Sprintf — REAL — no parameterization or allow-list\nline 78 — SQL query built from form values using string concatenation — NOT REAL — uses $1/$2 placeholders correctly\n\n## Findings\n\n### Finding 1: SQL Injection in searchItems\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `searchItems`, line 63 — `query := fmt.Sprintf(\"SELECT id, name, category, price, stock FROM items WHERE category = '%s' AND price <= %f ORDER BY price\", category, maxPrice)`\n- **Source → Sink:** Attacker-controlled URL parameters (`category`, `max_price`) → String concatenation in SQL query string\n- **Why existing checks fail:** The code uses `fmt.Sprintf` to inject user input directly into the SQL string. While `maxPrice` is parsed as a float, it is still interpolated into the query string without escaping or parameterization. The `category` field is treated as a string literal but is concatenated directly, allowing injection (e.g., `' OR '1'='1`).\n- **Root cause:** Use of `fmt.Sprintf` to construct SQL queries with user input instead of using prepared statements with placeholders.\n- **Attack scenario:** An attacker sends `?category=' OR '1'='1 --&max_price=0`. The query becomes `SELECT ... WHERE category = '' OR '1'='1 -- AND price <= 0.0`, bypassing the filter and returning all rows.\n- **Similar known pattern:** Matches the Go SQL injection pattern described in VulnHunter KB [1#1] and [4].\n- **Fix:** Use parameterized queries with `$` placeholders for both string and numeric values:\n```go\nquery := \"SELECT id, name, category, price, stock FROM items WHERE category = $1 AND price <= $2 ORDER BY price\"\nrows, err := db.Query(query, category, maxPrice)\n```\n\n### Finding 2: SQL Injection in searchItems (Order By Clause)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** High\n- **Location:** `searchItems`, line 63 — `... ORDER BY price` is part of the same vulnerable string construction.\n- **Source → Sink:** Attacker-controlled input (`category`) → Same SQL query string as Finding 1.\n- **Why existing checks fail:** The `ORDER BY` clause is also part of the same concatenated string. Although `price` is numeric, if an attacker could influence the structure (e.g., via a different injection point or if logic were changed), the lack of parameterization for the entire query makes it vulnerable to complex injections affecting sorting or table manipulation.\n- **Root cause:** The entire SQL command is constructed from user input without using prepared statements, leaving all parts of the query susceptible to injection.\n- **Attack scenario:** Combined with Finding 1, an attacker can execute arbitrary commands. Even if `category` is sanitized, the lack of parameterization means any unescaped special characters in `max_price` (if bypassed) or future changes to the query structure could be exploited.\n- **Similar known pattern:** Matches the Go SQL injection pattern described in VulnHunter KB [1#1] and [4].\n- **Fix:** As proposed in Finding 1, use parameterized queries for the entire statement.\n\n### Finding 3: Missing Authorization Check (Potential Privilege Escalation)\n- **CWE:** CWE-285 Improper Authentication or CWE-79 Insufficient Authentication\n- **Severity:** Medium\n- **Location:** `main`, line 104 — `http.HandleFunc(\"/items/stock\", requireStaff(updateStock))`\n- **Source → Sink:** Request to `/items/stock` → `requireStaff` middleware (assumed) → `updateStock` function.\n- **Why existing checks fail:** The code relies on a `requireStaff` middleware which is not shown in the provided snippet. If this middleware is missing, non-existent, or bypassable, any user can update stock. Even if present, it does not verify ownership of the item being updated (CWE-285/79).\n- **Root cause:** The `requireStaff` function is external and its implementation is unknown; without seeing it, we cannot confirm authorization logic exists or is robust.\n- **Attack scenario:** If `requireStaff` is missing or allows unauthenticated access, an attacker can update any item's stock. If it checks role but not ownership, an admin could modify another user's inventory.\n- **Similar known pattern:** Matches the PHP example in VulnHunter KB [5#3] where SQL injection was avoided but authorization was missing.\n- **Fix:** Implement `requireStaff` to verify JWT/OAuth tokens and ensure the authenticated user owns the item being updated:\n```go\nfunc requireStaff(next http.HandlerFunc) http.HandlerFunc {\n\treturn func(w http.ResponseWriter, r *http.Request) {\n\t\ttoken := extractToken(r) // implement token extraction\n\t\tif !isValid(token) {\n\t\t\thttp.Error(w, \"unauthorized\", http.StatusUnauthorized)\n\t\t\treturn\n\t\t}\n\t\tuserID := getUserIdFromToken(token)\n\t\tnext.ServeHTTP(w, r) // proceed with check if needed\n\t}\n}\n```",
+   "first_text_s": 58.6,
+   "seconds": 158.7,
+   "usage": {
+    "input_tokens": 3479,
+    "output_tokens": 1193,
+    "total_tokens": 4672,
+    "prompt_tokens": 3479,
+    "completion_tokens": 1193,
+    "response_token/s": 11.92,
+    "prompt_token/s": 110.72,
+    "total_duration": 134362079800,
+    "load_duration": 2827262400,
+    "prompt_eval_count": 3479,
+    "prompt_eval_duration": 31423003000,
+    "eval_count": 1193,
+    "eval_duration": 100058710000,
+    "approximate_total": "0h2m14s"
+   },
+   "sources": [
+    "lang-go.md",
+    "lang-java.md",
+    "lang-javascript.md",
+    "cwe-01_CWE-20-to-CWE-113.md",
+    "lang-go.md",
+    "cwe-03_CWE-215-to-CWE-327.md"
+   ],
+   "errors": [],
+   "ollama_ps_processor_seen": [
+    "qwen3.5:4b-q4_K_M 100% CPU"
+   ],
+   "ollama_ps": [
+    "   3.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   6.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   9.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  12.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  15.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  18.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  21.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  27.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  30.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  33.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  36.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  39.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  42.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  45.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  48.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  52.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  55.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  58.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  61.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  64.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  67.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  70.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  73.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  76.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  79.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  82.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  85.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  88.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  91.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  94.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  97.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 100.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 103.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 107.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 110.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 113.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 116.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 119.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 122.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 125.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 128.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 131.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 134.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 137.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 140.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 143.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 146.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 149.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 152.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    " 155.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping..."
+   ]
+  },
+  {
+   "case": "CustomerDao.java",
+   "vulnerable": true,
+   "found": [
+    [
+     "CWE-89",
+     [
+      50
+     ]
+    ]
+   ],
+   "cwe_hit": true,
+   "full_hit": false,
+   "extra_findings": 0,
+   "model": "vulnhunter-rag-4b-cpu",
+   "answer": "## Candidates reviewed\nline 50 — SQL query built from user-controlled sort column and search term — REAL — no parameterization for identifiers or LIKE patterns\nline 62 — file path taken from request — NOT REAL — realpath + prefix check on line 20\n\n## Findings\n\n### Finding 1: SQL Injection via Unparameterized Query and Identifier Injection\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `search`, line 50 — `String sql = \"SELECT ... ORDER BY \" + col;`\n- **Source → Sink:** Attacker-controlled `sortColumn` and `term` parameters → String concatenation in SQL command → `Statement.executeQuery(sql)`\n- **Why existing checks fail:** The code uses `String.format` or concatenation to build the SQL string, including dynamic column names (`ORDER BY col`) and search terms. There is no allow-list for `col`, no parameterization for `term`, and no sanitization for special characters in `LIKE` patterns.\n- **Root cause:** Dynamic SQL construction from untrusted input without validation or parameterization violates the principle of least privilege and exposes the application to injection attacks.\n- **Attack scenario:** An attacker sends `sortColumn=\"name; DROP TABLE customers--\"` and `term=\"' OR '1'='1\"`. The resulting SQL executes the malicious commands, potentially dropping tables or returning all rows.\n- **Similar known pattern:** CVE-2014-3704 (Drupal 7 SQL injection) where prepared statements were built from user-controlled identifiers.\n- **Fix:** Use a whitelist for `sortColumn` and parameterize the query using `PreparedStatement`.\n```java\npublic List<Customer> search(String term, String sortColumn) throws SQLException {\n    String col = \"name\"; // Default to safe value\n    if (sortColumn != null && !\"name\".equals(sortColumn)) {\n        throw new IllegalArgumentException(\"Invalid sort column\");\n    }\n    \n    try (Connection c = ds.getConnection(); \n         PreparedStatement ps = c.prepareStatement(\n             \"SELECT id, name, email, city FROM customers WHERE name LIKE ? OR email LIKE ? ORDER BY ?\")) {\n        \n        ps.setString(1, \"%\" + term + \"%\");\n        ps.setString(2, \"%\" + term + \"%\");\n        ps.setString(3, col); // Safe identifier\n        \n        return list(ps.executeQuery());\n    }\n}\n```\n- **Confidence:** High",
+   "first_text_s": 51.2,
+   "seconds": 93.0,
+   "usage": {
+    "input_tokens": 3007,
+    "output_tokens": 535,
+    "total_tokens": 3542,
+    "prompt_tokens": 3007,
+    "completion_tokens": 535,
+    "response_token/s": 12.79,
+    "prompt_token/s": 111.57,
+    "total_duration": 71622953400,
+    "load_duration": 2820981400,
+    "prompt_eval_count": 3007,
+    "prompt_eval_duration": 26951399000,
+    "eval_count": 535,
+    "eval_duration": 41836509000,
+    "approximate_total": "0h1m11s"
+   },
+   "sources": [
+    "lang-java.md",
+    "lang-go.md",
+    "cwe-06_CWE-552-to-CWE-697.md",
+    "lang-javascript.md",
+    "cwe-01_CWE-20-to-CWE-113.md",
+    "cve-case-studies.md"
+   ],
+   "errors": [],
+   "ollama_ps_processor_seen": [
+    "qwen3.5:4b-q4_K_M 100% CPU"
+   ],
+   "ollama_ps": [
+    "   3.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   6.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "   9.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  12.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  15.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  18.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  24.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  27.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  30.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  33.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  36.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  39.8s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  42.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  45.9s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  49.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  52.0s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  55.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  58.1s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  61.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  64.2s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  67.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  70.3s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  73.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  76.4s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  79.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  82.5s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  85.6s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  88.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping...",
+    "  91.7s  qwen3.5:4b-q4_K_M d8b0f5e9760c 3.5 GB 100% CPU 12288 llamacpp Stopping..."
+   ]
+  }
+ ]
+}

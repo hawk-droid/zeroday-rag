@@ -1,18 +1,18 @@
 # VulnHunter — experiments and results
 
-This document lists what we measured, how we measured it, and what we decided from it, including the ideas that did
-not work. The short version is in the README of the [GitHub repository](https://github.com/hawk-droid/zeroday-rag); how to install
-and use the system is in [TUTORIAL.md](TUTORIAL.md).
+This document lists what we measured, how we measured it, and what we decided from it, including the ideas that did not
+work. The short version is in the README of the [GitHub repository](https://github.com/hawk-droid/zeroday-rag); how to
+install and use the system is in [TUTORIAL.md](TUTORIAL.md).
 
 **In short**
 
 | What was asked | Our answer | Section |
 |---|---|---|
 | Runs offline with Ollama + Open WebUI in Docker | Tested with the official Docker images and the containers cut off from the internet: setup, restart and analysis all worked | [5](#5-cpu-and-gpu), TUTORIAL Appendix E |
-| Runs on the CPU (GPU optional) | The default model "VulnHunter 9B (RAG, CPU)" never uses the graphics card; "VulnHunter 9B (RAG, GPU)" is the same system on an NVIDIA GPU | [5](#5-cpu-and-gpu) |
+| Runs on the CPU (GPU optional) | The default model "VulnHunter 9B (RAG, CPU)" never uses the graphics card; "VulnHunter 9B (RAG, GPU)" is the same system on an NVIDIA GPU. In our CPU tests the CPU answers were about as good as the GPU answers | [5](#5-cpu-and-gpu) |
 | RAG integration | Same model with and without the knowledge base: with it, more vulnerabilities were found on the development sets (60–66 against 55 of 86) and on the blind sets (13 against 11 of 21); false alarms fell on the development sets (12 against 16 of 30 clean files) but rose on the blind sets (11 against 7 of 15) | [4](#4-what-the-rag-adds) |
 | False alarms | The main weakness: the delivered version reported something on 12–13 of 30 clean development files and on 11 of 15 clean blind files. Two remedies were tested and rejected because they cost detections. The optional multi-step agent raised false alarms on only 4 of 30 and 2 of 15, but found fewer blind vulnerabilities (10 against 13 of 21) | [2](#2-all-configurations-compared), [7](#7-false-alarms-what-we-tried) |
-| Performance | [[PERF_SUMMARY]] | [5](#5-cpu-and-gpu) |
+| Performance | The CPU version answers in about 2–10 minutes, depending on the processor and on the length of the answer (6-core desktop: 1.5–6.2 min; 6-core laptop: 4.6–6.8 min; 4 cloud cores: 5–9.5 min); the GPU version in under a minute (24–28 s on average on an RTX 4060 Ti). The 4B model is 1.5–3 times faster on a CPU but raises more false alarms | [5](#5-cpu-and-gpu) |
 | Reproducibility | Every preset uses a fixed seed (42), so the same code gives the same answer on the same PC (GPU: 9 of 10 files identical in three runs; CPU: the same answer twice); without the seed not one of 116 answers repeated word for word. The test files, their labels, the scripts and every development-set answer are in the repository, so each development-set number can be recounted | [6](#6-reproducibility) |
 | Comparison of approaches | Open WebUI with the 9B or 4B model, with and without RAG, and a multi-step agent with both models, all on the same files | [2](#2-all-configurations-compared), [3](#3-why-the-9b-model), [8](#8-the-multi-step-agent) |
 
@@ -87,12 +87,12 @@ setup varies by several files (section 6), so small differences were never enoug
 
 All blind runs used a fixed seed (the presets' 42, the agent's own 7).
 
-**What the blind sets show.** Every configuration found a smaller share of the vulnerabilities than on the
-development sets (48–62% against 64–79%). The delivered version found 13 of 21 (development sets: 60–66 of 86) and
-raised a false alarm on 11 of the 15 clean files (development sets: 12–13 of 30); most clean files of hold-out 8 are
-near misses on purpose (an API that is often misused, used correctly). The agent kept its advantage in false alarms (2 of 15) but found fewer
-vulnerabilities than the chat (10 and 11 of 21 against 13), while on the development sets it had found about as many:
-the chat finds more, the agent is more precise. The 9B and 4B chat versions were level here (section 3), and the
+**What the blind sets show.** Every configuration found a smaller share of the vulnerabilities than on the development
+sets (48–62% against 64–79%). The delivered version found 13 of 21 (development sets: 60–66 of 86) and raised a false
+alarm on 11 of the 15 clean files (development sets: 12–13 of 30); most clean files of hold-out 8 are near misses on
+purpose (an API that is often misused, used correctly). The agent kept its advantage in false alarms (2 of 15) but found
+fewer vulnerabilities than the chat (10 and 11 of 21 against 13), while on the development sets it had found about as
+many: the chat finds more, the agent is more precise. The 9B and 4B chat versions were level here (section 3), and the
 version without RAG found 2 fewer vulnerabilities with 4 fewer false alarms (section 4).
 
 How to read these numbers: on the development sets the same configuration varies by up to 6 found files from one run
@@ -119,7 +119,10 @@ knowledge base, prompt and settings.
 - **The TUTORIAL examples:** in the end-to-end test of December 17 both 9B versions (CPU and GPU) found the expected
   vulnerabilities in all three examples; the 4B CPU version named the path traversal of `backup_restore.py` with a
   wrong CWE and dismissed its command injection (in the CPU timing run of section 5, on the same PC, it found both).
-- **Speed:** on the desktop CPU the 4B model reads and writes about 1.7 times faster, but it often writes longer answers (repeated findings), so its complete answers to five files came only about 1.5 times sooner (93–163 s against 157–283 s; first words after 45–59 s against 66–97 s). On 4 cloud cores in round 1 the difference was about 3 times. It needs about half the memory (3.4 GB instead of 6.6 GB).
+- **Speed:** on the desktop CPU the 4B model reads and writes about 1.7 times faster, but it often writes longer answers
+  (repeated findings), so its complete answers to five files came only about 1.5 times sooner (93–163 s against
+  157–283 s; first words after 45–59 s against 66–97 s). On 4 cloud cores in round 1 the difference was about 3 times.
+  It needs about half the memory (3.4 GB instead of 6.6 GB).
 
 The 9B model has been the main model since round 1 (section 9). False alarms are part of the grading and the
 instructor set no time limit, so we kept it; the 4B model is an option for slow PCs (TUTORIAL Appendix F).
@@ -188,21 +191,36 @@ log (`reason=cpu-only`).
 
 | Machine | Version | Time per answer |
 |---|---|---|
-[[CPU_TIME_ROWS]]
+| Desktop, Intel i5-11400F (6 cores), 32 GB RAM | CPU | 1.5–6.2 min, 3.7 on average, over 27 files of 18–135 lines (the five CPU test files: 2.6–4.7 min; the 22 files of hold-out 8: 1.5–6.2 min); first words after 1.1–2 min |
 | Laptop, Intel i7-9750H (6 cores), 16 GB RAM | CPU | 4.6–6.8 min for files of 18–54 lines (round 1); first words after about 3 min |
-| Cloud machine, 4 virtual cores, 16 GB RAM, cut off from the internet | CPU | 5–9.5 min for the three TUTORIAL examples (two runs: 301–477 s and 550–563 s) |
+| Cloud machine, 4 virtual cores, 16 GB RAM, cut off from the internet | CPU | 5–9.5 min for the three TUTORIAL examples (three runs: 301–477 s, 550–563 s and 292–394 s) |
 | Desktop, NVIDIA RTX 4060 Ti (16 GB) | GPU | 24–27 s on average over the 116 development files (three runs) and 28 s over the 36 blind files; the whole model fits on the card |
+
+The five CPU test files are the three TUTORIAL examples and two development files (`exam/inventory.go` and
+`exam/CustomerDao.java`). The time depends on the length of the answer, not of the file: on hold-out 8 the six
+answers that ran out of length took the longest (5.9–6.2 min), and the shortest (1.5–2 min) were short answers without
+any finding.
 
 **Memory.** On the CPU the 9B model needs about 7.7 GB of RAM for itself. On the 16 GB laptop at least 2.7 GB stayed
 free with Open WebUI running, which is why the TUTORIAL asks for 16 GB. VulnHunter unloads the model after every answer
 (Keep Alive 0), because Ollama 0.40 with Qwen 3.5 keeps growing in memory while a model stays loaded.
 
-**Are the CPU answers as good?** [[CPU_VS_GPU]]
+**Are the CPU answers as good?** About as good, but not the same. On the five CPU test files the CPU version found the
+expected vulnerability in all five, like the GPU version. On hold-out 8 (its only blind run) it found 6 of the 11
+vulnerabilities and raised a false alarm on 5 of the 11 clean files; the GPU version found 7 and raised false alarms
+on 7. None of the 22 answers was word for word the same as on the GPU, and the strict result differed on 8 of the 22
+files, in both directions. That is about the variation between two GPU runs (26 of 116 files, section 6): the
+processor and the graphics card compute slightly differently, so the seed gives the same answer only within one
+version.
 
 **Offline.** The TUTORIAL was run end to end with the official Open WebUI and Ollama Docker images on a CPU-only cloud
 machine (GitHub Actions workflow `openwebui-docker`). After the downloads the containers were cut off from the internet
-by a firewall rule; the setup, a restart of Open WebUI and the answers to the three examples all worked.
-[[OFFLINE_PACKETS]] The same test passed on Windows 11 with Docker Desktop and the network switched off (round 1).
+by a firewall rule; the setup, a restart of Open WebUI and the answers to the three examples all worked. The firewall
+also logs what it blocks. In the latest run it dropped 48 packets, none of them a new connection (no TCP SYN), all from
+the Open WebUI container: 40 belonged to HTTPS connections that Open WebUI had opened before the cut (on its first start
+it downloads a default embedding model from Hugging Face, which VulnHunter does not use), and 8 were DNS lookups of Open
+WebUI's built-in OpenAI connection, which failed. Neither Ollama nor VulnHunter's setup, knowledge search or agent tried
+to reach the internet. The same test passed on Windows 11 with Docker Desktop and the network switched off (round 1).
 
 ---
 
@@ -309,7 +327,19 @@ and write `--model qwen3.5:4b-q4_K_M` instead of `--model qwen3.5:9b` in the age
 **On the blind sets** the agent kept its advantage in false alarms (2 of the 15 clean files with either model, against
 11 for the delivered chat) but found fewer vulnerabilities than the chat (9B: 10 of 21, 4B: 11, chat: 13) and left 7–8
 of the 21 vulnerable files without any finding (chat: 7). So the two approaches make different mistakes: the chat
-finds more and raises more false alarms, the agent is more precise and misses more. [[AGENT_CPU]]
+finds more and raises more false alarms, the agent is more precise and misses more.
+
+**On the CPU** (the desktop and the five files of section 5, each file under a neutral name) the agent found the
+expected vulnerability in 4 of the 5 files with either model; the 9B chat version found all 5 (the 4B chat version named
+the right CWE in all 5, but in two its line was more than 3 lines off). The 9B agent found nothing in
+`sensor_gateway.c`: its analysis step dismissed the real `memcpy` overflow with a wrong argument (that a valid frame
+cannot exceed the buffer). Run under the file's real name, exactly as in TUTORIAL Appendix H, the same agent found the
+overflow (CWE-121 at line 31) on the CPU (6 minutes) and on the GPU (40 seconds) of the same PC, and on the cloud
+machine (11.5 minutes). Code, model, knowledge, settings and seed were the same; only the file name differed. The 4B
+agent named the template injection of `invoice_render.js` as XSS. On the CPU the agent is also slower than the chat with
+the same model, because it asks the model several times per file: with 9B 137–378 s per file (average 284 s) against
+157–283 s (average 198 s) for the chat; with 4B 79–173 s (average 136 s) against 93–163 s (average 129 s). On the GPU
+agent and chat took about the same time (24 s per file on average with 9B).
 
 Because it raised the fewest false alarms, the agent is included in `rag.zip` as an optional alternative (TUTORIAL
 Appendix H), with the 9B model. That choice followed a rule written down before the agent runs: the model with the
@@ -334,7 +364,8 @@ because they explain the decisions; compare them only with each other.
 **The numbers in our e-mail of December 8.** They came from hold-outs 3–5 (24 vulnerable + 9 clean) with the round-1
 method (simulation, with file names): 4B 14/24, 9B 20/24, agent (4B) 18/24, false alarms on 4–7 of the 9 clean files.
 Measured again in round 2 on the same files, in the real Open WebUI and without file names: 9B 16 and 20/24 (two runs,
-false alarms 5 and 6 of 9), 4B 17/24 (8 of 9), 9B without RAG 10/24 (5 of 9), agent with 4B 19/24 (4 of 9), agent with 9B 17/24 (1 of 9).
+false alarms 5 and 6 of 9), 4B 17/24 (8 of 9), 9B without RAG 10/24 (5 of 9), agent with 4B 19/24 (4 of 9), agent with
+9B 17/24 (1 of 9).
 
 **Model and embedding choice (December 5).** Small set (7 vulnerable + 2 clean files), answers as JSON:
 
@@ -386,7 +417,7 @@ findings.
   write CWE for an over-read) counts as a miss; a finding at the right line with an accepted CWE counts as found even
   if its explanation is partly wrong.
 - **Quality was measured on a GPU.** The CPU version uses the same model, knowledge and settings; section 5 compares
-  the two on [[CPU_QUALITY_SCOPE]], not on every set.
+  the two on five files and on hold-out 8 (22 files), not on every set.
 - **One model family.** We compared two sizes of Qwen 3.5 (and in round 1 three small models on a tiny set); other
   families within the rules (Llama, Mistral) were not measured in depth.
 - **What stays hard:** bugs that span several functions or long files, *missing* checks (an ownership check that is

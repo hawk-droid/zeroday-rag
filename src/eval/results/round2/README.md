@@ -18,7 +18,7 @@ uv run --no-project python src/eval/score_strict.py src/eval/results/round2/S9
 | `N9` | Open WebUI + 9B without the knowledge base |
 | `F1` | Open WebUI + 9B + RAG with the F1 prompt (not adopted) |
 | `G9`, `G4` | the multi-step agent with the 9B and the 4B model |
-[[ROUND2_CPU_ROWS]]
+| `cpu` | CPU-only timing runs on the desktop (Intel i5-11400F) with five public files: the three `examples/` and `src/eval/exam/inventory.go`, `src/eval/exam/CustomerDao.java`. `cA9`: VulnHunter 9B (RAG, CPU); `cA9r`: the same question about `sensor_gateway.c` once more (identical answer); `cA4`: VulnHunter 4B (RAG, CPU); `cG9`, `cG4`: the agent with `--cpu`. The chat answers also record the time to the first words and the `ollama ps` samples taken while they were written; the agent's record the time of each of its steps. The files come from two folders, so `score_strict.py` does not score this folder; EXPERIMENTS.md, sections 5 and 8, gives the results. |
 
 The blind sets (hold-outs 7 and 8) are kept outside the repository so that they stay blind; their answers are not
 published here.

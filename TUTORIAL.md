@@ -42,8 +42,9 @@ You need a Windows PC with:
 | **Docker Desktop**, installed and running ([docker.com](https://www.docker.com/products/docker-desktop/)); or the Open WebUI desktop app instead ([see here](#appendix-g--using-the-open-webui-desktop-app-instead-of-docker)) | a whale icon near the clock; Docker Desktop shows "Engine running" |
 | The file **`rag.zip`** from this project, in your **Downloads** folder | |
 
-**No graphics card is needed.** VulnHunter runs on the processor (CPU); an answer then takes [[TUT_CPU_TIME]].
-If the PC has an NVIDIA graphics card (GPU), you can choose the GPU version in Step 6: it answers in under a minute.
+**No graphics card is needed.** VulnHunter runs on the processor (CPU); an answer then takes about 2–10 minutes,
+depending on the processor. If the PC has an NVIDIA graphics card (GPU), you can choose the GPU version in Step 6: it
+answers in under a minute.
 
 All commands below go into **Windows PowerShell**: press the Windows key, type `PowerShell`, press Enter. To run a
 command, copy it, right-click in the PowerShell window to paste it, and press Enter. Keep this window open for all
@@ -186,8 +187,11 @@ an extra (Appendix F).
    In Notepad, press Ctrl+A and then Ctrl+C to copy all of the code.
 6. In the chat box, type `Find the security vulnerabilities in this code:`, press Shift+Enter for a new line, paste
    the code with Ctrl+V and press Enter.
-7. **Wait.** [[STEP5_CPU_TIMES]] Meanwhile Open WebUI only shows a loading animation: do not press *Regenerate* or send
-   the message again, as that only makes it slower. (The GPU version of Step 6 answers in under a minute.)
+7. **Wait.** On the processor the first words appear after 1–3 minutes and the complete answer after about 2–10 minutes,
+   depending on the PC and on the length of the answer (we measured 1.5–6 minutes on a 6-core desktop, 4.5–7 minutes on
+   a 6-core laptop and 5–9.5 minutes on 4 cloud cores). Until the first words appear, Open WebUI only shows a loading
+   animation: do not press *Regenerate* or send the message again, as that only makes it slower. (The GPU version of
+   Step 6 answers in under a minute.)
 
 **What you should see:** an answer with two parts.
 
@@ -260,7 +264,7 @@ Other cases with the GPU version:
 | Step 4: `can't open file '/rag/openwebui/setup_openwebui.py'`, or the helper container cannot reach Open WebUI | Run the script inside the Open WebUI container itself (it has Python): `docker cp C:\rag open-webui:/tmp/rag` and then `docker exec open-webui python /tmp/rag/openwebui/setup_openwebui.py --url http://localhost:8080 --email 'ADMIN_EMAIL' --password 'ADMIN_PASSWORD'` (`open-webui` is the container name shown by `docker ps`). |
 | Desktop app: an error appears instead of Open WebUI after the app was started without internet | The app tried to update Open WebUI. Connect to the internet, quit the app completely (arrow `^` near the clock → right-click the Open WebUI icon → **Quit Open WebUI Desktop**) and start it again; then switch **Auto-update** off ([desktop app section](#appendix-g--using-the-open-webui-desktop-app-instead-of-docker)). |
 | **VulnHunter 9B (RAG, CPU)** or **(RAG, GPU)** is not in the model list | Reload the page: F5 in the browser (desktop app: close its window and open the app again). Still missing? Run the Step 4 command again and check that it ends with `Done.` |
-| No answer after [[ROW_WAIT]] | [[ROW_CPU_TIMES]] Close other heavy programs. With an NVIDIA graphics card use **VulnHunter 9B (RAG, GPU)** ([Step 6](#step-6--faster-with-an-nvidia-graphics-card-optional)). |
+| No answer after 15 minutes | On the processor an answer takes about 2–10 minutes, longer for long files. Close other heavy programs. With an NVIDIA graphics card use **VulnHunter 9B (RAG, GPU)** ([Step 6](#step-6--faster-with-an-nvidia-graphics-card-optional)). |
 | The answer stops in the middle, has no **Findings** part, or repeats a finding | The answer length limit was reached because the model kept thinking aloud ("Wait, ...") or repeated itself. Findings written before that are valid. Asking again usually gives the same answer (the seed is fixed): in a New Chat, paste only the suspicious part of the code, for example one function and the functions that call it. |
 | The answer ends with an error such as `prediction aborted, token repeat limit reached` | Ollama stopped the model because it repeated itself (rare). In a New Chat, paste only the suspicious part of the code, as in the row above. |
 | Answers do not use the knowledge base (no `[1]` references), for example after another project was set up | Run the Step 4 command again (about 30 seconds). Some settings are shared by all projects in Open WebUI and must match the ones VulnHunter's knowledge base was built with. Also check that the chosen model is one of the **VulnHunter** models. |
@@ -381,8 +385,9 @@ code:`, a new line and the code. All three answers, unedited, are in `examples/o
 
 The model counts the line numbers itself and is often a few lines off; the quoted code shows the real line. In the
 Docker test of the package (official Open WebUI and Ollama images, cut off from the internet, a 4-core cloud machine
-without a GPU, see Appendix E) the same bugs were found again: [[APPC_CLOUD]]. With the whole model on a 16 GB GPU
-(**VulnHunter 9B (RAG, GPU)**) the same three answers took 18–25 seconds.
+without a GPU, see Appendix E) the same bugs were found again: CWE-121 at the `memcpy`, CWE-22 + CWE-77 and CWE-1336, in
+5–6.5 minutes per answer. With the whole model on a 16 GB GPU (**VulnHunter 9B (RAG, GPU)**) the same three answers took
+18–25 seconds.
 
 The answer for `sensor_gateway.c` (the file of Step 5), unedited (its inner code fence is shown as `~~~`):
 
@@ -427,7 +432,27 @@ dangerous) measure false alarms. A vulnerability counts as found only if the **F
 **and** points at the vulnerable line. Every experiment, including the ones that did not work, is described in
 **[EXPERIMENTS.md](EXPERIMENTS.md)** (also in this zip).
 
-[[TUT_D_TABLE]]
+**Quality** (VulnHunter 9B, measured with the faster GPU version; the CPU version uses the same model, knowledge and
+settings, and in our CPU tests its answers were about as good: EXPERIMENTS.md, section 5):
+
+| | Development sets: 116 files, used while building the system | Blind sets: 36 files, kept apart while building the system |
+|---|---|---|
+| Vulnerabilities found | 60–66 of 86 (three runs) | 13 of 21 |
+| Clean files with a false alarm | 12–13 of 30 | 11 of 15 |
+| Vulnerable files without any finding | 7–11 of 86 | 7 of 21 |
+
+On the same files the smaller 4B model (Appendix F) found as many vulnerabilities but raised more false alarms, the 9B
+model without the knowledge base found fewer, and the multi-step agent (Appendix H) raised far fewer false alarms but
+found fewer vulnerabilities on the blind files.
+
+**Speed** (one answer to one file):
+
+| Version | Computer | Time per answer |
+|---|---|---|
+| VulnHunter 9B (RAG, CPU) | desktop, Intel i5-11400F (6 cores) | 1.5–6 minutes, 3.7 on average, for 27 files of 18–135 lines (first words after 1–2 minutes) |
+| VulnHunter 9B (RAG, CPU) | laptop, Intel i7-9750H (6 cores) | 4.6–6.8 minutes for files of 18–54 lines (first words after about 3 minutes) |
+| VulnHunter 9B (RAG, CPU) | cloud machine with 4 cores, cut off from the internet | 5–9.5 minutes for the three examples |
+| VulnHunter 9B (RAG, GPU) | desktop, NVIDIA RTX 4060 Ti (16 GB) | 24–28 seconds on average |
 
 What this means in practice:
 
@@ -456,7 +481,9 @@ What this means in practice:
 - **Offline by design.** While you use it, only Ollama and Open WebUI on your own computer are used: no telemetry, no
   web search, no reranker download (the reranker setting is left empty on purpose). This was checked with the
   official Docker images and the containers cut off from the internet (GitHub Actions workflow `openwebui-docker`):
-  setup, a restart of Open WebUI and the chat all worked. [[APPE_OFFLINE]]
+  setup, a restart of Open WebUI and the chat all worked. The firewall saw no new connection attempt; the only blocked
+  packets came from Open WebUI itself (the end of connections it had opened before the cut, and failed DNS lookups of
+  its built-in OpenAI connection).
 - **Tested with** fresh installs of Open WebUI 0.6.43, 0.9.6, 0.13.5 and 0.14.0, the Open WebUI Docker image in
   GitHub Actions (CPU only), and Windows 11 with Docker Desktop (offline part included).
 - **Memory.** With Ollama 0.40 and Qwen 3.5, Ollama's memory use grows while a model stays loaded. VulnHunter therefore
@@ -469,12 +496,12 @@ What this means in practice:
 
 ## Appendix F — The smaller 4B model (optional)
 
-VulnHunter can also use the smaller model `qwen3.5:4b-q4_K_M` (3.4 GB). It needs about half the memory and answers
-1.5–3 times faster on a CPU (on our 6-core desktop: 1.5–2.7 minutes instead of 2.6–4.7 minutes for the same five
-files). But it raised false alarms in more of our clean files (24 instead of 12–13 of 30 development files), and in
-one of our two CPU tests of the examples it missed the command injection in `backup_restore.py`, which the 9B model
-found in each of our runs (EXPERIMENTS.md, section 3). To add it, download it and run the Step 4 command again (about 30 seconds; nothing is
-uploaded twice):
+VulnHunter can also use the smaller model `qwen3.5:4b-q4_K_M` (3.4 GB). It needs about half the memory and answers 1.5–3
+times faster on a CPU (on our 6-core desktop: 1.5–2.7 minutes instead of 2.6–4.7 minutes for the same five files). But
+it raised false alarms in more of our clean files (24 instead of 12–13 of 30 development files), and in one of our two
+CPU tests of the examples it missed the command injection in `backup_restore.py`, which the 9B model found in each of
+our runs (EXPERIMENTS.md, section 3). To add it, download it and run the Step 4 command again (about 30 seconds; nothing
+is uploaded twice):
 
 ```powershell
 ollama pull qwen3.5:4b-q4_K_M
@@ -541,8 +568,16 @@ cd C:\rag
 docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" -w /rag/agent python:3.12-slim python -m vulnhunter --host http://host.docker.internal:11434 --cpu scan /rag/examples/sensor_gateway.c --model qwen3.5:9b --index /rag/agent/index
 ```
 
-**What you should see:** after [[AGENT_CPU_TIME]] a line that names the file and its findings (for example
-`1 finding(s) CWE-121@31`), followed by the report: every finding with its CWE, line, explanation and fix.
+**What you should see:** after about 5–12 minutes on the processor (6 minutes on our 6-core desktop, 11.5 on 4 cloud
+cores) a line that names the file, its findings and the time in seconds:
+
+```text
+/rag/examples/sensor_gateway.c: 1 finding(s) CWE-121@31  [360.1s]
+```
+
+It is followed by the report: every finding with its CWE, line, explanation and fix. Like the chat, the agent can miss
+a bug: on our desktop's processor it once found nothing in this very file, in a test where the file had a neutral name
+(`code.c`) instead of its real one, while the chat found the overflow (EXPERIMENTS.md, section 8).
 
 - **Your own code:** copy the file into `C:\rag` (for example `C:\rag\mycode\app.py`) and write `/rag/mycode/app.py`
   in the command instead of the example; the container only sees the `C:\rag` folder. A whole folder works too
