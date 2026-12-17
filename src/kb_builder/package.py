@@ -1,11 +1,13 @@
 """Build the deliverable rag.zip.
 
 Layout inside the zip (top folder "rag/"):
-    TUTORIAL.md, LICENSE, DATA_SOURCES.md
+    TUTORIAL.md, EXPERIMENTS.md, LICENSE, DATA_SOURCES.md
     kb_openwebui/    the knowledge base in 16 Markdown files, uploaded to Open WebUI Knowledge
                      (embedded there by Ollama nomic-embed-text)
     openwebui/       setup script, system prompt, RAG template, query template
     examples/        vulnerable sample programs + real Open WebUI answers
+    agent/           the optional multi-step agent (vulnhunter/, Python standard library only) and its prebuilt
+                     index of the same knowledge (index/, embedded with Ollama nomic-embed-text)
 
 Usage:
     uv run python src/kb_builder/package.py            # writes ./rag.zip
@@ -20,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 MAPPING = [  # (source, destination inside rag/)
     ("TUTORIAL.md", "TUTORIAL.md"),
+    ("EXPERIMENTS.md", "EXPERIMENTS.md"),
     ("LICENSE", "LICENSE"),
     ("DATA_SOURCES.md", "DATA_SOURCES.md"),
     ("kb_openwebui", "kb_openwebui"),
@@ -28,6 +31,8 @@ MAPPING = [  # (source, destination inside rag/)
     ("src/openwebui/rag_template.md", "openwebui/rag_template.md"),
     ("src/openwebui/query_template.md", "openwebui/query_template.md"),
     ("examples", "examples"),
+    ("src/agent/vulnhunter", "agent/vulnhunter"),
+    ("index", "agent/index"),
 ]
 SKIP_PARTS = {"__pycache__", ".pytest_cache"}
 TEXT_SUFFIXES = {".md", ".py", ".txt", ".json", ".jsonl", ".c", ".js", ".java", ".php", ".cmd", ".ps1", ""}

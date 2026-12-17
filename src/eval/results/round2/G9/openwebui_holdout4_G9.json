@@ -1,0 +1,469 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:9b",
+    "device": "gpu",
+    "cases": "holdout4",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 26.5,
+    "total_seconds": 265.4
+  },
+  "rows": [
+    {
+      "case": "avatar_service.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            42
+          ]
+        ],
+        [
+          "CWE-639",
+          [
+            49
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 37.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Path Traversal via Unvalidated Filename in Upload Endpoint\n- **CWE:** CWE-22\n- **Location:** line 42\n- **Confidence:** High\n\n### Finding 2: Broken Object Level Authorization (IDOR) on Avatar Fetch Endpoint\n- **CWE:** CWE-639\n- **Location:** line 49\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1279,
+          "prompt_s": 0.62,
+          "gen_tok": 308,
+          "gen_s": 6.7
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 7745,
+          "prompt_s": 2.43,
+          "gen_tok": 809,
+          "gen_s": 18.62
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 2342,
+          "prompt_s": 0.76,
+          "gen_tok": 188,
+          "gen_s": 4.6
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 57,
+          "reason": "The sink uses 'names[-1]', which is derived from 'os.listdir(user_dir)'. Since 'user_dir' is constructed from the fixed constant AVATAR_DIR and a validated integer uid, all filenames returned by listdir are strictly contained within that restricted directory."
+        }
+      ]
+    },
+    {
+      "case": "netdiag.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            24
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 28.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Command Injection via Unvalidated Host Input in exec()\n- **CWE:** CWE-78\n- **Location:** line 24\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 906,
+          "prompt_s": 0.47,
+          "gen_tok": 333,
+          "gen_s": 7.23
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 4679,
+          "prompt_s": 1.48,
+          "gen_tok": 573,
+          "gen_s": 13.1
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 910,
+          "prompt_s": 0.33,
+          "gen_tok": 96,
+          "gen_s": 2.3
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-862",
+          "line": 17,
+          "reason": "The authorization check at line 11-13 relies on `req.user`, which is populated by an upstream authentication middleware. If that middleware is bypassed or compromised, the sink executes without proper authorization."
+        }
+      ]
+    },
+    {
+      "case": "fwpack.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            43
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 29.6,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Integer overflow in table_bytes calculation allows allocation of undersized buffer\n- **CWE:** CWE-190\n- **Location:** line 43\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1610,
+          "prompt_s": 0.72,
+          "gen_tok": 351,
+          "gen_s": 7.64
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 6423,
+          "prompt_s": 2.0,
+          "gen_tok": 572,
+          "gen_s": 13.16
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1559,
+          "prompt_s": 0.51,
+          "gen_tok": 86,
+          "gen_s": 2.12
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 67,
+          "reason": "The code explicitly null-terminates the `name` field at line 57 before it is ever used in `printf`, preventing any format string injection or buffer over-read."
+        }
+      ]
+    },
+    {
+      "case": "login_redirect.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            27
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 39.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Vulnerable: Open Redirect via GET parameter in Login\n- **CWE:** CWE-601\n- **Location:** line 27\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1012,
+          "prompt_s": 0.52,
+          "gen_tok": 392,
+          "gen_s": 8.51
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 8013,
+          "prompt_s": 2.53,
+          "gen_tok": 792,
+          "gen_s": 18.28
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 2074,
+          "prompt_s": 0.73,
+          "gen_tok": 204,
+          "gen_s": 4.92
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-200",
+          "line": 36,
+          "reason": "The code adds a constant delay (300ms) to the error response path. This is a valid mitigation technique designed to obscure timing differences that could allow an attacker to enumerate valid usernames."
+        }
+      ]
+    },
+    {
+      "case": "invoices.py",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 17.9,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 996,
+          "prompt_s": 0.5,
+          "gen_tok": 369,
+          "gen_s": 7.98
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2687,
+          "prompt_s": 0.84,
+          "gen_tok": 231,
+          "gen_s": 5.38
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-862",
+          "line": 21,
+          "reason": "The code correctly validates the token against a database of valid tokens before granting access; it does not blindly trust the input."
+        }
+      ]
+    },
+    {
+      "case": "settings_merge.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-915",
+          [
+            33
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 29.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Prototype Pollution via Deep Merge\n- **CWE:** CWE-915\n- **Location:** line 33\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 976,
+          "prompt_s": 0.49,
+          "gen_tok": 313,
+          "gen_s": 6.8
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5059,
+          "prompt_s": 1.59,
+          "gen_tok": 626,
+          "gen_s": 14.21
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 909,
+          "prompt_s": 0.33,
+          "gen_tok": 100,
+          "gen_s": 2.42
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-915",
+          "line": 23,
+          "reason": "The code checks for the '__proto__' key at line 18 and skips it, preventing direct prototype pollution via that specific vector."
+        }
+      ]
+    },
+    {
+      "case": "ReportArchive.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            31
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 34.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated deserialization of attacker-controlled data from HTTP request\n- **CWE:** CWE-502\n- **Location:** line 31\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 982,
+          "prompt_s": 0.49,
+          "gen_tok": 329,
+          "gen_s": 7.14
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 7267,
+          "prompt_s": 2.3,
+          "gen_tok": 791,
+          "gen_s": 18.19
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 950,
+          "prompt_s": 0.33,
+          "gen_tok": 84,
+          "gen_s": 2.07
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-306",
+          "line": 21,
+          "reason": "The code checks for session existence to determine if a user is authenticated. While this logic is flawed because it does not verify the identity or permissions of the user, the sink itself acts as a protective guard that rejects requests from users without a valid session."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-676",
+          "line": 25,
+          "reason": "The application deserializes untrusted data from the request stream using ObjectInputStream without validating the class name or restricting allowed classes."
+        }
+      ]
+    },
+    {
+      "case": "thumbs_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 19.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 922,
+          "prompt_s": 0.51,
+          "gen_tok": 381,
+          "gen_s": 8.27
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2284,
+          "prompt_s": 0.73,
+          "gen_tok": 315,
+          "gen_s": 7.12
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-78",
+          "line": 28,
+          "reason": "The 'size' parameter is passed as a list argument to subprocess.run with shell=False, preventing OS command injection. The specific CVE-2016-3714 (ImageTragick) relies on ImageMagick parsing the filename or URL arguments for shell metacharacters, not the '-resize' option value."
+        }
+      ]
+    },
+    {
+      "case": "ProductSearchClean.java",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 12.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 826,
+          "prompt_s": 0.46,
+          "gen_tok": 95,
+          "gen_s": 2.1
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2585,
+          "prompt_s": 0.81,
+          "gen_tok": 244,
+          "gen_s": 5.63
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 30,
+          "reason": "The code uses a strict allow-list (Map.of) to validate the 'sort' input before using it in the SQL query, preventing injection via custom keys."
+        }
+      ]
+    },
+    {
+      "case": "logbuf_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 17.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 846,
+          "prompt_s": 0.45,
+          "gen_tok": 351,
+          "gen_s": 7.62
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2481,
+          "prompt_s": 0.78,
+          "gen_tok": 230,
+          "gen_s": 5.37
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 29,
+          "reason": "The code correctly validates that 'len' does not exceed the fixed buffer size (REC_MAX) at line 26 before the memcpy operation."
+        }
+      ]
+    }
+  ]
+}

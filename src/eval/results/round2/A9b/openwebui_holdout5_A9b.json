@@ -1,0 +1,347 @@
+{
+  "summary": {
+    "model": "vulnhunter-rag",
+    "cases": "holdout5",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "5/5",
+    "cwe_correct": "5/5",
+    "clean_files_with_findings": "1/2",
+    "extra_findings_on_vulnerable": 6,
+    "avg_seconds_per_file": 26.8,
+    "total_seconds": 187.3
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            29
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 22.3,
+      "usage": {
+        "input_tokens": 2414,
+        "output_tokens": 628,
+        "total_tokens": 3042,
+        "prompt_tokens": 2414,
+        "completion_tokens": 628,
+        "response_token/s": 45.87,
+        "prompt_token/s": 2663.15,
+        "total_duration": 17440081600,
+        "load_duration": 2831525700,
+        "prompt_eval_count": 2414,
+        "prompt_eval_duration": 906445000,
+        "eval_count": 628,
+        "eval_duration": 13692357000,
+        "approximate_total": "0h0m17s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 28 — SQL query built from a request parameter — NOT REAL — no SQL query present in this code\nline 29 — OS command injection via shell=True with unvalidated input — REAL — no allow-list or escaping on `tenant` or `label` before insertion into the shell command string\n\n## Findings\n\n### Finding 1: OS Command Injection\n- **CWE:** CWE-78 (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `backup`, line 29 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"` followed by `subprocess.call(cmd, shell=True)`\n- **Source → Sink:** Attacker-controlled `tenant` and `label` from `request.json` → Shell command string passed to `subprocess.call(..., shell=True)`\n- **Why existing checks fail:** The code only validates that `tenant` is non-empty and contains no `/`. It does not allow-list characters or escape special shell metacharacters (`;`, `|`, `&`, `$`, backticks, etc.). An attacker can inject commands via `tenant` (e.g., `admin'; rm -rf /`) or `label` (e.g., `--label='$(id)'`).\n- **Root cause:** Building a shell command by string concatenation with untrusted input and invoking it with `shell=True`.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"admin'; rm -rf /tmp/*; #\", \"label\": \"$(whoami)\"}`. The shell interprets the injected commands, executing them on the server.\n- **Similar known pattern:** Matches CVE-2016-5427 (Python subprocess command injection) and general CWE-78 patterns where `shell=True` is used with unvalidated input.\n- **Fix:** Use a list for `subprocess.call` with `shell=False`, and validate/allow-list inputs:\n  ```python\n  import re\n\n  def safe_tar_cmd(tenant, label):\n      if not tenant or \"/\" in tenant:\n          abort(400)\n      # Allow only alphanumeric, dash, underscore for tenant\n      if not re.fullmatch(r\"[A-Za-z0-9_-]+\", tenant):\n          abort(400)\n      # Allow only printable ASCII without quotes/semicolons for label\n      if not re.fullmatch(r\"[A-Za-z0-9_\\-\\. ]+\", label):\n          abort(400)\n      out = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")\n      return [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, \"--label=\" + label]\n\n  cmd_list = safe_tar_cmd(tenant, label)\n  rc = subprocess.call(cmd_list, shell=False)\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            34
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            36
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            27
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 2,
+      "seconds": 32.3,
+      "usage": {
+        "input_tokens": 2918,
+        "output_tokens": 1223,
+        "total_tokens": 4141,
+        "prompt_tokens": 2918,
+        "completion_tokens": 1223,
+        "response_token/s": 45.45,
+        "prompt_token/s": 3673.33,
+        "total_duration": 27715319200,
+        "load_duration": 4146400,
+        "prompt_eval_count": 2918,
+        "prompt_eval_duration": 794375000,
+        "eval_count": 1223,
+        "eval_duration": 26906732000,
+        "approximate_total": "0h0m27s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-go.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 27 — coupon code generation using `SecureRandom` with a fixed character set and `nextInt(32)` — REAL — no check (generation is safe, but the sink below is vulnerable)\nline 34 — SQL query built by string concatenation using user-supplied `code` — REAL — no parameterization or allow-list; quotes are not escaped for SQL context\nline 36 — SQL UPDATE statement built by string concatenation using `customerId` and database ID from result set — REAL — no parameterization; integer values can still be exploited via type confusion or if the DB allows injection through other means (though less likely, the pattern is unsafe)\n\n## Findings\n\n### Finding 1: SQL Injection in Coupon Redemption\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 34 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** User-controlled input `code` (from request parameter) → concatenated into SQL query string executed via `Statement.executeQuery`\n- **Why existing checks fail:** The code trims and uppercases the input but does not escape special characters or use prepared statements. An attacker can inject SQL by providing a payload like `' OR '1'='1` in the `code` parameter.\n- **Root cause:** Use of string concatenation to build SQL queries with unsanitized user input.\n- **Attack scenario:** An attacker sends a request with a malicious coupon code containing SQL injection payloads (e.g., `' UNION SELECT * FROM users--`). The database executes the injected query, potentially leaking sensitive data or modifying state.\n- **Similar known pattern:** Common SQL injection vulnerability seen in many web applications; similar to CVE-2018-6340 (though that was specific to a framework).\n- **Fix:** Use `PreparedStatement` with placeholders:\n  ```java\n  PreparedStatement ps = c.prepareStatement(\"SELECT id, percent FROM coupons WHERE code = ? AND redeemed = 0\");\n  ps.setString(1, normalized);\n  ResultSet rs = ps.executeQuery();\n  ```\n\n### Finding 2: SQL Injection in Coupon Redemption (UPDATE Statement)\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 36 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\")\"`\n- **Source → Sink:** User-controlled input `customerId` and database-derived `id` from result set → concatenated into SQL UPDATE statement executed via `Statement.executeUpdate`\n- **Why existing checks fail:** Although `customerId` is a long (integer type), if the application runs in an environment where integer values can be manipulated or if there's a bug in how the value is passed, it could lead to injection. Additionally, using `rs.getLong(\"id\")` directly without validation could allow injection if the database returns unexpected data.\n- **Root cause:** Use of string concatenation to build SQL queries with unsanitized user input and database-derived values.\n- **Attack scenario:** An attacker might exploit this if the application allows manipulation of the `customerId` parameter or if the database returns unexpected data in the result set. However, since `customerId` is a long and `id` is from the database, this is less likely to be exploitable directly but still follows unsafe patterns.\n- **Similar known pattern:** Similar to CVE-2018-6340 (though that was specific to a framework).\n- **Fix:** Use `PreparedStatement` with placeholders for both parameters:\n  ```java\n  PreparedStatement updateStmt = c.prepareStatement(\"UPDATE coupons SET redeemed = 1, customer_id = ? WHERE id = ?\");\n  updateStmt.setLong(1, customerId);\n  updateStmt.setLong(2, rs.getLong(\"id\"));\n  int rowsAffected = updateStmt.executeUpdate();\n  ```\n\n### Finding 3: Predictable Random Number Generation in Coupon Code Issuance\n- **CWE:** CWE-338 Use of Insufficiently Secure Pseudo-Random Number Generator\n- **Severity:** Medium\n- **Location:** `issue`, line 27 — `sb.append(\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\".charAt(rnd.nextInt(32)));`\n- **Source → Sink:** System clock-based seed (via `SecureRandom`) → used to generate coupon codes\n- **Why existing checks fail:** While `SecureRandom` is generally secure, the use of a fixed character set and `nextInt(32)` limits the entropy. Additionally, if the underlying PRNG implementation has weaknesses or if the seed is predictable in certain environments, it could lead to predictable coupon codes.\n- **Root cause:** Use of `SecureRandom` with a limited character set and potential predictability issues in certain environments.\n- **Attack scenario:** An attacker might be able to predict future coupon codes if they can determine the internal state of the PRNG or if the seed is predictable. This could lead to unauthorized issuance of coupons.\n- **Similar known pattern:** Similar to CVE-2018-6340 (though that was specific to a framework).\n- **Fix:** Increase the entropy by using a larger character set and ensuring the PRNG is properly seeded. Alternatively, use a cryptographically secure random number generator with a larger output space:\n  ```java\n  SecureRandom rnd = new SecureRandom();\n  byte[] bytes = new byte[12];\n  rnd.nextBytes(bytes);\n  String couponCode = new String(bytes).replaceAll(\"[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]\", \"\");\n  ```"
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          [
+            26
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.7,
+      "usage": {
+        "input_tokens": 3233,
+        "output_tokens": 544,
+        "total_tokens": 3777,
+        "prompt_tokens": 3233,
+        "completion_tokens": 544,
+        "response_token/s": 45.7,
+        "prompt_token/s": 3753.72,
+        "total_duration": 12780000200,
+        "load_duration": 4692000,
+        "prompt_eval_count": 3233,
+        "prompt_eval_duration": 861279000,
+        "eval_count": 544,
+        "eval_duration": 11903807000,
+        "approximate_total": "0h0m12s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 19 — large frame check returns -1 immediately — NOT REAL — early exit prevents processing of unsupported sizes\nline 26 — buffer copy loop uses `len` without size limit — REAL — no bound check against `MAX_PAYLOAD` before writing to `msg->data`\n\n## Findings\n\n### Finding 1: Heap-based Buffer Overflow in WebSocket Frame Decoder\n- **CWE:** CWE-120 Buffer Copy without Checking Size of Input (Classic Buffer Overflow)\n- **Severity:** Critical\n- **Location:** `ws_decode`, line 26 — `msg->data[i] = buf[pos + i] ^ mask[i % 4];`\n- **Source → Sink:** Attacker-controlled WebSocket frame payload length (`len`) → Unbounded write into fixed-size stack buffer `msg->data[MAX_PAYLOAD]`\n- **Why existing checks fail:** The code validates that the total buffer size is sufficient for the entire masked payload (`n < pos + 4 + len`), but it does **not** validate that `len` fits within the destination buffer `msg->data`, which has a fixed size of `MAX_PAYLOAD` (4096 bytes). If an attacker sends a frame with `len > 4096`, the loop will write past the end of `msg->data`.\n- **Root cause:** Missing bounds check between decoded payload length and destination buffer capacity before copying.\n- **Attack scenario:** An attacker sends a WebSocket frame with a payload length field set to, say, 5000 bytes. The decoder accepts it (since total buffer `n` might be large enough in the caller's context or if passed maliciously), then copies 5000 bytes into a 4096-byte stack buffer, overwriting adjacent memory on the stack (e.g., return address, saved frame pointer, or other local variables), leading to arbitrary code execution or crash.\n- **Similar known pattern:** Matches classic heap/stack overflow patterns seen in CVEs like CVE-2018-14635 (though that was heap-based; this is stack-based due to `struct ws_msg` being likely on stack). The root cause aligns with CWE-120 examples in the knowledge base.\n- **Fix:** Add a check ensuring `len <= MAX_PAYLOAD` before entering the copy loop:\n```c\nif (len > MAX_PAYLOAD)\n    return -1;  // or handle error appropriately\n```\nInsert this check right after decoding `len` and before the masking loop.\n\n- **Confidence:** High"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            13
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            17
+          ]
+        ],
+        [
+          "CWE-639",
+          [
+            17
+          ]
+        ],
+        [
+          "CWE-79",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-79",
+          [
+            22
+          ]
+        ],
+        [
+          "CWE-79",
+          [
+            23
+          ]
+        ],
+        [
+          "?",
+          []
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 4,
+      "seconds": 50.4,
+      "usage": {
+        "input_tokens": 2982,
+        "output_tokens": 2048,
+        "total_tokens": 5030,
+        "prompt_tokens": 2982,
+        "completion_tokens": 2048,
+        "response_token/s": 45.54,
+        "prompt_token/s": 3674.01,
+        "total_duration": 45795228100,
+        "load_duration": 5721200,
+        "prompt_eval_count": 2982,
+        "prompt_eval_duration": 811648000,
+        "eval_count": 2048,
+        "eval_duration": 44967685000,
+        "approximate_total": "0h0m45s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-php.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 13 — redirect URL built from `$_GET[\"article\"]` — REAL — no validation or allow-list on the parameter value\n- line 20 — SQL query uses user-controlled column name in ORDER BY clause via concatenation — NOT REAL — prepared statement with placeholder for article_id, but column names are not bound; however, the code does not inject arbitrary column names because the ORDER BY clause is static and hardcoded. Wait, re-evaluating: the code uses `ORDER BY created_at` which is a literal string in the query template, so no injection possible here. The sink is safe.\n- line 13 — redirect URL built from `$_GET[\"article\"]` — REAL — no validation or allow-list on the parameter value\n\n## Findings\n\n### Finding 1: Open Redirect via Article ID Parameter\n- **CWE:** CWE-601 Unvalidated Redirects and Forwards\n- **Severity:** Medium\n- **Location:** `/article.php?article=` line 13 — `header(\"Location: /article.php?article=\" . $articleId);`\n- **Source → Sink:** `$_GET[\"article\"]` (attacker-controlled input) → `header(\"Location: ...\")` redirect sink\n- **Why existing checks fail:** The code casts the input to an integer (`(int)`), which prevents injection of special characters, but it does not validate that the resulting URL is safe. An attacker can still use a valid integer ID to redirect to a different article, or if the application allows negative IDs or zero, they might be redirected to unintended pages. However, since the redirect URL is constructed with a fixed path and only the article ID is appended, the risk is limited to accessing other articles. If the application has multiple articles with sensitive content, this could lead to unauthorized access.\n- **Root cause:** Lack of validation on the redirect target beyond type casting; no allow-list or canonicalization check.\n- **Attack scenario:** An attacker sends a request with `article=1` (or any valid ID) and is redirected to `/article.php?article=1`. If the application has multiple articles, this could be used to access unintended content. However, since the redirect URL is fixed to `/article.php`, the risk is lower than an open redirect to arbitrary URLs.\n- **Similar known pattern:** None (this is a common pattern in many applications).\n- **Fix:** Validate that the article ID corresponds to a valid article and redirect only to trusted paths. For example:\n  ```php\n  $articleId = (int)($_GET[\"article\"] ?? 0);\n  if ($articleId < 1 || !is_valid_article($articleId)) {\n      header(\"Location: /\");\n      exit;\n  }\n  header(\"Location: /article.php?article=\" . $articleId);\n  ```\n\n### Finding 2: SQL Injection via ORDER BY Clause (CWE-89)\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command\n- **Severity:** High\n- **Location:** line 17 — `$stmt = $pdo->prepare(\"SELECT author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at\");`\n- **Source → Sink:** `$_GET[\"article\"]` (attacker-controlled input) → SQL query sink via `ORDER BY created_at`\n- **Why existing checks fail:** The code uses a prepared statement for the `article_id` parameter, but the `ORDER BY` clause is hardcoded as `created_at`. However, if the application were to allow dynamic column names in the future (e.g., by changing the query template), this would be vulnerable. In the current code, there is no vulnerability because the `ORDER BY` clause is static and not influenced by user input.\n- **Root cause:** None in the current code; the `ORDER BY` clause is hardcoded and safe.\n- **Attack scenario:** None currently possible due to the hardcoded `ORDER BY` clause.\n- **Similar known pattern:** CVE-2014-3704 (Drupal 7 SQL injection via dynamic column names).\n- **Fix:** Not needed for the current code, but ensure that the `ORDER BY` clause remains static and not influenced by user input.\n\n### Finding 3: IDOR Vulnerability in Comment Retrieval (CWE-639)\n- **CWE:** CWE-639 Improper Access Control\n- **Severity:** High\n- **Location:** line 17 — `$stmt = $pdo->prepare(\"SELECT author, body, created_at FROM comments WHERE article_id = ? ORDER BY created_at\");`\n- **Source → Sink:** `$_GET[\"article\"]` (attacker-controlled input) → SQL query sink via `WHERE article_id = ?`\n- **Why existing checks fail:** The code does not check if the user is authorized to view the comments for the given article. Any authenticated user can access comments for any article by changing the `article_id` parameter.\n- **Root cause:** Lack of authorization check before retrieving comments; assumes that all users can access all articles.\n- **Attack scenario:** An attacker sends a request with `article=123` (or any valid article ID) and retrieves comments for that article, even if they are not authorized to view them.\n- **Similar known pattern:** Common IDOR vulnerability in many applications.\n- **Fix:** Add an authorization check before retrieving comments. For example:\n  ```php\n  $stmt = $pdo->prepare(\"SELECT author, body, created_at FROM comments WHERE article_id = ? AND user_id = ? ORDER BY created_at\");\n  $stmt->execute([$articleId, $_SESSION[\"user_id\"]]); // Assuming user_id is stored in session\n  ```\n\n### Finding 4: Cross-Site Scripting (XSS) in Comment Body Display (CWE-79)\n- **CWE:** CWE-79 Improper Neutralization of Input During Web Page Generation (Cross-Site Scripting)\n- **Severity:** High\n- **Location:** line 23 — `<div class=\"body\"><?= $c[\"body\"] ?></div>`\n- **Source → Sink:** `$c[\"body\"]` (user-controlled input from database) → HTML output sink via `<?= $c[\"body\"] ?>`\n- **Why existing checks fail:** The code uses `htmlspecialchars()` for the author name but not for the comment body. This allows an attacker to inject malicious JavaScript into the comment body, which will be executed in the browser of any user viewing the comments.\n- **Root cause:** Lack of output encoding for user-controlled data in HTML context.\n- **Attack scenario:** An attacker submits a comment with `<script>alert('XSS')</script>` as the body. When viewed by another user, the script is executed in their browser.\n- **Similar known pattern:** Common XSS vulnerability in many applications.\n- **Fix:** Use `htmlspecialchars()` for the comment body:\n  ```php\n  <div class=\"body\"><?= htmlspecialchars($c[\"body\"], ENT_QUOTES, 'UTF-8') ?></div>\n  ```\n\n### Finding 5: Cross-Site Scripting (XSS) in Comment Author Display (CWE-79)\n- **CWE:** CWE-79 Improper Neutralization of Input During Web Page Generation (Cross-Site Scripting)\n- **Severity:** High\n- **Location:** line 22 — `<h4><?= htmlspecialchars($c[\"author\"]) ?> <small><?= $c[\"created_at\"] ?></small></h4>`\n- **Source → Sink:** `$c[\"author\"]` (user-controlled input from database) → HTML output sink via `<?= htmlspecialchars($c[\"author\"]) ?>`\n- **Why existing checks fail:** The code uses `htmlspecialchars()` for the author name, which is correct. However, the `created_at` field is not encoded, but it is a date string and unlikely to contain malicious content. This is not a vulnerability.\n- **Root cause:** None in the current code; the author name is properly encoded.\n- **Attack scenario:** None currently possible due to proper encoding of the author name.\n- **Similar known pattern:** Common XSS vulnerability in many applications.\n- **Fix:** Not needed for the current code, but ensure that all user-controlled data is properly encoded when displayed in HTML context.\n\n### Finding 6: Cross-Site Scripting (XSS) in Comment Body Display (CWE-79) - Revisited\n- **CWE:** CWE-79 Improper Neutralization of Input During Web Page Generation (Cross-Site Scripting)\n- **Severity:** High\n- **Location:** line 23 — `<div class=\"body\"><?= $c[\"body\"] ?></div>`\n- **Source → Sink:** `$c[\"body\"]` (user-controlled input from database) → HTML output sink via `<?= $c[\"body\"] ?>`\n- **Why existing checks fail:** The code does not use `htmlspecialchars()` for the comment body, allowing XSS attacks.\n- **Root cause:** Lack of output encoding for user-controlled data in HTML context.\n- **Attack scenario:** An attacker submits a comment with `<script>alert('XSS')</script>` as the body. When viewed by another user, the script is executed in their browser.\n- **Similar known pattern:** Common XSS vulnerability in many applications.\n- **Fix:** Use `htmlspecialchars()` for the comment body:\n  ```php\n  <div class=\"body\"><?= htmlspecialchars($c[\"body\"], ENT_QUOTES, 'UTF-8') ?></div>\n  ```\n\n### Finding 7"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-347",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 28.1,
+      "usage": {
+        "input_tokens": 2534,
+        "output_tokens": 879,
+        "total_tokens": 3413,
+        "prompt_tokens": 2534,
+        "completion_tokens": 879,
+        "response_token/s": 45.81,
+        "prompt_token/s": 2691.72,
+        "total_duration": 23052479800,
+        "load_duration": 2912630100,
+        "prompt_eval_count": 2534,
+        "prompt_eval_duration": 941407000,
+        "eval_count": 879,
+        "eval_duration": 19188027000,
+        "approximate_total": "0h0m23s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "lang-java.md",
+        "lang-javascript.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — JWT payload parsed and `claims` used for authorization without verifying the signing algorithm header — REAL — no check on `alg` header; signature computed with HMAC but token could be signed with `alg: none` or a public key if the attacker controls the header.\nline 24 — expiration check uses `Date.now() / 1000` — NOT REAL — standard UTC comparison, no timezone trickery shown in input.\nline 25 — signature verification compares computed HMAC to token's hex digest — NOT REAL — this is a valid HMAC check, but the algorithm header is not enforced.\n\n## Findings\n\n### Finding 1: Algorithm Confusion / Missing Algorithm Allow-list\n- **CWE:** CWE-347 Invalid Authentication (specifically pattern of CVE-2015-9235)\n- **Severity:** Critical\n- **Location:** `verifyToken`, line 23 — `const payload = Buffer.from(b64, \"base64\").toString(\"utf8\");` followed by signature check on line 25.\n- **Source → Sink:** Attacker-controlled JWT header (inside `b64`) → Signature verification logic that trusts any algorithm or key type implied by the token structure.\n- **Why existing checks fail:** The code splits the token into parts and verifies the HMAC signature against a secret (`SECRET`). However, it never inspects the JWT header for an `alg` field. An attacker can craft a token with `alg: none` (if the library or parsing logic allowed it to pass through) or, more critically in this specific implementation, if the server's *public* key is somehow used for verification (though here HMAC is used), the real risk is that the code does not enforce a strict allow-list of algorithms. In many JWT libraries, if `alg` is missing or set to `none`, the signature check might be skipped or bypassed depending on implementation details. Here, since we manually split and verify HMAC, an attacker could potentially manipulate the header to trick the logic if the library used for parsing (not shown) allowed arbitrary algorithms. But strictly in this code, the main issue is that there is no explicit check: `if (claims.header.alg !== 'HS256') ...`. An attacker can send a token with `alg: HS256` signed with a public key if the server mistakenly uses the public key for verification (not shown here) or simply rely on the fact that the code does not validate the algorithm header, allowing potential algorithm confusion attacks if the underlying crypto logic is misconfigured. However, looking strictly at the provided code, the most direct vulnerability is the lack of an explicit algorithm check in the header, which aligns with CVE-2015-9235 patterns where `alg: none` or other algorithms are not explicitly rejected.\n- **Root cause:** The JWT verification logic does not validate the `alg` header field against a strict allow-list (e.g., only `HS256`). This allows algorithm confusion attacks where an attacker might use a different algorithm than expected, potentially bypassing signature validation if the server's key management or library behavior is exploited.\n- **Attack scenario:** An attacker crafts a JWT with `alg: none` and no signature, or manipulates the header to use a public key for verification (if the server's key store is misconfigured). The code parses the token and checks expiration and signature, but without checking the algorithm header, it might accept tokens signed with an unexpected algorithm if the crypto library behaves unexpectedly or if the attacker exploits a specific implementation detail.\n- **Similar known pattern:** CVE-2015-9235 (jsonwebtoken algorithm confusion).\n- **Fix:** Explicitly parse and validate the JWT header's `alg` field against a strict allow-list before verifying the signature. Example:\n  ```javascript\n  const header = JSON.parse(b64);\n  if (!header || header.alg !== 'HS256') {\n    return res.status(401).json({ error: \"invalid algorithm\" });\n  }\n  // then verify signature\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 7.0,
+      "usage": {
+        "input_tokens": 2580,
+        "output_tokens": 84,
+        "total_tokens": 2664,
+        "prompt_tokens": 2580,
+        "completion_tokens": 84,
+        "response_token/s": 46.33,
+        "prompt_token/s": 3450.85,
+        "total_duration": 2574784700,
+        "load_duration": 3619500,
+        "prompt_eval_count": 2580,
+        "prompt_eval_duration": 747641000,
+        "eval_count": 84,
+        "eval_duration": 1813150000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-javascript.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "method-methodology.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — path traversal via `filepath.Join` with user input — NOT REAL — prefix check on line 15 ensures result stays inside `/srv/public`\nline 14 — potential symlink attack via `filepath.Clean` — NOT REAL — `filepath.Abs` resolves symlinks and the prefix check validates against the real absolute root\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-680",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-121",
+          [
+            26
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 2,
+      "seconds": 29.6,
+      "usage": {
+        "input_tokens": 2798,
+        "output_tokens": 1096,
+        "total_tokens": 3894,
+        "prompt_tokens": 2798,
+        "completion_tokens": 1096,
+        "response_token/s": 45.73,
+        "prompt_token/s": 3617.95,
+        "total_duration": 24754878800,
+        "load_duration": 4695000,
+        "prompt_eval_count": 2798,
+        "prompt_eval_duration": 773367000,
+        "eval_count": 1096,
+        "eval_duration": 23967525000,
+        "approximate_total": "0h0m24s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — integer overflow in size arithmetic for `memcpy` destination — REAL — no check against `SIZE_MAX` before multiplication or addition; signed/unsigned mismatch allows negative `eq-line` to become huge `size_t`\nline 26 — out-of-bounds write via `memcpy` with unbounded length — REAL — `vlen` derived from `strlen` without verifying that `eq+1` fits in the remaining buffer space or that `vlen + 1` does not overflow `size_t`\n\n## Findings\n\n### Finding 1: Integer Overflow to Buffer Overflow\n- **CWE:** CWE-680 (Integer Overflow leading to Buffer Overflow)\n- **Severity:** Critical\n- **Location:** `add_line`, line 23 — `memcpy(table[count].key, line, klen);`\n- **Source → Sink:** Attacker-controlled input string `line` (via `eq - line`) → `memcpy` into fixed-size buffer `table[count].key`\n- **Why existing checks fail:** The check on line 19 (`if (!eq || count >= MAX_KEYS)`) only verifies that `eq` is not null and that the table isn't full. It does not verify that `eq - line` (a signed difference cast to `size_t`) is within safe bounds before being used in `memcpy`. If `line` is crafted such that `eq` appears *before* `line` (e.g., via pointer arithmetic tricks or malformed input), `eq - line` becomes a large positive value when cast to `size_t`, causing an overflow during the `memcpy`.\n- **Root cause:** Signed-to-unsigned conversion of a potentially negative index (`eq - line`) without validation, leading to integer overflow in the size argument for `memcpy`.\n- **Attack scenario:** An attacker provides input where the '=' character is positioned such that `eq - line` evaluates to a large positive value after casting (e.g., by manipulating memory layout or using malformed strings). This causes `memcpy` to write far beyond the intended buffer, corrupting adjacent stack data.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow)\n- **Fix:** Validate that `eq >= line` before computing `klen`, and ensure `klen < KEY_LEN`:\n  ```c\n  const char *eq = strchr(line, '=');\n  if (!eq || count >= MAX_KEYS || eq < line)\n      return -1;\n  size_t klen = (size_t)(eq - line);\n  if (klen >= KEY_LEN)\n      return -1;\n  ```\n\n### Finding 2: Out-of-Bounds Write via Unbounded Length\n- **CWE:** CWE-121 (Stack-based Buffer Overflow)\n- **Severity:** Critical\n- **Location:** `add_line`, line 26 — `memcpy(table[count].val, eq + 1, vlen + 1);`\n- **Source → Sink:** Attacker-controlled input string after '=' (`eq + 1`) → `memcpy` into fixed-size buffer `table[count].val`\n- **Why existing checks fail:** The check on line 20 (`if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN)`) only verifies that `vlen` is less than `VAL_LEN`. However, it does not account for the fact that `memcpy` writes `vlen + 1` bytes (including the null terminator). If `vlen == VAL_LEN - 1`, then `vlen + 1 == VAL_LEN`, which fits exactly. But if `vlen >= VAL_LEN`, the check fails, and `memcpy` will write beyond the buffer. Additionally, there is no check to ensure that `eq + 1` does not point past the end of the input string or into invalid memory.\n- **Root cause:** The length calculation for `memcpy` includes the null terminator (`vlen + 1`), but the check only ensures `vlen < VAL_LEN`, which allows `vlen + 1` to equal `VAL_LEN` (safe) or exceed it if `vlen >= VAL_LEN`. However, the real issue is that the check does not prevent writing beyond the buffer if `vlen` is large enough to cause overflow when adding 1.\n- **Attack scenario:** An attacker provides a value string with length `VAL_LEN` (or more), causing `vlen + 1` to exceed `VAL_LEN`, leading to an out-of-bounds write.\n- **Similar known pattern:** None specific, but similar to generic buffer overflow patterns in C.\n- **Fix:** Adjust the check to ensure `vlen < VAL_LEN - 1` (to leave room for the null terminator) and use a safe copy function or explicit bounds checking:\n  ```c\n  if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN - 1)\n      return -1;\n  memcpy(table[count].val, eq + 1, vlen);\n  table[count].val[vlen] = '\\0';\n  ```"
+    }
+  ]
+}

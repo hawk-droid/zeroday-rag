@@ -34,8 +34,9 @@ jobs:
         run: |
           unzip -q rag.zip -d /tmp/pkg
           cd /tmp/pkg/rag
-          for p in TUTORIAL.md LICENSE DATA_SOURCES.md openwebui/setup_openwebui.py openwebui/system_prompt.md \
-                   openwebui/rag_template.md openwebui/query_template.md examples/output/openwebui_cpu_answers.md; do
+          for p in TUTORIAL.md EXPERIMENTS.md LICENSE DATA_SOURCES.md openwebui/setup_openwebui.py openwebui/system_prompt.md \
+                   openwebui/rag_template.md openwebui/query_template.md examples/output/openwebui_cpu_answers.md \
+                   agent/vulnhunter/cli.py agent/index/meta.json agent/index/embeddings.f32; do
             test -e "$p" || { echo "missing $p"; exit 1; }
           done
           test "$(ls kb_openwebui/*.md | wc -l)" -eq 16
@@ -46,3 +47,10 @@ jobs:
           python openwebui/setup_openwebui.py --help > /dev/null
           python openwebui/setup_openwebui.py --url http://127.0.0.1:9 --token x 2>&1 | tee out.txt || true
           grep -q "cannot reach Open WebUI" out.txt
+
+      - name: The optional agent runs with plain Python (standard library only; keyword search needs no Ollama)
+        working-directory: /tmp/pkg/rag/agent
+        run: |
+          python -m vulnhunter --help > /dev/null
+          python -m vulnhunter --host http://127.0.0.1:9 search "strcpy stack buffer overflow" --mode bm25 -k 3 --index index | tee search.txt
+          grep -q "CWE-121" search.txt

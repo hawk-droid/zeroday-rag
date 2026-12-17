@@ -1,0 +1,107 @@
+{
+ "summary": {
+  "model": "vulnhunter-rag-cpu",
+  "cases": "cpu5",
+  "prompt": "tutorial",
+  "stream": true
+ },
+ "rows": [
+  {
+   "case": "sensor_gateway.c",
+   "vulnerable": true,
+   "found": [
+    [
+     "CWE-121",
+     [
+      30
+     ]
+    ]
+   ],
+   "cwe_hit": true,
+   "full_hit": true,
+   "extra_findings": 0,
+   "model": "vulnhunter-rag-cpu",
+   "answer": "## Candidates reviewed\nline 28 — stack buffer overflow via `memcpy` into fixed-size array — REAL — check `len > frame_len` allows reading valid bytes but ignores that `payload_len = len - 4` can exceed `MAX_READING` (256), causing write past `r.payload` end.\n\n## Findings\n\n### Finding 1: Stack-based Buffer Overflow in Sensor Reading Storage\n- **CWE:** CWE-121 Stack-based Buffer Overflow\n- **Severity:** Critical\n- **Location:** `parse_frame`, line 30 — `memcpy(r.payload, frame + 3, payload_len);`\n- **Source → Sink:** Attacker-controlled UDP packet length field (`len`) → `memcpy` into fixed-size local buffer `r.payload[256]`\n- **Why existing checks fail:** The check `if (len > frame_len)` ensures we don't read past the received buffer, but it does not verify that `payload_len = len - 4` is within bounds of `MAX_READING`. An attacker can send a frame with `len = 300`, making `payload_len = 296`, which overwrites 40 bytes beyond the 256-byte buffer, corrupting the stack (return address, saved registers).\n- **Root cause:** Missing upper bound check on payload length relative to the fixed-size buffer capacity before copying.\n- **Attack scenario:** Attacker sends a UDP packet with a crafted `len` field indicating a large payload (e.g., 300 bytes total frame). The parser copies 296 bytes into a 256-byte buffer, overwriting adjacent stack memory and potentially redirecting execution flow via return address overwrite.\n- **Similar known pattern:** Matches classic CWE-121 patterns seen in many C network parsers (e.g., early versions of libxml2, custom protocol handlers). No direct CVE match for this exact code, but the mechanism is identical to Heartbleed-style over-reads adapted to writes.\n- **Fix:** Add a bounds check ensuring `payload_len <= MAX_READING` before copying:\n  ```c\n  size_t payload_len = len - 4;\n  if (payload_len > MAX_READING) return -1;\n  memcpy(r.payload, frame + 3, payload_len);\n  r.payload[payload_len] = '\\0';\n  ```\n- **Confidence:** High",
+   "first_text_s": 88.3,
+   "seconds": 156.8,
+   "usage": {
+    "input_tokens": 3262,
+    "output_tokens": 515,
+    "total_tokens": 3777,
+    "prompt_tokens": 3262,
+    "completion_tokens": 515,
+    "response_token/s": 7.52,
+    "prompt_token/s": 65.02,
+    "total_duration": 122744552200,
+    "load_duration": 4076343300,
+    "prompt_eval_count": 3262,
+    "prompt_eval_duration": 50172290000,
+    "eval_count": 515,
+    "eval_duration": 68482641000,
+    "approximate_total": "0h2m2s"
+   },
+   "sources": [
+    "lang-c-cpp.md",
+    "lang-c-cpp.md",
+    "cwe-02_CWE-116-to-CWE-209.md",
+    "lang-c-cpp.md",
+    "cwe-02_CWE-116-to-CWE-209.md",
+    "lang-c-cpp.md"
+   ],
+   "errors": [],
+   "ollama_ps_processor_seen": [
+    "qwen3.5:9b 100% CPU"
+   ],
+   "ollama_ps": [
+    "   6.1s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "   9.2s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  12.2s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  15.3s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  18.3s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  21.4s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  24.4s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  27.5s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  30.6s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  39.7s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  42.7s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  45.8s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  48.8s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  51.9s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  55.0s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  58.0s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  61.0s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  64.1s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  67.2s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  70.2s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  73.3s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  76.3s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  79.4s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  82.4s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  85.5s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  88.5s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  91.6s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  94.6s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    "  97.7s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 100.8s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 103.8s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 106.9s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 110.0s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 113.0s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 116.1s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 119.1s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 122.2s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 125.2s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 128.3s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 131.3s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 134.4s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 137.4s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 140.5s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 143.6s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 146.6s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 149.7s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 152.8s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping...",
+    " 155.8s  qwen3.5:9b 56671c2ab938 6.6 GB 100% CPU 12288 llamacpp Stopping..."
+   ]
+  }
+ ]
+}

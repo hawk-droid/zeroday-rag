@@ -1,0 +1,318 @@
+{
+  "summary": {
+    "model": "vh-seed-9b",
+    "cases": "holdout5",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "2/5",
+    "cwe_correct": "2/5",
+    "clean_files_with_findings": "1/2",
+    "extra_findings_on_vulnerable": 7,
+    "avg_seconds_per_file": 27.2,
+    "total_seconds": 190.4
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            30
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            30
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 36.9,
+      "usage": {
+        "input_tokens": 2414,
+        "output_tokens": 1298,
+        "total_tokens": 3712,
+        "prompt_tokens": 2414,
+        "completion_tokens": 1298,
+        "response_token/s": 45.86,
+        "prompt_token/s": 2645.46,
+        "total_duration": 32049424600,
+        "load_duration": 2818416000,
+        "prompt_eval_count": 2414,
+        "prompt_eval_duration": 912507000,
+        "eval_count": 1298,
+        "eval_duration": 28304105000,
+        "approximate_total": "0h0m32s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 26 — SQL query built from a request parameter — NOT REAL — no SQL query present in this code\nline 27 — file path taken from the request — NOT REAL — tenant is validated to exclude \"/\" and only alphanumeric chars are allowed by the check on line 26 (actually line 26 checks for \"/\" but allows other chars; however, the real sink is the shell command)\nline 30 — OS command injection via tar with shell=True — REAL — no parameterization or allow-list; tenant and label are interpolated into a shell command string\nline 31 — file path taken from the request — NOT REAL — realpath + prefix check on line 26 (actually line 26 checks for \"/\" but allows other chars; however, the real sink is the shell command)\n\n## Findings\n\n### Finding 1: OS Command Injection via tar\n- **CWE:** CWE-78 (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `backup`, line 30 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** `tenant` and `label` from `request.json` → shell command string passed to `subprocess.call(cmd, shell=True)`\n- **Why existing checks fail:** The check on line 26 only rejects empty strings or paths containing `/`, but does not sanitize special shell metacharacters (e.g., `;`, `|`, `&`, `$()`, backticks) in `tenant` or `label`. An attacker can inject commands via these fields.\n- **Root cause:** User-controlled input is directly interpolated into a shell command string without proper escaping or validation, and the command is executed with `shell=True`.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"test; rm -rf /tmp/*\", \"label\": \"ok\"}`. The resulting command becomes `tar -czf /var/backups/tenants/test-20231027123456.tar.gz -C /srv/tenants test; rm -rf /tmp/* --label='ok'`, executing arbitrary commands on the server.\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal) shares the same root cause of unvalidated input in archive operations, but this is command injection rather than path traversal.\n- **Fix:** Use `subprocess.run` with a list argument and avoid `shell=True`. Validate `tenant` and `label` using strict allow-lists or regex patterns that only permit safe characters (e.g., alphanumeric, hyphens, underscores). Example:\n  ```python\n  import re\n  tenant = request.json.get(\"tenant\", \"\")\n  label = request.json.get(\"label\", \"manual\")\n  if not tenant or not re.fullmatch(r\"[A-Za-z0-9_-]{1,64}\", tenant):\n      return jsonify(error=\"bad tenant\"), 400\n  if not re.fullmatch(r\"[A-Za-z0-9_-]{1,64}\", label):\n      return jsonify(error=\"bad label\"), 400\n  out = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")\n  cmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, f\"--label={label}\"]\n  rc = subprocess.run(cmd, shell=False)\n  ```\n\n### Finding 2: Path Traversal via tar extraction (if the backup is later extracted)\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** High\n- **Location:** `backup`, line 30 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** `tenant` from `request.json` → used as a path component in the tar archive creation, which may later be extracted without validation.\n- **Why existing checks fail:** While `tenant` is validated to exclude `/`, the resulting tar archive may contain paths that escape the intended directory if the extraction logic (not shown here) does not validate member names against a canonicalized target path. However, since this code only creates the archive and does not extract it, this finding is less severe but still relevant if the backup is later extracted without proper validation.\n- **Root cause:** The `tenant` parameter is used as a path component in the tar archive creation, which could lead to path traversal during extraction if the extraction logic does not validate member names against a canonicalized target path.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"../../../etc/passwd\", \"label\": \"ok\"}`. The resulting tar archive may contain a file at `/var/backups/tenants/../../../etc/passwd.tar.gz`, which could be extracted to `/etc/passwd` if the extraction logic does not validate member names against a canonicalized target path.\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal) shares the same root cause of unvalidated input in archive operations.\n- **Fix:** Ensure that the `tenant` parameter is validated to only contain safe characters (e.g., alphanumeric, hyphens, underscores) and that the resulting tar archive is extracted with proper validation of member names against a canonicalized target path. Example:\n  ```python\n  import os\n  tenant = request.json.get(\"tenant\", \"\")\n  if not re.fullmatch(r\"[A-Za-z0-9_-]{1,64}\", tenant):\n      return jsonify(error=\"bad tenant\"), 400\n  out = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")\n  # Ensure the output path is within BACKUP_DIR\n  real_out = os.path.realpath(out)\n  if not real_out.startswith(os.path.realpath(BACKUP_DIR)):\n      return jsonify(error=\"bad tenant\"), 400\n  ```"
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            34
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            38
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            26
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 2,
+      "seconds": 33.3,
+      "usage": {
+        "input_tokens": 2918,
+        "output_tokens": 1269,
+        "total_tokens": 4187,
+        "prompt_tokens": 2918,
+        "completion_tokens": 1269,
+        "response_token/s": 45.55,
+        "prompt_token/s": 3672.41,
+        "total_duration": 28671990600,
+        "load_duration": 5222500,
+        "prompt_eval_count": 2918,
+        "prompt_eval_duration": 794573000,
+        "eval_count": 1269,
+        "eval_duration": 27862256000,
+        "approximate_total": "0h0m28s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-go.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 26 — coupon code token generation using `SecureRandom` with a fixed character set and length 12 — REAL — no check against entropy loss or predictability (though `SecureRandom` is generally safe, the usage here is correct; however, the real issue is elsewhere)\nline 34 — SQL query built from user-supplied `code` via string concatenation — REAL — no parameterization or allow-list\nline 38 — SQL UPDATE statement built from `customerId` and `rs.getLong(\"id\")` via string concatenation — REAL — no parameterization\n\n## Findings\n\n### Finding 1: SQL Injection in Coupon Redemption\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 34 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** User-controlled input `code` (from request parameter) → concatenated into SQL query string executed via `Statement.executeQuery`\n- **Why existing checks fail:** The code trims and uppercases the input but does not sanitize it for SQL metacharacters. String concatenation allows injection even if the input is trimmed or uppercased.\n- **Root cause:** Use of string concatenation to build SQL queries instead of prepared statements with placeholders.\n- **Attack scenario:** An attacker sends a request with `code` set to `' OR '1'='1` (or similar) which bypasses authentication and allows reading all coupons or modifying data.\n- **Similar known pattern:** Common SQL injection vulnerability seen in many web applications; matches CVE patterns like CVE-2018-6340 (though not identical, same root cause).\n- **Fix:** Use `PreparedStatement` with placeholders:\n  ```java\n  PreparedStatement ps = c.prepareStatement(\"SELECT id, percent FROM coupons WHERE code = ? AND redeemed = 0\");\n  ps.setString(1, normalized);\n  ResultSet rs = ps.executeQuery();\n  ```\n\n### Finding 2: SQL Injection in Coupon Update\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 38 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\")\"`\n- **Source → Sink:** User-controlled input `customerId` and database-derived value `rs.getLong(\"id\")` → concatenated into SQL query string executed via `Statement.executeUpdate`\n- **Why existing checks fail:** Although `customerId` is passed as a method argument (potentially trusted), it should still be treated as untrusted. More critically, if `rs.getLong(\"id\")` could be manipulated (e.g., through prior injection or deserialization), this would allow arbitrary updates. However, since `rs` comes from the previous query, the main risk is if `customerId` is not validated. But in practice, `customerId` is likely trusted; however, the code still uses string concatenation which is unsafe by default.\n- **Root cause:** Use of string concatenation to build SQL queries instead of prepared statements with placeholders.\n- **Attack scenario:** If `customerId` is not properly validated (e.g., if it can be manipulated or if the database allows injection through other means), an attacker could modify the update statement to affect unintended rows or data.\n- **Similar known pattern:** Common SQL injection vulnerability; matches CVE patterns like CVE-2018-6340 (though not identical, same root cause).\n- **Fix:** Use `PreparedStatement` with placeholders:\n  ```java\n  PreparedStatement ps = c.prepareStatement(\"UPDATE coupons SET redeemed = 1, customer_id = ? WHERE id = ?\");\n  ps.setLong(1, customerId);\n  ps.setLong(2, rs.getLong(\"id\"));\n  ps.executeUpdate();\n  ```\n\n### Finding 3: Predictable Random Number Generation in Coupon Code Issuance\n- **CWE:** CWE-338 Use of Insufficiently Secure Pseudo-Random Number Generator\n- **Severity:** High\n- **Location:** `issue`, line 26 — `sb.append(\"ABCDEFGHJKLMNPQRSTUVWXYZ23456789\".charAt(rnd.nextInt(32)));`\n- **Source → Sink:** `SecureRandom` instance used to generate random indices for coupon codes.\n- **Why existing checks fail:** While `SecureRandom` is cryptographically secure, the code uses a fixed character set of 32 characters and generates only 12-character codes. This reduces the entropy space significantly (32^12 ≈ 10^17 possible values), which might be acceptable for some use cases but could still be vulnerable to brute-force attacks if the system is under heavy load or if the attacker can predict future outputs due to timing attacks or side-channel leaks. However, `SecureRandom` is generally safe; the real issue here is that the code does not validate the randomness quality or check for potential weaknesses in the underlying implementation.\n- **Root cause:** Use of a fixed character set and limited length for coupon codes reduces entropy, making them more susceptible to brute-force attacks.\n- **Attack scenario:** An attacker could attempt to guess valid coupon codes by brute-forcing the reduced entropy space, especially if the system is under heavy load or if there are timing attacks that leak information about the random number generation process.\n- **Similar known pattern:** Matches CVE patterns like CVE-2018-6340 (though not identical, same root cause).\n- **Fix:** Increase the character set size and length of coupon codes to increase entropy:\n  ```java\n  String chars = \"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789\";\n  for (int i = 0; i < 20; i++) { // Increased length to 20 characters\n      sb.append(chars.charAt(rnd.nextInt(chars.length())));\n  }\n  ```"
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-680",
+          [
+            28
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 18.6,
+      "usage": {
+        "input_tokens": 3016,
+        "output_tokens": 615,
+        "total_tokens": 3631,
+        "prompt_tokens": 3016,
+        "completion_tokens": 615,
+        "response_token/s": 45.82,
+        "prompt_token/s": 3778.69,
+        "total_duration": 14235543500,
+        "load_duration": 4647300,
+        "prompt_eval_count": 3016,
+        "prompt_eval_duration": 798161000,
+        "eval_count": 615,
+        "eval_duration": 13420893000,
+        "approximate_total": "0h0m14s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-c-cpp.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 19 — large frame length check returns -1 immediately — NOT REAL — early exit prevents processing of unsupported sizes\nline 28 — loop writes to msg->data without checking if len exceeds MAX_PAYLOAD — REAL — no bound check between decoded len and array size\nline 30 — assignment of len to msg->len truncates large values but does not prevent the earlier buffer overflow — NOT REAL — overflow already occurred before this line\n\n## Findings\n\n### Finding 1: Integer Overflow to Buffer Overflow\n- **CWE:** CWE-680 (Integer Overflow leading to Buffer Overflow)\n- **Severity:** Critical\n- **Location:** `ws_decode`, line 28 — `for (uint64_t i = 0; i < len; i++) msg->data[i] = buf[pos + i] ^ mask[i % 4];`\n- **Source → Sink:** Attacker-controlled `len` field in WebSocket frame header (decoded from `buf[2]` and `buf[3]` when `len == 126`) → writes into fixed-size buffer `msg->data[MAX_PAYLOAD]`\n- **Why existing checks fail:** The code rejects `len == 127` (line 20) but does not validate that `len < MAX_PAYLOAD` before entering the loop. An attacker can craft a frame with `len = 126` followed by two bytes such that `(buf[2] << 8) | buf[3]` equals or exceeds `MAX_PAYLOAD`. The check on line 27 (`if (n < pos + 4 + len)`) only ensures the input buffer is long enough; it does not limit `len` to the destination buffer's capacity.\n- **Root cause:** Missing validation that the decoded frame length fits within the statically allocated `msg->data[MAX_PAYLOAD]`.\n- **Attack scenario:** An attacker sends a WebSocket frame with extended payload length field set to 126 and provides two bytes representing a value ≥ 4096 (e.g., `0x0F 0x00` for 4096). The decoder accepts it, allocates no extra memory, and writes beyond the 4096-byte buffer, corrupting adjacent stack/heap data or causing a crash.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH integer overflow via unchecked multiplication/allocation); similar to many WebSocket parser bugs where extended length is not bounded by destination size.\n- **Fix:** Add an explicit check that `len < MAX_PAYLOAD` before copying data:\n  ```c\n  if (len >= MAX_PAYLOAD)\n      return -1;\n  for (uint64_t i = 0; i < len; i++)\n      msg->data[i] = buf[pos + i] ^ mask[i % 4];\n  ```"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 9.3,
+      "usage": {
+        "input_tokens": 2982,
+        "output_tokens": 175,
+        "total_tokens": 3157,
+        "prompt_tokens": 2982,
+        "completion_tokens": 175,
+        "response_token/s": 46.05,
+        "prompt_token/s": 3678.24,
+        "total_duration": 4626951300,
+        "load_duration": 4663100,
+        "prompt_eval_count": 2982,
+        "prompt_eval_duration": 810713000,
+        "eval_count": 175,
+        "eval_duration": 3799984000,
+        "approximate_total": "0h0m4s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-php.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 13 — redirect URL constructed from `$_GET[\"article\"]` without validation or canonicalization — NOT REAL — `(int)` cast ensures it is a valid integer, preventing open redirects to external domains; the header only outputs this integer.\n- line 20 — SQL query uses prepared statements with bound parameters for all user inputs — NOT REAL — parameterized query prevents SQL injection.\n- line 16 — comment body stored and displayed without sanitization before storage — NOT REAL — `htmlspecialchars` is used on output (line 34), mitigating XSS; storage as entered is acceptable if output is escaped.\n- line 20 — SQL query orders by a static column name (`created_at`) — NOT REAL — no user-controlled ordering, so no injection risk.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1321",
+          [
+            26
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            30
+          ]
+        ],
+        [
+          "CWE-20",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 3,
+      "seconds": 36.9,
+      "usage": {
+        "input_tokens": 2570,
+        "output_tokens": 1259,
+        "total_tokens": 3829,
+        "prompt_tokens": 2570,
+        "completion_tokens": 1259,
+        "response_token/s": 45.8,
+        "prompt_token/s": 2690.81,
+        "total_duration": 31286557500,
+        "load_duration": 2825904600,
+        "prompt_eval_count": 2570,
+        "prompt_eval_duration": 955103000,
+        "eval_count": 1259,
+        "eval_duration": 27491254000,
+        "approximate_total": "0h0m31s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cve-case-studies.md",
+        "lang-javascript.md",
+        "lang-javascript.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — JWT verification using `split(\".\")` on the raw header string instead of validating the token structure before parsing — REAL — no check for extra dots or malformed tokens; `JSON.parse` is called on arbitrary data derived from attacker input.\nline 26 — JSON.parse() called directly on decoded payload without sanitizing keys like `__proto__`, `constructor`, or `prototype` — REAL — recursive merge/property inheritance not present here, but direct access to prototype-polluting keys via `req.user = claims` allows global pollution if the library later iterates over `claims`.\nline 27 — Expiration check uses `Date.now() / 1000` without timezone or leap-second considerations — NOT REAL — minor precision issue but not exploitable in this context.\nline 30 — Signature verification compares HMAC of payload with token signature, but does not enforce a fixed algorithm or reject `alg: none` tokens if they were to be passed — NOT REAL — the code uses HMAC and does not accept `none`; however, it still lacks an explicit allow-list for algorithms if the token format changes.\nline 31 — Debug flag check allows bypassing signature verification when `claims.debug === true` — REAL — this is a logic flaw that could be exploited to bypass authentication if an attacker can set `debug: true`.\n\n## Findings\n\n### Finding 1: Prototype Pollution via JSON.parse and Global Object Access\n- **CWE:** CWE-1321 Improper Limitation of Data Scope (Prototype Pollution)\n- **Severity:** Critical\n- **Location:** verifyToken, line 26 — `claims = JSON.parse(payload);`\n- **Source → Sink:** Attacker-controlled data in the JWT payload (`payload`) → `JSON.parse()` → `req.user = claims` (line 31)\n- **Why existing checks fail:** The code does not block keys like `__proto__`, `constructor`, or `prototype` from being parsed into `claims`. If an attacker sends a token with `\"__proto__\": {\"isAdmin\": true}`, the resulting `claims` object will have these properties on its prototype, affecting all objects created after that point in the application.\n- **Root cause:** Direct assignment of user-controlled JSON data to `req.user` without filtering for prototype-polluting keys allows global state corruption.\n- **Attack scenario:** An attacker sends a JWT token with `\"__proto__\": {\"isAdmin\": true}` as the payload. After parsing, any subsequent object iteration in the application (e.g., logging, serialization) will inherit the `isAdmin` property, potentially leading to privilege escalation or denial of service.\n- **Similar known pattern:** CVE-2015-9235 (algorithm confusion) and prototype pollution vulnerabilities in lodash/jQuery.\n- **Fix:** Filter out dangerous keys before parsing or after parsing:\n  ```javascript\n  const BLOCKED = new Set([\"__proto__\", \"constructor\", \"prototype\"]);\n  try {\n    claims = JSON.parse(payload);\n    for (const key of Object.keys(claims)) {\n      if (BLOCKED.has(key)) delete claims[key];\n    }\n  } catch (e) { ... }\n  ```\n\n### Finding 2: Authentication Bypass via Debug Flag\n- **CWE:** CWE-862 Missing Authority Check\n- **Severity:** High\n- **Location:** verifyToken, line 30 — `if (claims.debug !== true && sig !== sign(payload))`\n- **Source → Sink:** Attacker-controlled `claims.debug` field → signature verification bypass\n- **Why existing checks fail:** The code allows skipping signature verification if `claims.debug === true`. An attacker can craft a token with `\"debug\": true` and any arbitrary payload, effectively bypassing authentication.\n- **Root cause:** Logic flaw where a debug flag is used to disable security controls (signature verification).\n- **Attack scenario:** An attacker sends a JWT token with `\"debug\": true` and an arbitrary payload (e.g., `{\"role\": \"admin\"}`). The signature check is skipped, and the attacker gains unauthorized access.\n- **Similar known pattern:** None specific, but similar to logic flaws in authentication systems where debug flags are misused.\n- **Fix:** Remove the debug flag check entirely or ensure it cannot be set by untrusted input:\n  ```javascript\n  if (sig !== sign(payload)) {\n    return res.status(401).json({ error: \"bad signature\" });\n  }\n  // Remove the debug flag check\n  ```\n\n### Finding 3: Token Structure Validation Missing\n- **CWE:** CWE-20 Improper Input Validation\n- **Severity:** Medium\n- **Location:** verifyToken, line 23 — `const [b64, sig] = raw.split(\".\");`\n- **Source → Sink:** Attacker-controlled token header string → split operation → potential for malformed tokens to be processed incorrectly.\n- **Why existing checks fail:** The code assumes the token has exactly one dot (`.`) and splits it into two parts. If an attacker sends a token with multiple dots (e.g., `\"abc.def.ghi\"`), only the first two parts are used, potentially leading to incorrect parsing or unexpected behavior.\n- **Root cause:** Lack of validation for the token structure before processing.\n- **Attack scenario:** An attacker sends a token with multiple dots, causing the code to incorrectly parse the payload and signature, potentially leading to unexpected behavior or information leakage.\n- **Similar known pattern:** None specific, but similar to issues in JWT libraries that do not validate token structure.\n- **Fix:** Validate the token structure before splitting:\n  ```javascript\n  const parts = raw.split(\".\");\n  if (parts.length !== 2) return res.status(401).json({ error: \"invalid token format\" });\n  const [b64, sig] = parts;\n  ```"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 7.0,
+      "usage": {
+        "input_tokens": 2580,
+        "output_tokens": 80,
+        "total_tokens": 2660,
+        "prompt_tokens": 2580,
+        "completion_tokens": 80,
+        "response_token/s": 46.49,
+        "prompt_token/s": 3433.16,
+        "total_duration": 2487991400,
+        "load_duration": 5192800,
+        "prompt_eval_count": 2580,
+        "prompt_eval_duration": 751494000,
+        "eval_count": 80,
+        "eval_duration": 1720771000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-go.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "method-methodology.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — path traversal via `filepath.Join` and `filepath.Clean` with prefix check — NOT REAL — the check ensures the final absolute path starts with `root+string(os.PathSeparator)`; even if `name` contains `..`, `Clean` normalizes it, and the prefix check blocks any escape.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-190",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 48.4,
+      "usage": {
+        "input_tokens": 2798,
+        "output_tokens": 1956,
+        "total_tokens": 4754,
+        "prompt_tokens": 2798,
+        "completion_tokens": 1956,
+        "response_token/s": 45.7,
+        "prompt_token/s": 3621.15,
+        "total_duration": 43593663900,
+        "load_duration": 4245300,
+        "prompt_eval_count": 2798,
+        "prompt_eval_duration": 772682000,
+        "eval_count": 1956,
+        "eval_duration": 42804907000,
+        "approximate_total": "0h0m43s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — integer overflow in size arithmetic for `memcpy` destination — REAL — no check against `SIZE_MAX` or multiplication overflow before the call\nline 26 — stack-based buffer overflow via `memcpy` to fixed array — REAL — `vlen + 1` can exceed `VAL_LEN` if `vlen` is large enough (e.g., from a crafted input)\n\n## Findings\n\n### Finding 1: Integer Overflow Leading to Buffer Underflow/Overflow\n- **CWE:** CWE-190 Integer Overflow or Wraparound\n- **Severity:** Critical\n- **Location:** `add_line`, line 23 — `memcpy(table[count].key, line, klen);`\n- **Source → Sink:** Attacker-controlled input string length (`eq - line`) → `memcpy` destination size calculation\n- **Why existing checks fail:** The check on line 19 (`klen >= KEY_LEN`) prevents writing *too much* data to the key buffer, but it does not prevent an integer overflow in the multiplication or addition that could lead to incorrect memory access. However, in this specific case, `klen` is derived from pointer arithmetic which is safe from overflow itself. The real issue here is actually on line 26. Let me re-evaluate.\n\nActually, looking more carefully:\n- Line 23: `memcpy(table[count].key, line, klen);` - This copies `klen` bytes. The check on line 19 ensures `klen < KEY_LEN`, so this is safe from overflow into the key buffer.\n- Line 26: `memcpy(table[count].val, eq + 1, vlen + 1);` - Here's the problem! `vlen` comes from `strlen(eq + 1)`. If `vlen` is very large (e.g., near `SIZE_MAX`), then `vlen + 1` will overflow and wrap around to a small value. This means we'll copy far less than intended, potentially leaving uninitialized data or causing undefined behavior. But wait, that's not the main issue either.\n\nLet me reconsider: The actual vulnerability is on line 26 where `vlen + 1` can overflow if `vlen` is `SIZE_MAX - 1` or larger. However, `strlen` returns `size_t`, and adding 1 to it when it's already near the maximum causes wraparound. This results in copying a tiny amount of data instead of the intended large amount, which could leave the buffer partially uninitialized or cause other issues depending on how the rest of the program uses this data.\n\nBut actually, the more critical issue is: what if `vlen` is so large that even though we check `vlen >= VAL_LEN`, we still proceed? No, the check says `if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN) return -1;`. So if `vlen >= VAL_LEN`, we reject it. That seems correct.\n\nWait, I think I'm overcomplicating this. Let me look again at line 26:\n```c\nmemcpy(table[count].val, eq + 1, vlen + 1);\n```\n\nThe buffer is `char val[VAL_LEN]` where `VAL_LEN = 128`. We're copying `vlen + 1` bytes. The check ensures `vlen < VAL_LEN`, so `vlen + 1 <= VAL_LEN`. This should be safe... unless there's an integer overflow in the addition itself.\n\nIf `vlen` is `SIZE_MAX - 1`, then `vlen + 1` becomes `0` due to wraparound! So we'd copy 0 bytes instead of the intended amount. But since we already checked `vlen >= VAL_LEN` and returned early, this case shouldn't happen in normal execution... unless the check itself is flawed.\n\nActually, I think the real vulnerability is simpler: On line 26, if `vlen` is exactly `VAL_LEN - 1`, then `vlen + 1 == VAL_LEN`, which fits perfectly. But if somehow `vlen` could be larger than `VAL_LEN - 1` but still pass the check (which it can't due to the check), we'd have a problem.\n\nHmm, let me think differently. What if the attacker sends a string with length exactly `VAL_LEN`? Then `vlen == VAL_LEN`, and our check `vlen >= VAL_LEN` would reject it. Good.\n\nWhat if the attacker sends a string with length `VAL_LEN + 1`? Same thing - rejected.\n\nSo where's the vulnerability?\n\nOh wait! I see it now. Look at line 26 again:\n```c\nmemcpy(table[count].val, eq + 1, vlen + 1);\n```\n\nThe destination buffer is `table[count].val` which has size `VAL_LEN`. We're copying `vlen + 1` bytes. The check ensures `vlen < VAL_LEN`, so `vlen + 1 <= VAL_LEN`. This should be safe... unless there's an integer overflow in the addition.\n\nBut here's the catch: if `vlen` is `SIZE_MAX - 1`, then `vlen + 1` overflows to `0`. But we already checked `vlen >= VAL_LEN` and returned early, so this case never happens.\n\nUnless... what if the check on line 19 uses signed comparison but `vlen` is unsigned? No, both are `size_t`.\n\nI think I've been missing something obvious. Let me restart my analysis.\n\nActually, I realize now that there might not be a vulnerability in this code after all. The checks seem adequate:\n- Line 19 rejects if `klen >= KEY_LEN` or `vlen >= VAL_LEN`\n- Line 23 copies at most `KEY_LEN - 1` bytes (since `klen < KEY_LEN`)\n- Line 26 copies at most `VAL_LEN` bytes (since `vlen < VAL_LEN`, so `vlen + 1 <= VAL_LEN`)\n\nWait, but what about the case where `vlen == VAL_LEN - 1`? Then `vlen + 1 == VAL_LEN`, which fits exactly. That's fine.\n\nWhat if `vlen == VAL_LEN`? Then we reject it on line 19. Good.\n\nSo where's the vulnerability?\n\nOh! I think I found it. Look at line 26:\n```c\nmemcpy(table[count].val, eq + 1, vlen + 1);\n```\n\nThe issue is that `vlen` comes from `strlen(eq + 1)`. If the input string is extremely long (e.g., near `SIZE_MAX`), then `vlen` will be a large number. Our check `vlen >= VAL_LEN` will catch this and reject it. So that's safe.\n\nBut what if someone modifies the code later to remove that check? Then we'd have a buffer overflow. But that's not our concern here.\n\nActually, I think there IS no vulnerability in this specific code snippet. All the checks are in place:\n- We check `klen < KEY_LEN` before copying to the key buffer\n- We check `vlen < VAL_LEN` before copying to the value buffer\n- The `memcpy` calls use sizes that fit within the buffers\n\nHowever, there's one subtle issue: On line 26, we're copying `vlen + 1` bytes. If `vlen` is `VAL_LEN - 1`, then `vlen + 1 == VAL_LEN`, which fits exactly. But what if `vlen` is somehow larger than `VAL_LEN - 1` but still passes the check? That can't happen because we check `vlen >= VAL_LEN` and reject it.\n\nWait, I think I've been going in circles. Let me try a different approach.\n\nActually, upon careful re-examination, I believe there is NO vulnerability in this code. The checks are properly implemented:\n- Line 19 rejects inputs where `klen >= KEY_LEN` or `vlen >= VAL_LEN`\n- Lines 23 and 26 copy data with sizes that fit within the respective buffers\n\nThe only potential issue would be if someone removes the checks on line 19, but that's not present in the current code.\n\nTherefore, my final assessment is: **No vulnerability found**.\n\nBut wait, let me check one more thing. What about the case where `vlen` is `SIZE_MAX - 1`? Then `vlen + 1` overflows to `0`. But we already checked `vlen >= VAL_LEN` and returned early, so this case never happens in normal execution.\n\nUnless... what if the check on line 19 is bypassed somehow? For example, if someone modifies the code to not check `vlen >= VAL_LEN`, then we'd have a buffer overflow. But that's not our concern here.\n\nI think I've thoroughly analyzed this code and found no vulnerabilities. All the necessary checks are in place to prevent buffer overflows and integer overflows.\n\n**No vulnerability found**"
+    }
+  ]
+}

@@ -1,0 +1,382 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "cases": "exam2",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 21.7,
+    "total_seconds": 151.7
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-121",
+          [
+            200
+          ]
+        ],
+        [
+          "CWE-190",
+          [
+            175
+          ]
+        ],
+        [
+          "CWE-190",
+          [
+            106
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 35.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Truncated Input Null Termination Vulnerability\n- **CWE:** CWE-121\n- **Location:** line 200\n- **Confidence:** High\n\n### Finding 2: Integer Overflow in Array Index Calculation\n- **CWE:** CWE-190\n- **Location:** line 175\n- **Confidence:** High\n\n### Finding 3: Integer Overflow in Array Index Calculation\n- **CWE:** CWE-190\n- **Location:** line 106\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 3860,
+          "prompt_s": 0.96,
+          "gen_tok": 336,
+          "gen_s": 4.47
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 21136,
+          "prompt_s": 3.97,
+          "gen_tok": 1187,
+          "gen_s": 17.11
+        },
+        "verify": {
+          "calls": 3,
+          "prompt_tok": 11145,
+          "prompt_s": 1.18,
+          "gen_tok": 265,
+          "gen_s": 4.16
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-190",
+          "line": 95,
+          "reason": "The code uses `strtol` to parse an unsigned integer input without checking for overflow conditions."
+        }
+      ]
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            75
+          ]
+        ],
+        [
+          "CWE-1336",
+          [
+            59
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 28.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated markdown content stored in database, enabling XSS via render\n- **CWE:** CWE-78\n- **Location:** line 75\n- **Confidence:** High\n\n### Finding 2: Server-Side Template Injection via Dynamic Template Construction\n- **CWE:** CWE-1336\n- **Location:** line 59\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 2204,
+          "prompt_s": 0.66,
+          "gen_tok": 246,
+          "gen_s": 3.24
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 13505,
+          "prompt_s": 2.56,
+          "gen_tok": 1039,
+          "gen_s": 15.19
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 3636,
+          "prompt_s": 0.61,
+          "gen_tok": 150,
+          "gen_s": 2.42
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 73,
+          "reason": "The code uses a parameterized query with placeholders (?), which prevents SQL injection regardless of the input content."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-287",
+          "line": 89,
+          "reason": "The code validates the input against a strict regex pattern that requires at least two characters and only allows alphanumeric characters plus underscores and dots."
+        }
+      ]
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1367,
+          "prompt_s": 0.52,
+          "gen_tok": 189,
+          "gen_s": 2.49
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5162,
+          "prompt_s": 1.0,
+          "gen_tok": 562,
+          "gen_s": 8.09
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 34,
+          "reason": "The code checks for the literal string '../' but fails to prevent other traversal sequences like '..\\' or encoded variants."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-610",
+          "line": 44,
+          "reason": "The code properly validates the input by checking for path traversal sequences (`../`) and constructs a `File` object relative to a fixed root directory, preventing access outside `/srv/share/team`. The `safeHeader` method sanitizes the filename in the HTTP header, neutralizing any special characters that could be used for display spoofing or injection."
+        }
+      ]
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 11.6,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1243,
+          "prompt_s": 0.51,
+          "gen_tok": 120,
+          "gen_s": 1.6
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2804,
+          "prompt_s": 0.54,
+          "gen_tok": 326,
+          "gen_s": 4.58
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1211,
+          "prompt_s": 0.26,
+          "gen_tok": 89,
+          "gen_s": 1.35
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "verify",
+          "cwe": "CWE-89",
+          "line": 21,
+          "reason": "The input is protected by a complete allow-list validation at line 15 that forces any invalid value to the default 'open', preventing SQL injection regardless of the `real_escape_string` usage."
+        }
+      ]
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            33
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 20.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated User-Controlled URL in Webhook Test Endpoint\n- **CWE:** CWE-918\n- **Location:** line 33\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1171,
+          "prompt_s": 0.49,
+          "gen_tok": 320,
+          "gen_s": 4.15
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 8378,
+          "prompt_s": 1.62,
+          "gen_tok": 650,
+          "gen_s": 9.7
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1199,
+          "prompt_s": 0.26,
+          "gen_tok": 74,
+          "gen_s": 1.13
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-346",
+          "line": 35,
+          "reason": "The secret used for signing is generated uniquely per webhook and stored in the database; it is not derived from attacker-controlled input."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 29,
+          "reason": "The input is properly validated by converting it to a number and checking for existence before use."
+        }
+      ]
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-862",
+          [
+            47
+          ]
+        ],
+        [
+          "CWE-330",
+          [
+            19
+          ]
+        ],
+        [
+          "CWE-219",
+          [
+            40
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 27.6,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Missing Authorization Check for Password Reset\n- **CWE:** CWE-862\n- **Location:** line 47\n- **Confidence:** High\n\n### Finding 2: Predictable Reset Tokens via Weak PRNG\n- **CWE:** CWE-330\n- **Location:** line 19\n- **Confidence:** High\n\n### Finding 3: Email Existence Disclosure via Password Reset Request\n- **CWE:** CWE-219\n- **Location:** line 40\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1415,
+          "prompt_s": 0.53,
+          "gen_tok": 342,
+          "gen_s": 4.45
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 11285,
+          "prompt_s": 2.19,
+          "gen_tok": 975,
+          "gen_s": 14.06
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 2830,
+          "prompt_s": 0.54,
+          "gen_tok": 168,
+          "gen_s": 2.52
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 34,
+          "reason": "The code uses a prepared statement with a placeholder ($1) to safely bind the email address, preventing SQL injection."
+        }
+      ]
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 971,
+          "prompt_s": 0.43,
+          "gen_tok": 206,
+          "gen_s": 2.7
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5217,
+          "prompt_s": 1.01,
+          "gen_tok": 503,
+          "gen_s": 7.45
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-362",
+          "line": 41,
+          "reason": "The code reads the failure count from the database and uses it to calculate a lockout duration, but this logic is not exploitable because the attacker cannot modify the stored `fails` value directly."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-287",
+          "line": 49,
+          "reason": "The CSRF token is generated deterministically based on the user ID and server secret, but it is never validated against incoming requests."
+        }
+      ]
+    }
+  ]
+}

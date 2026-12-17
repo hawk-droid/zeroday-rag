@@ -2,8 +2,9 @@
 # Ollama (Docker) + Open WebUI (Docker, reaching Ollama through host.docker.internal like on Windows)
 # + the setup script run from rag.zip in a python:3.12-slim container (the tutorial's command).
 # After the downloads of Part 1 the containers are cut off from the internet, so the knowledge-base embedding
-# and the chat run offline. Started by hand (Actions tab -> openwebui-docker -> Run workflow) because it
-# downloads ~12 GB and runs the 9B model on the runner's CPU (30-40 minutes). The answers are kept as an artifact.
+# and the chat run offline; so does the optional agent of TUTORIAL.md Appendix H at the end. Started by hand
+# (Actions tab -> openwebui-docker -> Run workflow) because it downloads ~12 GB and runs the 9B model on the
+# runner's CPU (about 1.5 hours). The answers and the agent's report are kept as an artifact.
 name: openwebui-docker
 
 on:
@@ -71,10 +72,13 @@ jobs:
           grep -q "settings were saved" setup_1.txt
           grep -q "\[1b\] background tasks:" setup_1.txt   # a [1b] WARNING exits 0 but leaves the query template unset
           grep -q "\[1b\] background tasks:" setup_2.txt
-          grep -q "preset 'VulnHunter 9B (RAG)' created (base qwen3.5:9b)" setup_1.txt
-          grep -q "preset 'VulnHunter 9B (RAG)' updated (base qwen3.5:9b)" setup_2.txt
-          for run in 1 2; do   # exactly one model: "VulnHunter 9B (RAG)"
-            test "$(grep -c 'model preset' setup_$run.txt)" -eq 1 || { echo "setup_$run.txt: not exactly one preset"; exit 1; }
+          grep -q "preset 'VulnHunter 9B (RAG, CPU)' created (base qwen3.5:9b, CPU only: num_gpu 0)" setup_1.txt
+          grep -q "preset 'VulnHunter 9B (RAG, GPU)' created (base qwen3.5:9b)" setup_1.txt
+          grep -q "preset 'VulnHunter 9B (RAG, CPU)' updated" setup_2.txt
+          grep -q "preset 'VulnHunter 9B (RAG, GPU)' updated" setup_2.txt
+          grep -q "4B presets are skipped" setup_1.txt   # the optional 4B model is not pulled here (TUTORIAL main path)
+          for run in 1 2; do   # exactly the two 9B presets: CPU (default) and GPU
+            test "$(grep -c 'model preset' setup_$run.txt)" -eq 2 || { echo "setup_$run.txt: not exactly two presets"; exit 1; }
           done
 
       - name: Setup fallback of TUTORIAL.md "If something goes wrong" (script run inside the Open WebUI container)
@@ -93,7 +97,7 @@ jobs:
           curl -sf http://localhost:3000/api/version
           echo " -> Open WebUI answered $(( $(date +%s) - t0 ))s after the offline restart"
 
-      - name: "Part 2: ask 'VulnHunter 9B (RAG)' about the three examples"
+      - name: "Part 2: ask 'VulnHunter 9B (RAG, CPU)' about the three examples (TUTORIAL Step 5), 'VulnHunter 9B (RAG, GPU)' about one"
         run: |
           ( while true; do docker stats --no-stream --format '{{.Name}} {{.MemUsage}}' ollama open-webui
                            free -m | awk '/Mem:/{print "host-used-MB", $3}'; sleep 10; done ) > mem.log 2>&1 &
@@ -109,17 +113,23 @@ jobs:
           tok = call("/api/v1/auths/signin", {"email": "ci@example.com", "password": "ci-password-only"})["token"]
           out = open("answers.md", "w", encoding="utf-8")
           problems = []
-          for name, lang, model in [("sensor_gateway.c", "c", "vulnhunter-rag"), ("backup_restore.py", "python", "vulnhunter-rag"),
-                                    ("invoice_render.js", "javascript", "vulnhunter-rag")]:
+          call_get = lambda path: json.loads(urllib.request.urlopen(urllib.request.Request(
+              U + path, headers={"Authorization": "Bearer " + tok}), timeout=600).read())
+          call_get("/api/models")   # as the browser does: Open WebUI 0.14 chats only with presets in its reloaded list
+          for name, model in [("sensor_gateway.c", "vulnhunter-rag-cpu"), ("backup_restore.py", "vulnhunter-rag-cpu"),
+                              ("invoice_render.js", "vulnhunter-rag-cpu"), ("invoice_render.js", "vulnhunter-rag")]:
               code = open("/tmp/pkg/rag/examples/" + name, encoding="utf-8").read()
               t = time.time()
+              # exactly the message of TUTORIAL Step 5: the sentence, a new line, the pasted code
               r = call("/api/chat/completions", {"model": model, "stream": False, "messages": [
-                  {"role": "user", "content": f"Find the security vulnerabilities in this code ({name}):\n\n```{lang}\n{code}\n```"}]}, tok)
+                  {"role": "user", "content": f"Find the security vulnerabilities in this code:\n{code}"}]}, tok)
               ans = r["choices"][0]["message"]["content"]
               secs = time.time() - t
               print(f"=== {name} ({model}): {secs:.0f}s, sources: {len(r.get('sources') or [])}, usage: {r.get('usage')}")
               print(ans)
               out.write(f"## {name} with {model} ({secs:.0f} s on the runner's CPU)\n\n{ans}\n\n")
+              if model == "vulnhunter-rag" and not (ans.strip() and r.get("sources")):
+                  problems.append("the GPU preset gave no answer or used no knowledge")
               if name == "sensor_gateway.c":
                   if "## Findings" not in ans:
                       problems.append("answer is not in the VulnHunter format")
@@ -139,18 +149,37 @@ jobs:
           grep '^open-webui ' mem.log | sort -k2 -h | tail -1 || true
           grep '^host-used-MB' mem.log | sort -k2 -n | tail -1 || true
 
+      - name: "Optional agent of TUTORIAL.md Appendix H, offline on the CPU (the appendix's command on one example)"
+        working-directory: /tmp/pkg/rag
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          docker run --rm --add-host=host.docker.internal:host-gateway -v "$PWD:/rag" -w /rag/agent python:3.12-slim \
+            python -m vulnhunter --host http://host.docker.internal:11434 --cpu scan /rag/examples/sensor_gateway.c \
+            --model qwen3.5:9b --index /rag/agent/index --out /rag/report 2>&1 | tee agent.txt
+          echo "--- agent: $(( $(date +%s) - start )) s"
+          test -s report/report.md || { echo "FAILED: the agent wrote no report"; exit 1; }
+          if grep -q '^\*\*Error:\*\*' report/report.md; then echo "FAILED: the agent could not analyse the file"; exit 1; fi
+          grep -m1 -E "finding\(s\)" agent.txt
+
       - name: Keep the answers
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: answers
-          path: answers.md
+          path: |
+            answers.md
+            /tmp/pkg/rag/report/report.md
           if-no-files-found: ignore
 
       - name: Outgoing connection attempts of the containers while offline
         if: always()
         run: |
           sudo iptables -L DOCKER-USER -v -n -x | head -5
-          sudo dmesg | grep EGRESS-BLOCKED | tail -20 || true
+          sudo dmesg | grep EGRESS-BLOCKED > blocked.txt || true
+          echo "--- blocked packets logged: $(wc -l < blocked.txt); new connections (SYN): $(grep -c ' SYN ' blocked.txt || true)"
+          echo "--- by destination port:"; grep -o 'DPT=[0-9]*' blocked.txt | sort | uniq -c || true
+          echo "--- by TCP flags:"; grep -o 'RES=0x00 [A-Z ]*URGP' blocked.txt | sort | uniq -c || true
+          tail -20 blocked.txt
           echo "--- Open WebUI log: errors and warnings"
           docker logs open-webui 2>&1 | grep -i -E "error|warn|timed out|huggingface" | tail -30 || true

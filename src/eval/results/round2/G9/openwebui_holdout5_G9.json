@@ -1,0 +1,340 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:9b",
+    "device": "gpu",
+    "cases": "holdout5",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 27.0,
+    "total_seconds": 188.7
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            26
+          ]
+        ],
+        [
+          "CWE-78",
+          [
+            28
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 39.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Path Traversal via Unvalidated Tenant Name in Backup Filename\n- **CWE:** CWE-22\n- **Location:** line 26\n- **Confidence:** High\n\n### Finding 2: Unsanitized user input directly concatenated into a shell command with shell=True enables command injection.\n- **CWE:** CWE-78\n- **Location:** line 28\n- **Confidence:** Low\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 818,
+          "prompt_s": 0.48,
+          "gen_tok": 350,
+          "gen_s": 7.59
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 6777,
+          "prompt_s": 2.17,
+          "gen_tok": 907,
+          "gen_s": 20.7
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1576,
+          "prompt_s": 0.55,
+          "gen_tok": 179,
+          "gen_s": 4.32
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-306",
+          "line": 15,
+          "reason": "The application relies on an environment variable for a secret key without verifying that the variable is set securely or managing its lifecycle, which violates secure coding practices for secrets."
+        }
+      ]
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            30
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 29.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: SQL Injection in Coupon Redeem\n- **CWE:** CWE-89\n- **Location:** line 30\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 947,
+          "prompt_s": 0.47,
+          "gen_tok": 372,
+          "gen_s": 8.08
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 4989,
+          "prompt_s": 1.58,
+          "gen_tok": 482,
+          "gen_s": 11.07
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1747,
+          "prompt_s": 0.6,
+          "gen_tok": 181,
+          "gen_s": 4.39
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 10.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 860,
+          "prompt_s": 0.49,
+          "gen_tok": 12,
+          "gen_s": 0.31
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2170,
+          "prompt_s": 0.69,
+          "gen_tok": 241,
+          "gen_s": 5.57
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-787",
+          "line": 38,
+          "reason": "The loop at line 37 iterates exactly 'len' times, and the guard condition at line 33 ensures that the input buffer 'buf' has sufficient length to read 'len' bytes starting from 'pos'. The destination array 'msg->data' is sized to MAX_PAYLOAD (4096), which matches the maximum value 'len' can hold given the validation logic."
+        }
+      ]
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          [
+            25
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 34.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Stored Cross-Site Scripting (XSS) in Comment Body\n- **CWE:** CWE-79\n- **Location:** line 25\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 871,
+          "prompt_s": 0.45,
+          "gen_tok": 434,
+          "gen_s": 9.42
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 6888,
+          "prompt_s": 2.2,
+          "gen_tok": 667,
+          "gen_s": 15.92
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 819,
+          "prompt_s": 0.29,
+          "gen_tok": 84,
+          "gen_s": 2.06
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-601",
+          "line": 14,
+          "reason": "The input is cast to an integer at line 6, which effectively strips any URL scheme or path traversal characters before the redirect sink."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-862",
+          "line": 12,
+          "reason": "The code correctly validates that the user is logged in via session and casts the article ID to an integer. There is no indication of missing authorization checks for specific resources in the provided snippet."
+        }
+      ]
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-345",
+          [
+            24
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 29.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: JWT Algorithm Confusion / Debug Flag Bypass\n- **CWE:** CWE-345\n- **Location:** line 24\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 726,
+          "prompt_s": 0.42,
+          "gen_tok": 335,
+          "gen_s": 7.36
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 4671,
+          "prompt_s": 1.49,
+          "gen_tok": 632,
+          "gen_s": 14.46
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 837,
+          "prompt_s": 0.3,
+          "gen_tok": 89,
+          "gen_s": 2.22
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-502: Deserialization of Untrusted Data",
+          "line": 17,
+          "reason": "The code parses untrusted token payloads directly into a JavaScript object without filtering out dangerous keys like '__proto__', 'constructor', or 'prototype'. If an attacker crafts a token payload containing these keys, they can pollute the global Object.prototype."
+        }
+      ]
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 12.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 553,
+          "prompt_s": 0.38,
+          "gen_tok": 94,
+          "gen_s": 2.09
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1787,
+          "prompt_s": 0.58,
+          "gen_tok": 245,
+          "gen_s": 5.76
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 19,
+          "reason": "The code correctly uses filepath.Clean to normalize the path and then verifies that the resulting absolute path starts with the restricted root directory plus a separator. This prevents escaping the intended directory."
+        }
+      ]
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-120",
+          [
+            26
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 33.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Heap Overflow via Incorrect Length Calculation in memcpy\n- **CWE:** CWE-120\n- **Location:** line 26\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 767,
+          "prompt_s": 0.43,
+          "gen_tok": 397,
+          "gen_s": 8.85
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 4679,
+          "prompt_s": 1.5,
+          "gen_tok": 719,
+          "gen_s": 16.49
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 815,
+          "prompt_s": 0.29,
+          "gen_tok": 103,
+          "gen_s": 2.49
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 24,
+          "reason": "The code calculates `klen` as the distance to the '=' character but fails to subtract 1 from this value before passing it to `memcpy`. Since `memcpy` copies exactly `klen` bytes, if the input key is `KEY_LEN - 1` characters long, the resulting buffer will be written without a null terminator, causing an out-of-bounds write when the next operation (e.g., `strlen`) attempts to read past the end of the buffer."
+        }
+      ]
+    }
+  ]
+}

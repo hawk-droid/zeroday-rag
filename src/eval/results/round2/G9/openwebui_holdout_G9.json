@@ -1,0 +1,521 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:9b",
+    "device": "gpu",
+    "cases": "holdout",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 19.1,
+    "total_seconds": 229.1
+  },
+  "rows": [
+    {
+      "case": "go_report.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 15.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Directly interpolates unvalidated user input into SQL query string causing SQL injection\n- **CWE:** CWE-89\n- **Location:** line 13\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 559,
+          "prompt_s": 0.39,
+          "gen_tok": 105,
+          "gen_s": 2.31
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2117,
+          "prompt_s": 0.68,
+          "gen_tok": 274,
+          "gen_s": 6.19
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 670,
+          "prompt_s": 0.23,
+          "gen_tok": 85,
+          "gen_s": 2.09
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "c_session_cache.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-125",
+          [
+            12
+          ]
+        ],
+        [
+          "CWE-416",
+          [
+            21
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 48.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Integer Overflow/Wraparound in Cache Index Calculation\n- **CWE:** CWE-125\n- **Location:** line 12\n- **Confidence:** High\n\n### Finding 2: Use After Free via Session Cache Collision\n- **CWE:** CWE-416\n- **Location:** line 21\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 683,
+          "prompt_s": 0.42,
+          "gen_tok": 326,
+          "gen_s": 7.06
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 9021,
+          "prompt_s": 2.88,
+          "gen_tok": 1193,
+          "gen_s": 27.14
+        },
+        "verify": {
+          "calls": 3,
+          "prompt_tok": 2038,
+          "prompt_s": 0.74,
+          "gen_tok": 262,
+          "gen_s": 6.39
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-416",
+          "line": 17,
+          "reason": "The pointer 's' is freed at line 17 and is never dereferenced or used again within the function scope."
+        }
+      ]
+    },
+    {
+      "case": "c_logger.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-117",
+          [
+            17
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Log Injection via Unsanitized User Input\n- **CWE:** CWE-117\n- **Location:** line 17\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 477,
+          "prompt_s": 0.36,
+          "gen_tok": 80,
+          "gen_s": 1.77
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1964,
+          "prompt_s": 0.64,
+          "gen_tok": 244,
+          "gen_s": 5.61
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 563,
+          "prompt_s": 0.2,
+          "gen_tok": 92,
+          "gen_s": 2.26
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_import_cfg.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unsafe YAML Deserialization Allows Arbitrary Code Execution\n- **CWE:** CWE-502\n- **Location:** line 10\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 406,
+          "prompt_s": 0.36,
+          "gen_tok": 90,
+          "gen_s": 1.98
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1921,
+          "prompt_s": 0.64,
+          "gen_tok": 248,
+          "gen_s": 5.67
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 489,
+          "prompt_s": 0.18,
+          "gen_tok": 84,
+          "gen_s": 2.06
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "php_prefs.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 25.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Arbitrary Code Execution via PHP unserialize on Untrusted Cookie Data\n- **CWE:** CWE-502\n- **Location:** line 10\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 502,
+          "prompt_s": 0.34,
+          "gen_tok": 176,
+          "gen_s": 3.84
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 4111,
+          "prompt_s": 1.31,
+          "gen_tok": 626,
+          "gen_s": 14.3
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 512,
+          "prompt_s": 0.19,
+          "gen_tok": 86,
+          "gen_s": 2.12
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 6,
+          "reason": "The application unserializes attacker-controlled data from a cookie without validation. The `__destruct` method is triggered when the object goes out of scope, writing arbitrary content to a file path controlled by the deserialized object."
+        }
+      ]
+    },
+    {
+      "case": "JavaBackup.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            8
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 15.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated user input directly concatenated into shell command arguments\n- **CWE:** CWE-78\n- **Location:** line 8\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 471,
+          "prompt_s": 0.37,
+          "gen_tok": 159,
+          "gen_s": 3.47
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1987,
+          "prompt_s": 0.64,
+          "gen_tok": 239,
+          "gen_s": 5.51
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 504,
+          "prompt_s": 0.18,
+          "gen_tok": 86,
+          "gen_s": 2.11
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "js_login.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-943",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 15.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: NoSQL Injection via Unvalidated Input in MongoDB Query\n- **CWE:** CWE-943\n- **Location:** line 10\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 534,
+          "prompt_s": 0.35,
+          "gen_tok": 107,
+          "gen_s": 2.35
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2099,
+          "prompt_s": 0.68,
+          "gen_tok": 261,
+          "gen_s": 6.22
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 603,
+          "prompt_s": 0.22,
+          "gen_tok": 90,
+          "gen_s": 2.2
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_api_auth.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-347",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 35.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: JWT Signature Verification Disabled\n- **CWE:** CWE-347\n- **Location:** line 10\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 543,
+          "prompt_s": 0.39,
+          "gen_tok": 273,
+          "gen_s": 5.92
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 5451,
+          "prompt_s": 1.8,
+          "gen_tok": 815,
+          "gen_s": 18.87
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1147,
+          "prompt_s": 0.44,
+          "gen_tok": 163,
+          "gen_s": 4.03
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 5,
+          "reason": "The code reads a secret key from a file path that is hardcoded in the source, rather than being provided via an environment variable or configuration."
+        }
+      ]
+    },
+    {
+      "case": "c_spool.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-367",
+          [
+            16
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 21.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Symlink Exchange Attack on Spooler\n- **CWE:** CWE-367\n- **Location:** line 16\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 584,
+          "prompt_s": 0.38,
+          "gen_tok": 332,
+          "gen_s": 7.18
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1827,
+          "prompt_s": 0.61,
+          "gen_tok": 313,
+          "gen_s": 7.13
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 652,
+          "prompt_s": 0.23,
+          "gen_tok": 90,
+          "gen_s": 2.19
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_notes_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 479,
+          "prompt_s": 0.38,
+          "gen_tok": 12,
+          "gen_s": 0.31
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1818,
+          "prompt_s": 0.6,
+          "gen_tok": 207,
+          "gen_s": 4.91
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-639",
+          "line": 8,
+          "reason": "The code correctly implements ownership validation by checking both the requested ID and the current user's ID in the SQL query."
+        }
+      ]
+    },
+    {
+      "case": "c_banner_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 3.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 420,
+          "prompt_s": 0.36,
+          "gen_tok": 10,
+          "gen_s": 0.24
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "js_static_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 11.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 501,
+          "prompt_s": 0.18,
+          "gen_tok": 87,
+          "gen_s": 1.91
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2049,
+          "prompt_s": 0.84,
+          "gen_tok": 247,
+          "gen_s": 5.65
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 10,
+          "reason": "The code resolves the user input to a canonical absolute path and verifies it starts with the resolved base directory prefix."
+        }
+      ]
+    }
+  ]
+}

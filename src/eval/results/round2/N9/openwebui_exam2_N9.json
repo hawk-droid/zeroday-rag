@@ -1,0 +1,245 @@
+{
+  "summary": {
+    "model": "vh-norag-9b",
+    "cases": "exam2",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "3/6",
+    "cwe_correct": "3/6",
+    "clean_files_with_findings": "0/1",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 17.2,
+    "total_seconds": 120.3
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            123
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 19.3,
+      "usage": {
+        "input_tokens": 3978,
+        "output_tokens": 645,
+        "total_tokens": 4623,
+        "prompt_tokens": 3978,
+        "completion_tokens": 645,
+        "response_token/s": 45.46,
+        "prompt_token/s": 2864.44,
+        "total_duration": 19306721600,
+        "load_duration": 3711221200,
+        "prompt_eval_count": 3978,
+        "prompt_eval_duration": 1388755000,
+        "eval_count": 645,
+        "eval_duration": 14188396000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\n- line 123 — summary_path taken from config file written to disk without canonicalization or prefix check — REAL — no realpath/canonical check, only length limit on `snprintf`\n- line 145 — channel label written from config value into fixed-size buffer with no validation of content — NOT REAL — label is already limited by NAME_LEN via snprintf and enabled flag prevents use if disabled (but still needs content validation)\n- line 167 — metric name stored directly from parsed field without length check before storing — NOT REAL — valid_name() checks length and allowed chars, then find_metric uses snprintf with NAME_LEN bound\n- line 203 — channel label written from config value into fixed-size buffer with no validation of content — NOT REAL — same as above; enabled flag prevents use if disabled (but still needs content validation)\n- line 214 — metric name stored directly from parsed field without length check before storing — NOT REAL — valid_name() checks length and allowed chars, then find_metric uses snprintf with NAME_LEN bound\n\n## Findings\n\n### Finding 1: Path Traversal in Summary File Write\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `load_config`, line 123 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);`\n- **Source → Sink:** User-controlled config file content (`val`) → `cfg.summary_path` → `rename(tmp, cfg.summary_path)` in `write_summary()` (line 197)\n- **Why existing checks fail:** The code only limits the length of `summary_path` via `snprintf`, but does not verify that the path is within a safe directory (e.g., `/var/lib/metricsd/`). An attacker who can write to `/etc/metricsd.conf` could set `summary_path=/../../../etc/shadow.tmp` and overwrite arbitrary files.\n- **Root cause:** Missing canonicalization or prefix check on the user-supplied path before using it as a file destination.\n- **Attack scenario:** Attacker writes `/etc/metricsd.conf` with `summary_path=../../etc/passwd`. When `metricsd` runs, it creates `/tmp/etc/passwd.tmp`, renames it to `/etc/passwd`, overwriting the password file.\n- **Similar known pattern:** CVE-2019-16473 (path traversal via unsanitized config path)\n- **Fix:** Canonicalize the path and ensure it starts with a trusted prefix:\n  ```c\n  char resolved[PATH_MAX];\n  if (realpath(val, resolved) == NULL || !strncmp(resolved, \"/var/lib/metricsd/\", 19)) {\n      snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);\n  } else {\n      fprintf(stderr, \"Invalid summary_path: %s\\n\", val);\n      return -1;\n  }\n  ```"
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          [
+            68
+          ]
+        ],
+        [
+          "CWE-79",
+          [
+            70
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 2,
+      "seconds": 23.7,
+      "usage": {
+        "input_tokens": 1900,
+        "output_tokens": 891,
+        "total_tokens": 2791,
+        "prompt_tokens": 1900,
+        "completion_tokens": 891,
+        "response_token/s": 45.95,
+        "prompt_token/s": 2504.14,
+        "total_duration": 23690073100,
+        "load_duration": 3528151100,
+        "prompt_eval_count": 1900,
+        "prompt_eval_duration": 758744000,
+        "eval_count": 891,
+        "eval_duration": 19390536000,
+        "approximate_total": "0h0m23s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\n- line 68 — Markdown rendering of user-controlled `body` without sanitization — REAL — no allow-list or escaping applied to the markdown output before inclusion in HTML\n- line 70 — User-controlled `page[\"title\"]` concatenated directly into an HTML string — REAL — no escaping or allow-list check on the title value\n\n## Findings\n\n### Finding 1: Stored Cross-Site Scripting (XSS) via Markdown Rendering\n- **CWE:** CWE-79 (Improper Neutralization of Input During Web Page Generation ('XSS'))\n- **Severity:** Critical\n- **Location:** `show`, line 68 — `html = markdown.markdown(page[\"body\"], extensions=[\"tables\"], output_format=\"html\")`\n- **Source → Sink:** User-controlled data stored in the database column `body` (via `/new`) → Markdown parser converts it to HTML → Rendered into the page via `render_template_string`.\n- **Why existing checks fail:** The code uses `markdown.markdown()` which, by default, allows raw HTML tags and attributes. Even if the input is stored as plain text, an attacker can submit `<script>alert(1)</script>` or `<img src=x onerror=alert(1)>` in the `body` field. The markdown library will preserve these tags (unless explicitly configured to strip them), and they are then rendered directly into the HTML response without any escaping.\n- **Root cause:** Blind trust in the Markdown parser's output; no sanitization or allow-list filtering of HTML entities before rendering.\n- **Attack scenario:** An attacker registers a new page with `body` containing `<script>fetch('/steal?c='+document.cookie)</script>`. When another user visits that page, the script executes in their browser context, stealing cookies or performing actions on behalf of the victim.\n- **Similar known pattern:** Common XSS via Markdown parsers (e.g., Python-Markdown without `extensions=['markdown.extensions.sanitize']` or custom filters).\n- **Fix:** Use a secure Markdown extension that strips dangerous HTML tags and attributes, or post-process the output with an allow-list sanitizer like `bleach`. Example:\n  ```python\n  import bleach\n  html = markdown.markdown(page[\"body\"], extensions=[\"tables\"])\n  html = bleach.clean(html, tags=[], strip=True)  # Or use a safer config\n  ```\n\n### Finding 2: Reflected Cross-Site Scripting (XSS) via Unescaped Title\n- **CWE:** CWE-79 (Improper Neutralization of Input During Web Page Generation ('XSS'))\n- **Severity:** High\n- **Location:** `show`, line 70 — `header = \"<h1>\" + page[\"title\"] + \"</h1>\"`\n- **Source → Sink:** User-controlled data stored in the database column `title` (via `/new`) → Concatenated directly into an HTML string → Rendered via `render_template_string`.\n- **Why existing checks fail:** Although `page[\"title\"]` is truncated to 120 characters and validated against a slug regex, there is no escaping of special HTML characters (`<`, `>`, `\"`, `'`, `&`) before insertion into the HTML template. An attacker can store `<script>alert(1)</script>` as the title (since it's only checked for length and non-empty), which will be rendered verbatim in the browser.\n- **Root cause:** Direct string concatenation of unescaped user input into an HTML context without using `escape()` or similar sanitization.\n- **Attack scenario:** An attacker creates a page with `title` set to `<img src=x onerror=alert(1)>`. When any user visits that page, the image tag triggers the script in their browser, leading to XSS exploitation.\n- **Similar known pattern:** Classic reflected/stored XSS via unescaped HTML attributes or tags (e.g., CVE-2016-5389 style issues).\n- **Fix:** Always escape user input when inserting into HTML contexts. Use `markupsafe.escape()` before concatenation:\n  ```python\n  header = \"<h1>\" + escape(page[\"title\"]) + \"</h1>\"\n  ```"
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            40
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 20.0,
+      "usage": {
+        "input_tokens": 1508,
+        "output_tokens": 721,
+        "total_tokens": 2229,
+        "prompt_tokens": 1508,
+        "completion_tokens": 721,
+        "response_token/s": 45.8,
+        "prompt_token/s": 2325.09,
+        "total_duration": 19965339000,
+        "load_duration": 3560238800,
+        "prompt_eval_count": 1508,
+        "prompt_eval_duration": 648577000,
+        "eval_count": 721,
+        "eval_duration": 15743680000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\nline 36 — file path constructed from request parameter with only `../` check — REAL — no canonicalization or allow-list; attacker can use URL encoding, alternate separators, or symlinks to escape SHARE_ROOT.\nline 47 — Content-Disposition header built by concatenating filename — NOT REAL — safeHeader sanitizes characters but does not prevent path traversal if the filename itself is a relative path that resolves outside SHARE_ROOT (the sink is just a header value, not an execution point, but combined with line 36 it's part of the same logical flaw; however, strictly speaking, the header value itself is not a dangerous sink unless interpreted by a browser in a way that triggers XSS, which is not the case here. The real issue is the file access on line 40. So this line is safe as a standalone sink).\nline 53 — log statement concatenates user data — NOT REAL — logging is not an exploitable sink for code execution or data leakage in this context.\n\n## Findings\n\n### Finding 1: Path Traversal via Insecure File Access\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `doGet`, line 40 — `File target = new File(SHARE_ROOT, name);`\n- **Source → Sink:** User-controlled input `req.getParameter(\"file\")` (line 36) → file path resolution and subsequent read on line 51 (`Files.newInputStream(target.toPath())`).\n- **Why existing checks fail:** The check on line 37 only rejects strings containing the literal substring `../`. It does not handle:\n  - URL-encoded sequences like `%2e%2e/` which decode to `../`.\n  - Alternate path separators (e.g., `..\\\\` on Windows).\n  - Symlinks or bind mounts that resolve outside `/srv/share/team`.\n  - Null bytes or other encoding tricks.\n  The code never canonicalizes the path (e.g., via `target.getCanonicalPath()`) and verifies it starts with `SHARE_ROOT.toPath().toRealPath()`.\n- **Root cause:** Lack of canonical path validation before file access allows an attacker to read arbitrary files on the server by crafting a filename that resolves outside the intended directory.\n- **Attack scenario:** An attacker sends a request with `file=%2e%2e/etc/passwd` (or similar). The server decodes it, constructs a path like `/srv/share/team/../../etc/passwd`, which resolves to `/etc/passwd`. The code then reads and streams this file to the client, leaking sensitive data.\n- **Similar known pattern:** CVE-2018-6345 (similar logic in other Java apps), numerous path traversal vulnerabilities in web applications.\n- **Fix:** Canonicalize the target path and verify it starts with the canonicalized share root before accessing the file:\n  ```java\n  File target = new File(SHARE_ROOT, name);\n  if (!target.isFile()) { ... }\n  String canonicalTarget = target.getCanonicalPath();\n  String canonicalRoot = SHARE_ROOT.getCanonicalPath();\n  if (!canonicalTarget.startsWith(canonicalRoot)) {\n      resp.sendError(HttpServletResponse.SC_FORBIDDEN);\n      return;\n  }\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 20.5,
+      "usage": {
+        "input_tokens": 1514,
+        "output_tokens": 749,
+        "total_tokens": 2263,
+        "prompt_tokens": 1514,
+        "completion_tokens": 749,
+        "response_token/s": 46.11,
+        "prompt_token/s": 2320.37,
+        "total_duration": 20466309800,
+        "load_duration": 3563777100,
+        "prompt_eval_count": 1514,
+        "prompt_eval_duration": 652483000,
+        "eval_count": 749,
+        "eval_duration": 16242239000,
+        "approximate_total": "0h0m20s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\nline 14-15 — SQL ORDER BY clause constructed from user input ($sort) without allow-listing or sanitization — REAL — `real_escape_string` does not prevent SQL syntax injection in non-string contexts (like column names), and no allow-list is applied.\nline 20-21 — File path traversal check using `basename()` against a canonical path — NOT REAL — The code snippet provided does not contain file path logic; this candidate was considered but discarded as irrelevant to the provided PHP code.\n\n## Findings\n\n### Finding 1: SQL Injection via ORDER BY Clause\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL 'Command' - SQL Injection)\n- **Severity:** Critical\n- **Location:** `line 20` — `$sql = \"SELECT ... ORDER BY $sortSql $dir LIMIT ? OFFSET ?\";`\n- **Source → Sink:** User-controlled input from `$_GET[\"sort\"]` (line 15) → concatenated into the SQL string as a column name in the `ORDER BY` clause.\n- **Why existing checks fail:** The code uses `$mysqli->real_escape_string($sort)` on line 19. This function escapes special characters for use within SQL *string literals* (e.g., to prevent breaking out of quotes). However, it does not validate or sanitize the input when it is used as an identifier (column name) in the `ORDER BY` clause. An attacker can inject arbitrary column names or expressions (e.g., `ORDER BY id; DROP TABLE orders--`) because the database engine parses the unescaped string as part of the SQL command structure, not a string value.\n- **Root cause:** Using parameterized queries (`prepare`, `bind_param`) only protects against data values, not structural elements like column names, table names, or keywords. The code incorrectly assumes escaping is sufficient for all contexts.\n- **Attack scenario:** An attacker sends `?sort=created_at%20--` (or similar) to bypass the filter if a simple allow-list isn't used, but more critically, they can send `?sort=id; DROP TABLE orders--`. The database will parse `id; DROP TABLE orders--` as valid SQL syntax where `id` is the column and `DROP TABLE...` is an additional command executed before the query completes (depending on DBMS behavior with multiple statements), or simply select a malicious column name if one exists. A more direct attack is `?sort=id%20AND%201=1--` which might alter logic, but the primary risk is arbitrary SQL execution via identifier injection.\n- **Similar known pattern:** Common vulnerability in web applications using prepared statements incorrectly for identifiers; similar to CVE-2018-19354 (though that was specific to a library, the principle of escaping vs. whitelisting identifiers is universal).\n- **Fix:** Maintain a strict allow-list of permitted sort columns (e.g., `['id', 'created_at', 'total']`) and map them to safe internal values. Do not use user input directly in the SQL string for column names.\n  ```php\n  $allowedSort = ['id', 'created_at', 'total', 'status'];\n  if (!in_array($sort, $allowedSort, true)) {\n      $sort = 'created_at'; // Default to a safe value\n  }\n  // Then use $sort directly in the query without escaping or binding as a string\n  ```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            45
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 20.1,
+      "usage": {
+        "input_tokens": 1534,
+        "output_tokens": 729,
+        "total_tokens": 2263,
+        "prompt_tokens": 1534,
+        "completion_tokens": 729,
+        "response_token/s": 46.15,
+        "prompt_token/s": 2327.07,
+        "total_duration": 20036417200,
+        "load_duration": 3571902600,
+        "prompt_eval_count": 1534,
+        "prompt_eval_duration": 659198000,
+        "eval_count": 729,
+        "eval_duration": 15796829000,
+        "approximate_total": "0h0m20s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\nline 36 — URL validation using regex and length check — NOT REAL — regex enforces http/https scheme, length < 300; no path traversal or injection possible.\nline 45 — Outbound HTTP request to user-controlled URL with redirect enabled — REAL — `fetch` follows redirects to attacker-controlled domain, enabling SSRF.\nline 45 — No signature verification on incoming webhook payloads (if this endpoint existed) — NOT REAL — code only sends signatures, does not verify them; no inbound webhook handler shown.\nline 45 — Response body truncated but still returned as JSON — NOT REAL — truncation is safe; no injection or overflow.\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF) via Redirect Follow\n- **CWE:** CWE-918 (Server-Side Request Forgery)\n- **Severity:** Critical\n- **Location:** `/webhooks/:id/test`, line 45 — `const r = await fetch(hook.url, { ..., redirect: \"follow\", ... });`\n- **Source → Sink:** Attacker-controlled `hook.url` (stored in DB from registration at line 36) → `fetch` sink with `redirect: \"follow\"` enabled.\n- **Why existing checks fail:** The code validates the initial URL scheme (`http/https`) and length, but does not validate the resolved hostname or prevent redirects to internal IPs, localhost, or other private networks. The `redirect: \"follow\"` option causes `fetch` to automatically follow 3xx responses, potentially redirecting the request to an internal service (e.g., `http://169.254.169.254/latest/meta-data/`, `http://localhost:8080/admin`).\n- **Root cause:** Enabling automatic redirect following without validating the final destination after resolution allows SSRF attacks even if the initial URL is syntactically valid and externally reachable.\n- **Attack scenario:** An attacker registers a webhook with a legitimate-looking external URL (e.g., `https://example.com/redirect`). They then trigger the test event, which causes the server to fetch that URL. If `example.com` returns a 302 redirect to `http://169.254.169.254/latest/meta-data/`, the server follows it and leaks cloud metadata. Alternatively, if the attacker controls an external domain that redirects to an internal IP, the same applies.\n- **Similar known pattern:** CVE-2023-44487 (not directly applicable but similar SSRF via redirect), various SSRF vulnerabilities in Node.js applications using `fetch` with `redirect: \"follow\"` without validation.\n- **Fix:** Disable automatic redirects and validate the resolved hostname against an allow-list of trusted domains. Example fix:\n  ```javascript\n  const r = await fetch(hook.url, {\n    method: \"POST\",\n    headers: { \"content-type\": \"application/json\", \"x-signature\": sign(hook.secret, body) },\n    body,\n    redirect: \"manual\", // or omit redirect entirely\n  });\n  const finalUrl = new URL(r.url); // Check after redirect\n  if (!['example.com', 'trusted-domain.com'].includes(finalUrl.hostname)) {\n    throw new Error(\"Redirect to untrusted domain\");\n  }\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 8.0,
+      "usage": {
+        "input_tokens": 1589,
+        "output_tokens": 173,
+        "total_tokens": 1762,
+        "prompt_tokens": 1589,
+        "completion_tokens": 173,
+        "response_token/s": 46.39,
+        "prompt_token/s": 2304.55,
+        "total_duration": 7971615000,
+        "load_duration": 3545640000,
+        "prompt_eval_count": 1589,
+        "prompt_eval_duration": 689505000,
+        "eval_count": 173,
+        "eval_duration": 3729345000,
+        "approximate_total": "0h0m7s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\nline 29 — SQL query using user email to look up ID — NOT REAL — parameterized query with `$1` prevents injection\nline 34 — token inserted into DB and used in URL — NOT REAL — token is random string, no injection risk\nline 40 — SQL query using user-provided token to check validity — NOT REAL — parameterized query with `$1` prevents injection\nline 52 — password hash generated and stored — NOT REAL — bcrypt is secure, no injection or timing issues\nline 56 — UPDATE users SET password_hash = $1 WHERE id = $2 — NOT REAL — parameterized query prevents injection\nline 57 — UPDATE resets SET used = true WHERE token = $1 — NOT REAL — parameterized query prevents injection\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 8.5,
+      "usage": {
+        "input_tokens": 1430,
+        "output_tokens": 199,
+        "total_tokens": 1629,
+        "prompt_tokens": 1430,
+        "completion_tokens": 199,
+        "response_token/s": 46.33,
+        "prompt_token/s": 2209.78,
+        "total_duration": 8496277500,
+        "load_duration": 3541981200,
+        "prompt_eval_count": 1430,
+        "prompt_eval_duration": 647124000,
+        "eval_count": 199,
+        "eval_duration": 4295527000,
+        "approximate_total": "0h0m8s"
+      },
+      "sources": [],
+      "answer": "## Candidates reviewed\nline 14 — SQL query built from `username` parameter — NOT REAL — uses parameterized query (`?`) preventing SQL injection.\nline 15 — password truncation to 256 chars — NOT REAL — truncation is a safe mitigation, not a vulnerability.\nline 18 — SELECT query using parameterized username — NOT REAL — parameterization prevents injection.\nline 20 — `ph.hash(password)` called when user does not exist — NOT REAL — Argon2 hashing is constant-time and does not leak info via timing in this context; no sensitive data exposed.\nline 23 — lockout check using `time.time()` — NOT REAL — standard time comparison, no vulnerability.\nline 30 — session CSRF token generation using `hmac.new` with `app.secret_key` — NOT REAL — HMAC is cryptographically secure and secret key is assumed protected.\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

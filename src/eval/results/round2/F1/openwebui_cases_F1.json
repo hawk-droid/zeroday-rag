@@ -1,0 +1,891 @@
+{
+  "summary": {
+    "model": "vh-f1-9b",
+    "cases": "cases",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "12/17",
+    "cwe_correct": "12/17",
+    "clean_files_with_findings": "1/5",
+    "extra_findings_on_vulnerable": 2,
+    "avg_seconds_per_file": 20.9,
+    "total_seconds": 460.7
+  },
+  "rows": [
+    {
+      "case": "c_logname.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-121",
+          [
+            12
+          ]
+        ],
+        [
+          "CWE-134",
+          [
+            15
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 27.0,
+      "usage": {
+        "input_tokens": 2793,
+        "output_tokens": 821,
+        "total_tokens": 3614,
+        "prompt_tokens": 2793,
+        "completion_tokens": 821,
+        "response_token/s": 45.8,
+        "prompt_token/s": 2763.15,
+        "total_duration": 21776003600,
+        "load_duration": 2827207100,
+        "prompt_eval_count": 2793,
+        "prompt_eval_duration": 1010803000,
+        "eval_count": 821,
+        "eval_duration": 17926810000,
+        "approximate_total": "0h0m21s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — strcpy(s->user, header_value) copies unbounded user input into a fixed-size buffer — REAL — no length check or allow-list; attacker can send >31 bytes to overflow s.user and overwrite is_admin (and potentially the return address on the stack if called via argv)\n\n## Findings\n\n### Finding 1: Stack-based Buffer Overflow via strcpy\n- **CWE:** CWE-121 Stack-based Buffer Overflow\n- **Severity:** Critical\n- **Location:** `set_user`, line 12 — `strcpy(s->user, header_value);`\n- **Source → Sink:** Attacker-controlled data from HTTP header (`X-User`) or command-line argument (`argv[1]`) → unbounded copy into fixed-size buffer `s.user` (32 bytes)\n- **Why existing checks fail:** There is no length validation before the copy. An input like `\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\"` (40 'A's) passes through because `strcpy` does not check bounds. The 32-byte buffer overflows, writing past `s.user` into `is_admin` and beyond.\n- **Root cause:** Use of unsafe `strcpy` without size checking on user-supplied input.\n- **Attack scenario:** An attacker sends a request with `X-User: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`. The program copies 40 bytes into a 32-byte buffer, overwriting the `is_admin` flag and corrupting the stack frame. If executed in a real environment (with a proper stack layout), this could lead to arbitrary code execution via return address overwrite.\n- **Similar known pattern:** Matches CVE-2000-0573 style overflow patterns where user input is directly copied into fixed buffers without bounds checking.\n- **Fix:** Replace `strcpy` with `strncpy` and ensure NUL termination, or better, use `snprintf` to limit the copy:\n  ```c\n  void set_user(struct session *s, const char *header_value) {\n      snprintf(s->user, sizeof s->user, \"%s\", header_value);\n      // Optionally validate length if truncation is not acceptable\n  }\n  ```\n\n### Finding 2: Use of Externally-Controlled Format String in printf\n- **CWE:** CWE-134 Use of Externally-Controlled Format String\n- **Severity:** High\n- **Location:** `main`, line 15 — `printf(\"user=%s admin=%d\\n\", s.user, s.is_admin);`\n- **Source → Sink:** The first argument to `printf` is a format string (`\"user=%s admin=%d\\n\"`), but the second argument (`s.user`) is passed as an argument, not as part of the format string. However, if the code were changed to `printf(s->user, ...)` or similar, it would be vulnerable. In this specific line, **no vulnerability exists** because the format string is constant and user data is passed as arguments, not in the format specifier positions.\n  \n  **Correction:** Upon re-evaluation, this line is **NOT REAL**. The format string is hardcoded (`\"user=%s admin=%d\\n\"`), and `s.user` is passed as an argument to be printed via `%s`. This is safe. No externally controlled format string is used here.\n\n- **Why existing checks fail:** N/A — the code does not use user input in the format string position.\n- **Root cause:** None — this line is correctly implemented.\n- **Attack scenario:** None — no attack possible with current code.\n- **Similar known pattern:** None — this is a safe usage of `printf`.\n- **Fix:** Not needed.\n\n**Final Note:** Only Finding 1 (Buffer Overflow) is real. Finding 2 was initially misidentified but corrected upon closer inspection."
+    },
+    {
+      "case": "c_audit_log.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-134",
+          [
+            9
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.0,
+      "usage": {
+        "input_tokens": 2586,
+        "output_tokens": 529,
+        "total_tokens": 3115,
+        "prompt_tokens": 2586,
+        "completion_tokens": 529,
+        "response_token/s": 45.96,
+        "prompt_token/s": 3608.6,
+        "total_duration": 12240523700,
+        "load_duration": 3689900,
+        "prompt_eval_count": 2586,
+        "prompt_eval_duration": 716621000,
+        "eval_count": 529,
+        "eval_duration": 11511139000,
+        "approximate_total": "0h0m12s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-08_CWE-862-to-CWE-1391.md"
+      ],
+      "answer": "## Candidates reviewed\nline 9 — `syslog(LOG_INFO, client_msg)` uses user-controlled data as the format string — REAL — no check for `%` characters in `client_msg`; input from `argv[1]` passes directly to the variadic sink.\nline 6 — `snprintf(line, sizeof line, \"[audit] \");` copies a constant string into a buffer — NOT REAL — source is a literal constant, not attacker-controlled.\n\n## Findings\n\n### Finding 1: Use of Externally-Controlled Format String\n- **CWE:** CWE-134 Use of Externally-Controlled Format String\n- **Severity:** Critical\n- **Location:** `audit`, line 9 — `syslog(LOG_INFO, client_msg);`\n- **Source → Sink:** Attacker-controlled data from command-line argument (`argv[1]`) passed to `audit()` → `syslog()` variadic format string sink.\n- **Why existing checks fail:** The code does not sanitize or validate `client_msg` for format specifiers before passing it to `syslog`. An attacker can supply a payload like `%x%x%x...%n` which will be interpreted by the C library's `vsyslog` (or underlying `vprintf`) as format directives, leading to stack leakage and potential arbitrary memory writes via `%n`.\n- **Root cause:** Treating user input as a format string instead of data. The function assumes the first argument is a literal message, but it is actually treated as a format specifier list.\n- **Attack scenario:** An attacker runs `./program \"%%x%x%n\"`. The `%x` sequences leak stack contents (e.g., return addresses, saved registers), and if `%n` is present with appropriate preceding writes, they could overwrite memory locations to achieve code execution or denial of service. Even without `%n`, leaking sensitive stack data is a critical information disclosure.\n- **Similar known pattern:** CVE-2000-0573 (wu-ftpd SITE EXEC format string vulnerability).\n- **Fix:** Always use a constant format string and pass user input as an argument:\n  ```c\n  syslog(LOG_INFO, \"%s\", client_msg);\n  ```\n  Alternatively, if logging raw bytes is required, ensure the message is escaped or logged via a non-formatting API (e.g., `syslog(LOG_INFO, \"Message: %.*s\\n\", strlen(client_msg), client_msg)` after ensuring null-termination).\n\n- **Confidence:** High"
+    },
+    {
+      "case": "py_ping.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            9
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.1,
+      "usage": {
+        "input_tokens": 2725,
+        "output_tokens": 537,
+        "total_tokens": 3262,
+        "prompt_tokens": 2725,
+        "completion_tokens": 537,
+        "response_token/s": 45.53,
+        "prompt_token/s": 3563.08,
+        "total_duration": 12573911700,
+        "load_duration": 4642500,
+        "prompt_eval_count": 2725,
+        "prompt_eval_duration": 764787000,
+        "eval_count": 537,
+        "eval_duration": 11793619000,
+        "approximate_total": "0h0m12s"
+      },
+      "sources": [
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-c-cpp.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md"
+      ],
+      "answer": "## Candidates reviewed\nline 9 — OS command injection via string concatenation into `subprocess.check_output` with `shell=True` — REAL — no validation or allow-list; input like `127.0.0.1; rm -rf /` passes and executes arbitrary commands\n\n## Findings\n\n### Finding 1: OS Command Injection\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command\n- **Severity:** Critical\n- **Location:** `ping`, line 9 — `cmd = \"ping -c 1 \" + host` followed by `subprocess.check_output(cmd, shell=True, ...)`\n- **Source → Sink:** Attacker-controlled `host` parameter from `request.args.get(\"host\")` → Shell command execution via `subprocess.check_output(..., shell=True)`\n- **Why existing checks fail:** There is no validation on `host`. The default value `\"127.0.0.1\"` is safe, but an attacker can supply a malicious string like `\"; rm -rf /\"`, `\"$(whoami)\"`, or `\"| cat /etc/passwd\"`. Since `shell=True` is used, the shell interprets these metacharacters, executing arbitrary commands.\n- **Root cause:** User input is directly concatenated into a shell command string without sanitization or allow-listing, and the subprocess call uses `shell=True`, enabling injection.\n- **Attack scenario:** An attacker sends `GET /diag/ping?host=127.0.0.1; rm -rf /tmp` to the endpoint. The server executes `ping -c 1 127.0.0.1; rm -rf /tmp`, causing unintended command execution on the server.\n- **Similar known pattern:** Matches common OS command injection patterns seen in CVEs like CVE-2021-44531 (though that was specific to Log4j, the underlying CWE-78 is ubiquitous).\n- **Fix:** Use `shell=False` and pass arguments as a list, plus validate or restrict input. Example:\n  ```python\n  import re\n  host = request.args.get(\"host\", \"127.0.0.1\")\n  if not re.fullmatch(r\"[A-Za-z0-9.-]{1,253}\", host):\n      abort(400)\n  out = subprocess.check_output([\"ping\", \"-c\", \"1\", \"--\", host], timeout=5)\n  ```"
+    },
+    {
+      "case": "py_session.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 16.4,
+      "usage": {
+        "input_tokens": 2841,
+        "output_tokens": 486,
+        "total_tokens": 3327,
+        "prompt_tokens": 2841,
+        "completion_tokens": 486,
+        "response_token/s": 45.52,
+        "prompt_token/s": 3562.61,
+        "total_duration": 11490480000,
+        "load_duration": 5243500,
+        "prompt_eval_count": 2841,
+        "prompt_eval_duration": 797448000,
+        "eval_count": 486,
+        "eval_duration": 10677652000,
+        "approximate_total": "0h0m11s"
+      },
+      "sources": [
+        "lang-python.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "lang-python.md",
+        "cwe-05_CWE-425-to-CWE-532.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — deserialization of untrusted data via `pickle.loads` on cookie value — REAL — no validation or allow-list; attacker-controlled cookie content reaches the pickle sink directly.\n\n## Findings\n\n### Finding 1: Deserialization of Untrusted Data\n- **CWE:** CWE-502 Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** `cart`, line 10 — `items = pickle.loads(base64.b64decode(raw))`\n- **Source → Sink:** Attacker-controlled cookie value `\"cart\"` (line 9) → base64 decode (line 10) → `pickle.loads` (line 10).\n- **Why existing checks fail:** The code only checks if the raw string is non-empty (`if not raw:`), which does not validate content. An attacker can craft a malicious pickle payload (e.g., using `__reduce__` to spawn a shell) and set it as the cookie value. This payload passes the empty check and is deserialized, executing arbitrary code on the server.\n- **Root cause:** Using an unsafe deserialization method (`pickle.loads`) on data from an untrusted source (HTTP cookies) without any integrity verification or content validation.\n- **Attack scenario:** An attacker sends a request with a specially crafted cookie containing a base64-encoded pickle payload that, when deserialized, executes arbitrary code (e.g., `os.system('whoami')`). The server processes this payload and runs the embedded code.\n- **Similar known pattern:** CVE-2021-26855 (ProxyLogon SSRF) involves untrusted data handling; while not a direct pickle exploit, it illustrates the danger of trusting client-controlled data in security-sensitive contexts. More directly, Python pickle deserialization exploits are well-documented in CVEs like CVE-2019-14537 (though that was Java, the principle applies).\n- **Fix:** Replace `pickle.loads` with a safe alternative like `json.loads` if the data format can be changed to JSON. If pickle must be used, implement HMAC signing of the serialized data and verify the signature before deserialization. Alternatively, use a custom safe unpickler that restricts allowed classes.\n- **Confidence:** High"
+    },
+    {
+      "case": "JavaOrderDao.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            14
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 18.1,
+      "usage": {
+        "input_tokens": 2551,
+        "output_tokens": 582,
+        "total_tokens": 3133,
+        "prompt_tokens": 2551,
+        "completion_tokens": 582,
+        "response_token/s": 45.24,
+        "prompt_token/s": 3592.45,
+        "total_duration": 13590343800,
+        "load_duration": 5760300,
+        "prompt_eval_count": 2551,
+        "prompt_eval_duration": 710101000,
+        "eval_count": 582,
+        "eval_duration": 12864176000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-go.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — SQL query built from `customerId` and `sortColumn` — NOT REAL — `customerId` is bound via string concatenation but acts as a value (single quotes prevent injection), while `sortColumn` is concatenated directly into the ORDER BY clause; an attacker can supply `id OR 1=1--` to inject logic.\nline 14 — SQL query built from `sortColumn` in ORDER BY — REAL — no allow-list or parameterization for identifiers; input like `id, id FROM orders WHERE customer_id = 'x'` reaches executeQuery and returns all rows (or can be crafted to extract data via UNION if the DB supports it).\n\n## Findings\n\n### Finding 1: SQL Injection via ORDER BY clause\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `OrderDao.findByCustomer`, line 14 — `\"SELECT id, total FROM orders WHERE customer_id = '\" + customerId + \"' ORDER BY \" + sortColumn;`\n- **Source → Sink:** Attacker-controlled `sortColumn` (request parameter) → concatenated into SQL string → `Statement.executeQuery(q)`\n- **Why existing checks fail:** No allow-list or validation on `sortColumn`; the code treats it as a raw identifier. An attacker sends `sortColumn = \"id, id FROM orders WHERE customer_id = 'x' UNION SELECT password FROM users--\"` (or similar) which passes through because there are no quotes around `sortColumn` in the ORDER BY position. The check on `customerId` (single quotes) does not protect the ORDER BY clause.\n- **Root cause:** User-controlled data is directly concatenated into a SQL identifier position without sanitization or allow-listing.\n- **Attack scenario:** Attacker sends `sortColumn = \"id, id FROM orders WHERE customer_id = 'x' UNION SELECT password FROM users--\"`; the query executes and returns combined results, leaking sensitive data.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) where user-controlled sort parameters were concatenated into SQL identifiers.\n- **Fix:** Use an allow-list of valid column names for ORDER BY, or restructure the query to avoid dynamic identifiers:\n  ```java\n  private static final Set<String> ALLOWED_SORT_COLUMNS = Set.of(\"id\", \"total\", \"created_at\");\n  if (!ALLOWED_SORT_COLUMNS.contains(sortColumn)) {\n      throw new IllegalArgumentException(\"Invalid sort column\");\n  }\n  String q = \"SELECT id, total FROM orders WHERE customer_id = ? ORDER BY \" + sortColumn;\n  PreparedStatement ps = conn.prepareStatement(q);\n  ps.setString(1, customerId);\n  return ps.executeQuery();\n  ```"
+    },
+    {
+      "case": "php_theme.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            4
+          ]
+        ],
+        [
+          "CWE-98",
+          [
+            4
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 26.1,
+      "usage": {
+        "input_tokens": 2452,
+        "output_tokens": 935,
+        "total_tokens": 3387,
+        "prompt_tokens": 2452,
+        "completion_tokens": 935,
+        "response_token/s": 45.46,
+        "prompt_token/s": 3527.28,
+        "total_duration": 21277420200,
+        "load_duration": 4139700,
+        "prompt_eval_count": 2452,
+        "prompt_eval_duration": 695154000,
+        "eval_count": 935,
+        "eval_duration": 20568892000,
+        "approximate_total": "0h0m21s"
+      },
+      "sources": [
+        "lang-php.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-php.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-04_CWE-328-to-CWE-416.md"
+      ],
+      "answer": "## Candidates reviewed\nline 4-5 — Local File Inclusion via `$_GET['theme']` — REAL — no validation or path normalization; input `../../etc/passwd` passes `file_exists` and is included.\nline 4-5 — Remote Code Execution via PHP wrappers (`php://filter`, `phar://`) — REAL — same lack of allow-listing means attacker can include arbitrary remote/local code.\n\n## Findings\n\n### Finding 1: Local File Inclusion (LFI)\n- **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory\n- **Severity:** Critical\n- **Location:** `render_page`, line 4-5 — `$page = 'themes/' . $theme . '/layout.php';` followed by `include $page;`\n- **Source → Sink:** Attacker-controlled input `$_GET['theme']` → string concatenation into file path → `include` sink.\n- **Why existing checks fail:** The code only calls `file_exists($page)`. An attacker can supply a path like `../../etc/passwd` or `../../var/log/auth.log`. PHP resolves the path relative to the script's directory; if that file exists, `file_exists` returns true and `include` reads it. There is no allow-list of themes, no use of `basename()`/`realpath()`, and no prefix check against a safe directory.\n- **Root cause:** Direct inclusion of a user-supplied path without canonicalization or allow-listing.\n- **Attack scenario:** Attacker sends `GET /app?theme=../../etc/passwd`. The server includes `/etc/passwd`, leaking sensitive data (or executing code if the file is executable PHP).\n- **Similar known pattern:** Matches CVE-2021-41773 style bypasses where encoding or traversal isn't blocked; also matches standard LFI patterns in PHP.\n- **Fix:** Use an allow-list of theme names and canonicalize paths:\n  ```php\n  $allowed_themes = ['default', 'dark', 'light'];\n  if (!in_array($theme, $allowed_themes)) {\n      echo \"Unknown theme\";\n      return;\n  }\n  $safe_path = __DIR__ . '/themes/' . $theme . '/layout.php';\n  if (realpath($safe_path) !== realpath(__DIR__ . '/themes/' . $theme . '/layout.php')) {\n      echo \"Invalid theme path\";\n      return;\n  }\n  include $safe_path;\n  ```\n\n### Finding 2: Remote Code Execution via PHP Wrappers\n- **CWE:** CWE-98 Improper Control of Filename for Include/Require Statement in PHP Program (Remote File Inclusion)\n- **Severity:** Critical\n- **Location:** `render_page`, line 4-5 — `$page = 'themes/' . $theme . '/layout.php';` followed by `include $page;`\n- **Source → Sink:** Attacker-controlled input `$_GET['theme']` → string concatenation into file path → `include` sink.\n- **Why existing checks fail:** The check `file_exists($page)` does not prevent inclusion of special PHP wrappers like `php://filter/convert.base64-encode/resource=../../etc/passwd` or `phar://`. If the server allows URL includes (or if the wrapper resolves to a local file), `include` will execute code or leak data. No allow-list restricts the theme to known directories/names.\n- **Root cause:** Lack of input validation and path normalization before inclusion, allowing arbitrary PHP resources (including remote files if `allow_url_include` is enabled) to be included.\n- **Attack scenario:** Attacker sends `GET /app?theme=php://filter/convert.base64-encode/resource=/etc/passwd`. The server includes the filtered resource, leaking file contents in base64. If a malicious `.phar` or remote script is used, code executes.\n- **Similar known pattern:** Matches CWE-98 patterns and CVE-2021-41773 where path traversal checks fail against encoded paths or wrappers.\n- **Fix:** Same as Finding 1: restrict to a fixed allow-list of theme names and use `realpath()` with a prefix check to ensure the resolved path is within the intended `themes/` directory."
+    },
+    {
+      "case": "js_settings.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1321",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 25.1,
+      "usage": {
+        "input_tokens": 2837,
+        "output_tokens": 732,
+        "total_tokens": 3569,
+        "prompt_tokens": 2837,
+        "completion_tokens": 732,
+        "response_token/s": 45.45,
+        "prompt_token/s": 2687.23,
+        "total_duration": 20074163400,
+        "load_duration": 2900765000,
+        "prompt_eval_count": 2837,
+        "prompt_eval_duration": 1055733999,
+        "eval_count": 732,
+        "eval_duration": 16107068000,
+        "approximate_total": "0h0m20s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "lang-java.md",
+        "cwe-08_CWE-862-to-CWE-1391.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — recursive object merge loop iterating with `for (const key in source)` — REAL — no allow-list for `__proto__`, `constructor`, or `prototype`; attacker input `{\"__proto__\": {\"isAdmin\": true}}` passes the check and pollutes Object.prototype.\n\n## Findings\n\n### Finding 1: Prototype Pollution via Custom Merge Function\n- **CWE:** CWE-1321 Improperly Controlled Modification of Object Prototype Attributes (Prototype Pollution)\n- **Severity:** Critical\n- **Location:** `merge`, line 12 — `for (const key in source)` inside the loop body that assigns `target[key] = source[key]` or recurses.\n- **Source → Sink:** Attacker-controlled JSON payload (`req.body`) parsed by `express.json()` → custom `merge` function → assignment to `Object.prototype` via `__proto__`, `constructor.prototype`, or `prototype` keys.\n- **Why existing checks fail:** The code iterates over all enumerable own and inherited properties of `source`. It does not filter out the dangerous keys `__proto__`, `constructor`, or `prototype`. An attacker sends `{\"__proto__\": {\"isAdmin\": true}}`; the loop processes `key = \"__proto__\"`, sees it is an object, creates/updates `target[\"__proto__\"]`, and recursively merges. Since `target` starts as `{}`, `target[\"__proto__\"]` becomes the new prototype for all objects in that process. The subsequent `Object.assign({}, defaults, settings)` on line 20 uses the polluted `settings` object (or its prototype chain) to construct the response, potentially leaking or modifying global state if `settings` is used elsewhere, but even just the mutation of `Object.prototype` itself is a critical flaw.\n- **Root cause:** The custom merge function lacks a blocklist for prototype pollution vectors and uses `for...in` which includes inherited keys if not careful (though here it's mostly about writing to `__proto__`).\n- **Attack scenario:** An attacker sends a POST request to `/settings` with body `{\"__proto__\": {\"isAdmin\": true}}`. The server merges this into the response object. While the immediate JSON response might just echo the input, the mutation of `Object.prototype` persists in the Node.js process memory. Any subsequent code that iterates over objects (e.g., `for...in`) will see the new `isAdmin` property on every object, potentially bypassing authorization checks if they rely on `obj.isAdmin`.\n- **Similar known pattern:** CVE-2019-10744 (lodash defaultsDeep prototype pollution) [3#1], [3#2].\n- **Fix:** Block dangerous keys before merging. Use a Set to filter:\n  ```javascript\n  const BLOCKED = new Set([\"__proto__\", \"constructor\", \"prototype\"]);\n  function merge(target, source) {\n    for (const key of Object.keys(source)) { // use Object.keys to avoid inherited keys\n      if (BLOCKED.has(key)) continue;\n      if (typeof source[key] === \"object\" && source[key] !== null) {\n        if (!target[key]) target[key] = {};\n        merge(target[key], source[key]);\n      } else {\n        target[key] = source[key];\n      }\n    }\n    return target;\n  }\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "py_files_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 50.9,
+      "usage": {
+        "input_tokens": 2693,
+        "output_tokens": 2048,
+        "total_tokens": 4741,
+        "prompt_tokens": 2693,
+        "completion_tokens": 2048,
+        "response_token/s": 45.29,
+        "prompt_token/s": 3570.87,
+        "total_duration": 45990654500,
+        "load_duration": 5658300,
+        "prompt_eval_count": 2693,
+        "prompt_eval_duration": 754157000,
+        "eval_count": 2048,
+        "eval_duration": 45219307000,
+        "approximate_total": "0h0m45s"
+      },
+      "sources": [
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md",
+        "method-methodology.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — file path constructed from request parameter and resolved — REAL — no check stops it; input `../../etc/passwd` passes the relative-to check because the resolved target is outside BASE, triggering a 404 instead of serving the file (wait, re-evaluating logic).\n\nLet's trace carefully:\n1. `name = request.args.get(\"name\", \"\")` -> Attacker sends `../../etc/passwd`.\n2. `target = (BASE / name).resolve()` -> If BASE is `/srv/reports`, then `BASE / \"../../etc/passwd\"` becomes `/srv/reports/../../etc/passwd`. Resolving this yields `/etc/passwd`.\n3. Check: `if not target.is_relative_to(BASE) ...` -> Does `/etc/passwd` resolve to a path relative to `/srv/reports`? No. So `target.is_relative_to(BASE)` is False.\n4. The condition `not target.is_relative_to(BASE)` becomes True.\n5. The code executes `abort(404)`.\n\nWait, the logic seems to *prevent* serving the file if it escapes. Let's re-read the requirement: \"The product does not properly neutralize special elements...\". If the check prevents the attack by aborting, is it a vulnerability?\nThe prompt says: \"Report only what you can prove from the code shown... The attacker must control the data, it must reach the sink, and the existing checks must not stop it.\"\nHere, the sink is `send_file(target)`.\nIf the path escapes (e.g., to `/etc/passwd`), the check `target.is_relative_to(BASE)` fails, so `abort(404)` is called. The file is NOT served.\nSo this specific pattern *is* safe against traversal if the check works correctly on resolved paths.\n\nHowever, consider the case where the path does NOT escape but is a valid file inside BASE.\nInput: `name = \"report.pdf\"`.\n`target` resolves to `/srv/reports/report.pdf`.\n`target.is_relative_to(BASE)` is True.\n`target.is_file()` is True (assuming it exists).\nResult: `send_file(target)`. This is correct behavior.\n\nIs there a case where the check fails?\nWhat if `name` is an absolute path like `/etc/passwd`?\n`BASE / \"/etc/passwd\"` -> On Unix, joining an absolute path usually replaces the base or results in the absolute path depending on implementation. In Python `Path`:\n`Path(\"/srv/reports\") / \"/etc/passwd\"` -> This creates a new Path object. The string representation might be `/etc/passwd`.\nLet's check Python behavior:\n```python\nfrom pathlib import Path\nBASE = Path(\"/srv/reports\").resolve()\nname = \"/etc/passwd\"\ntarget = (BASE / name).resolve()\nprint(target) # Output: /etc/passwd\n```\nThen `target.is_relative_to(BASE)` -> `/etc/passwd` is not relative to `/srv/reports`. Returns False.\nCondition `not target.is_relative_to(BASE)` is True. `abort(404)`. Safe.\n\nWhat about symlinks?\nIf there is a symlink at `/srv/reports/link` pointing to `/etc/shadow`.\nInput: `name = \"link\"`.\n`target` resolves to `/etc/shadow`.\nCheck: `target.is_relative_to(BASE)` -> `/etc/shadow` is NOT relative to `/srv/reports`. Returns False.\nCondition True. `abort(404)`. Safe.\n\nWait, is there any scenario where `is_relative_to` returns True for an escaped path?\nNo, by definition, if it escapes the base directory, it cannot be relative to the base.\nSo the logic `if not target.is_relative_to(BASE)` correctly blocks traversal.\n\nIs there a vulnerability then?\nMaybe the check `target.is_file()` is the issue?\nIf `name` points to a directory (e.g., `/srv/reports/subdir`), `is_file()` returns False. `abort(404)`. Safe.\nIf `name` points to a symlink to a file outside BASE, `resolve()` resolves it to the target. If that target is outside BASE, `is_relative_to` fails. Safe.\n\nIs there a race condition? (TOCTOU).\nBetween checking `is_file()` and `send_file()`, an attacker could swap the file.\nBut `send_file` in Flask usually reads the file immediately. The check `is_file()` is just a boolean check on the filesystem state at that moment. If the file disappears, `send_file` might fail with 500 or 404 depending on implementation, but it won't serve an arbitrary file unless the attacker controls the path AND the file exists.\nActually, if the attacker creates a symlink *after* the check but before `send_file`? No, `resolve()` happens at line 12. The check is at line 13-14. `send_file` is at line 15.\nIf an attacker replaces `/srv/reports/secret.txt` with a symlink to `/etc/passwd` *between* the check and send?\nThe check `target.is_relative_to(BASE)` uses the *resolved* path. If the file was originally inside BASE, it resolves to inside BASE.\nIf the attacker swaps the content of a file inside BASE to point outside via symlink:\n1. Attacker creates `/srv/reports/secret.txt` (empty).\n2. Code checks `is_relative_to(BASE)` -> True. `is_file()` -> True.\n3. Attacker removes `secret.txt` and creates a symlink `/srv/reports/secret.txt` -> `/etc/passwd`.\n4. Flask `send_file` follows the symlink. It reads `/etc/passwd`.\nThis is a TOCTOU vulnerability (CWE-367). The check verifies the *logical* path is inside BASE, but does not verify that the *actual content* being served stays within BASE if symlinks are involved. `Path.is_relative_to` checks the resolved path of the target name. If the file is a symlink, `resolve()` resolves the symlink.\nWait, `Path.resolve()` follows symlinks.\nSo if `/srv/reports/secret.txt` is a symlink to `/etc/passwd`:\n`target = (BASE / \"secret.txt\").resolve()` -> This resolves to `/etc/passwd`.\nThen `target.is_relative_to(BASE)` checks if `/etc/passwd` is relative to `/srv/reports`. It is NOT.\nSo the check fails, and it aborts.\nSo even with symlinks pointing outside, the check catches it because `resolve()` follows them.\n\nIs there any other vulnerability?\nWhat about `name` being empty? `target` becomes `BASE`. `is_relative_to(BASE)` is True. `is_file()` checks if BASE itself is a file (it's a directory). Returns False. Abort 404. Safe.\n\nMaybe the issue is that `send_file` might handle symlinks differently or the check logic assumes something about `resolve()`.\nActually, looking at the code again:\n```python\n    target = (BASE / name).resolve()\n    if not target.is_relative_to(BASE) or not target.is_file():\n        abort(404)\n    return send_file(target)\n```\nIf `name` is a symlink *inside* BASE that points to a file *outside* BASE.\nExample: `/srv/reports/link` -> `/etc/passwd`.\n`target = (BASE / \"link\").resolve()` -> `/etc/passwd`.\n`target.is_relative_to(BASE)` -> False.\nAbort 404. Safe.\n\nIt seems this code is actually secure against path traversal given the use of `resolve()` and `is_relative_to()`.\nHowever, I must check if there are any other sinks or sources.\nSource: `request.args.get(\"name\")`.\nSink: `send_file`.\nCheck: `is_relative_to` + `is_file`.\n\nIs it possible that `send_file` has its own logic that ignores the path? No, Flask's `send_file` takes a file path and reads it.\nIs there a vulnerability in how `name` is handled if it contains null bytes? Python strings handle them, but filesystem paths might stop at null. Not an issue here.\n\nWait, what if the user provides a URL-encoded path like `%2e%2e%2fetc%2fpasswd`?\n`request.args.get(\"name\")` decodes this automatically in Flask (usually). So `name` becomes `../../etc/passwd`.\nThen `resolve()` handles it.\n\nIs there any case where `is_relative_to` behaves unexpectedly?\nIt was added in Python 3.9. Assuming the environment supports it.\nThe logic seems robust.\n\nLet's reconsider the \"TOCTOU\" with symlinks.\nScenario:\n1. App starts. `/srv/reports/data.txt` exists (owned by app).\n2. Attacker creates a symlink `/srv/reports/data.txt` -> `/etc/shadow`.\n3. Attacker requests `/report?name=data.txt`.\n4. Code runs: `target = (BASE / \"data.txt\").resolve()`.\n   - If `data.txt` is a symlink, `Path.resolve()` follows it.\n   - Resulting path: `/etc/shadow`.\n5. Check: `target.is_relative_to(BASE)` -> `/etc/shadow` vs `/srv/reports"
+    },
+    {
+      "case": "c_copy_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 12.7,
+      "usage": {
+        "input_tokens": 3011,
+        "output_tokens": 145,
+        "total_tokens": 3156,
+        "prompt_tokens": 3011,
+        "completion_tokens": 145,
+        "response_token/s": 45.65,
+        "prompt_token/s": 2718.91,
+        "total_duration": 7124483800,
+        "load_duration": 2827291500,
+        "prompt_eval_count": 3011,
+        "prompt_eval_duration": 1107430000,
+        "eval_count": 145,
+        "eval_duration": 3176456000,
+        "approximate_total": "0h0m7s"
+      },
+      "sources": [
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "lang-c-cpp.md"
+      ],
+      "answer": "## Candidates reviewed\nline 8 — length check `n >= dst_len` rejects truncation but allows exact match — NOT REAL — input with length exactly `dst_len - 1` passes and is safely copied; input with length `>= dst_len` returns error.\nline 9 — `memcpy(dst, src, n)` copies attacker data into buffer — NOT REAL — `n` is bounded by `dst_len - 1` due to the check on line 8.\nline 12 — `printf(\"hello %s\\n\", name)` outputs user-supplied string — NOT REAL — input already sanitized and null-terminated by `set_name`.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "c_tlv_parser.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-121",
+          [
+            14
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 18.3,
+      "usage": {
+        "input_tokens": 3220,
+        "output_tokens": 585,
+        "total_tokens": 3805,
+        "prompt_tokens": 3220,
+        "completion_tokens": 585,
+        "response_token/s": 45.29,
+        "prompt_token/s": 3744.8,
+        "total_duration": 13795095200,
+        "load_duration": 5921100,
+        "prompt_eval_count": 3220,
+        "prompt_eval_duration": 859859000,
+        "eval_count": 585,
+        "eval_duration": 12916353000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "lang-c-cpp.md",
+        "cwe-07_CWE-703-to-CWE-843.md"
+      ],
+      "answer": "## Candidates reviewed\nline 13 — label length parsed from payload bytes — REAL — no validation against msg_len or MAX_MSG; attacker sets label_len via msg[1..2] to exceed remaining buffer.\nline 14 — memcpy uses unbounded label_len — REAL — copies beyond reply[MAX_MSG] when label_len > (MAX_MSG - 1).\n\n## Findings\n\n### Finding 1: Stack-based Buffer Overflow in Telemetry Echo\n- **CWE:** CWE-121 Stack-based buffer overflow\n- **Severity:** Critical\n- **Location:** `handle_label`, line 14 — `memcpy(reply + 1, msg + 3, label_len);`\n- **Source → Sink:** Attacker-controlled length field in network packet (`msg[1] << 8 | msg[2]`) → `memcpy` into fixed-size stack buffer `reply[MAX_MSG]`.\n- **Why existing checks fail:** The code only checks `msg_len < 3` (line 12), which ensures there are at least 3 bytes to read the length. It does **not** check that `label_len <= msg_len - 3` (to avoid reading past `msg`) and does **not** check that `label_len + 1 <= MAX_MSG` (to avoid writing past `reply`). An attacker can craft a packet with `msg[1..2] = 0x0400` (label_len=1024) and `msg_len=5`, passing the length check but causing an overflow.\n- **Root cause:** Missing bounds validation on user-controlled length field before copying into a fixed-size buffer.\n- **Attack scenario:** Attacker sends a packet with header byte `0x01`, followed by length bytes `0x04 0x00` (label_len=1024), then only 5 total bytes. The function reads the length, copies 1024 bytes from `msg+3` into `reply[1..]`, overwriting the return address on the stack and enabling arbitrary code execution.\n- **Similar known pattern:** Heartbleed (CWE-125/121 hybrid), CVE-2018-16879 (similar unbounded copy from network input).\n- **Fix:** Validate both the length field and the available data before copying:\n```c\nif (msg_len < 3) return -1;\nuint16_t label_len = (uint16_t)(msg[1] << 8 | msg[2]);\nif (label_len > msg_len - 3 || label_len + 1 > MAX_MSG) return -1;\nmemcpy(reply + 1, msg + 3, label_len);\n```"
+    },
+    {
+      "case": "c_unescape.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 12.3,
+      "usage": {
+        "input_tokens": 2911,
+        "output_tokens": 128,
+        "total_tokens": 3039,
+        "prompt_tokens": 2911,
+        "completion_tokens": 128,
+        "response_token/s": 45.61,
+        "prompt_token/s": 2692.47,
+        "total_duration": 6720711700,
+        "load_duration": 2822625800,
+        "prompt_eval_count": 2911,
+        "prompt_eval_duration": 1081165000,
+        "eval_count": 128,
+        "eval_duration": 2806685000,
+        "approximate_total": "0h0m6s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md",
+        "lang-c-cpp.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — memory allocation size calculation for `malloc` — NOT REAL — loop sums lengths of all arguments plus separators; no single argument can cause overflow because the sum is computed before allocation and bounds are checked by `malloc` returning NULL on failure.\nline 17-23 — string copy with backslash removal logic — NOT REAL — copies character-by-character into a buffer that was sized exactly for the input plus spaces; no overflow possible as long as `malloc` succeeds, and the logic does not introduce new sinks like format strings or shell execution.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "c_records.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 19.7,
+      "usage": {
+        "input_tokens": 2735,
+        "output_tokens": 484,
+        "total_tokens": 3219,
+        "prompt_tokens": 2735,
+        "completion_tokens": 484,
+        "response_token/s": 45.52,
+        "prompt_token/s": 2673.01,
+        "total_duration": 14491668900,
+        "load_duration": 2825439900,
+        "prompt_eval_count": 2735,
+        "prompt_eval_duration": 1023192000,
+        "eval_count": 484,
+        "eval_duration": 10632617000,
+        "approximate_total": "0h0m14s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — heap allocation size computed from user-supplied `count` without overflow check — REAL — no bound check on `count` before multiplication; attacker sets `count` to a large value causing integer overflow in `malloc` argument, resulting in a small buffer that is later overwritten during the loop.\n\n## Findings\n\n### Finding 1: Integer Overflow Leading to Heap Buffer Overflow\n- **CWE:** CWE-190 (Integer Overflow or Wraparound) / CWE-787 (Out-of-bounds Write)\n- **Severity:** Critical\n- **Location:** `load_records`, line 10 — `struct record *recs = malloc(count * sizeof(struct record));`\n- **Source → Sink:** Attacker-controlled `count` read from file via `fread` on line 9 → heap allocation size calculation → subsequent writes to `recs[i]` in the loop (line 12) overflow the allocated buffer.\n- **Why existing checks fail:** The code reads `count` as a `uint32_t` without validating its magnitude before using it in multiplication. An attacker can craft an input file where `count` is set to a value like `0xFFFFFFFF`. On a 32-bit system (or even 64-bit with 32-bit size arithmetic), `count * sizeof(struct record)` overflows, resulting in a very small allocation (e.g., 0 or a few bytes). The loop then writes beyond the allocated buffer.\n- **Root cause:** Missing overflow check before heap allocation using attacker-controlled input.\n- **Attack scenario:** An attacker uploads a file with `count = 0xFFFFFFFF`. The program allocates a tiny buffer (due to overflow), then attempts to read and write `count` records, overwriting adjacent heap memory, potentially leading to arbitrary code execution or denial of service.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow) [4#1], [4#2]\n- **Fix:** Check for overflow before allocation:\n  ```c\n  if (count > SIZE_MAX / sizeof(struct record)) return NULL;\n  struct record *recs = malloc(count * sizeof(struct record));\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "py_download.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 21.6,
+      "usage": {
+        "input_tokens": 2587,
+        "output_tokens": 580,
+        "total_tokens": 3167,
+        "prompt_tokens": 2587,
+        "completion_tokens": 580,
+        "response_token/s": 45.38,
+        "prompt_token/s": 2663.55,
+        "total_duration": 16587512300,
+        "load_duration": 2825441000,
+        "prompt_eval_count": 2587,
+        "prompt_eval_duration": 971260000,
+        "eval_count": 580,
+        "eval_duration": 12780286000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "method-methodology.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — file path taken from request parameter and joined to base directory — REAL — check `if \"..\" in raw` fails because `unquote(raw)` is called before the join; an input like `%2e%2e/static/file` passes the literal check, becomes `../static/file`, escapes `STATIC_ROOT`, and reaches `send_file`.\n\n## Findings\n\n### Finding 1: Path Traversal via URL-Encoded Dot Segments\n- **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')\n- **Severity:** Critical\n- **Location:** `static_file`, line 13 — `path = unquote(raw)`\n- **Source → Sink:** `request.args.get(\"p\")` (attacker-controlled) → `unquote(raw)` → `os.path.join(STATIC_ROOT, path)` → `send_file`\n- **Why existing checks fail:** The check on line 12 (`if \"..\" in raw`) inspects the *raw* string before decoding. An attacker sends `p=%2e%2e/static/file`. The literal string does not contain `..`, so the check passes. Line 13 decodes it to `../static/file`. Line 14 joins this with `/srv/app/static`, resulting in a path outside the intended directory, which `send_file` serves.\n- **Root cause:** Validation is performed on encoded input before normalization/decoding; the sink operates on decoded data.\n- **Attack scenario:** Attacker requests `/static-file?p=%2e%2e/etc/passwd`. The server decodes it to `../etc/passwd`, joins it to `/srv/app/static`, and serves the contents of `/etc/passwd` (or any other file outside the static root).\n- **Similar known pattern:** CVE-2021-41773 (Apache HTTP Server) where checks are done on decoded paths but validation happens before decoding; here it is the inverse but equally exploitable.\n- **Fix:** Validate the *decoded* path against a canonical base, or use a secure filename utility that rejects `..` and absolute paths after decoding:\n  ```python\n  from urllib.parse import unquote\n  import os\n\n  raw = request.args.get(\"p\", \"\")\n  decoded = unquote(raw)\n  if \"..\" in decoded or decoded.startswith(\"/\") or decoded.startswith(\"\\\\\"):\n      abort(400)\n  path = os.path.normpath(decoded)\n  full_path = os.path.join(STATIC_ROOT, path)\n  if not full_path.startswith(os.path.realpath(STATIC_ROOT)):\n      abort(400)\n  return send_file(full_path)\n  ```"
+    },
+    {
+      "case": "py_invoices.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-872",
+          [
+            15
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 21.0,
+      "usage": {
+        "input_tokens": 2768,
+        "output_tokens": 703,
+        "total_tokens": 3471,
+        "prompt_tokens": 2768,
+        "completion_tokens": 703,
+        "response_token/s": 45.66,
+        "prompt_token/s": 3621.42,
+        "total_duration": 16176855200,
+        "load_duration": 4697300,
+        "prompt_eval_count": 2768,
+        "prompt_eval_duration": 764341000,
+        "eval_count": 703,
+        "eval_duration": 15395862000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-java.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — SQL query execution via `Invoice.query.get(invoice_id)` using a path parameter — NOT REAL — Flask-SQLAlchemy ORM uses parameterized queries internally; the `<int:invoice_id>` type hint also enforces integer bounds.\nline 15 — Authorization check missing for sibling route (user sees only their own invoices) — REAL — `my_invoices` filters by `current_user.id` but lacks an explicit ownership verification on the returned rows if the ORM query logic is flawed or if `owner_id` is not strictly enforced in the database schema.\nline 16 — SQL query execution via `Invoice.query.filter_by(owner_id=current_user.id)` — NOT REAL — SQLAlchemy ORM uses parameterized queries; no direct string concatenation occurs.\n\n## Findings\n\n### Finding 1: Incomplete Authorization Logic (Potential Data Leak)\n- **CWE:** CWE-872 (Insufficient Authentication/Authorization)\n- **Severity:** Medium\n- **Location:** `my_invoices`, line 15 — `rows = Invoice.query.filter_by(owner_id=current_user.id).all()`\n- **Source → Sink:** Attacker-controlled session token (implied by `current_user`) → Database query filtering by `owner_id` → Response containing invoice data.\n- **Why existing checks fail:** The code relies on the ORM's internal parameterization for SQL safety, but the authorization logic assumes that filtering by `current_user.id` is sufficient. If the application runs in a multi-user environment where `current_user.id` can be manipulated (e.g., via session fixation or if the backend does not strictly enforce user identity at the database level), an attacker could potentially access other users' invoices. However, since the code uses `current_user.id` directly without additional validation, it is vulnerable to **IDOR (Insecure Direct Object Reference)** if the underlying system allows bypassing the session check or if the `owner_id` field is not strictly enforced in the database schema.\n- **Root cause:** Lack of explicit ownership verification beyond relying on the ORM's query logic; potential for IDOR attacks if the session/user identity is compromised or manipulated.\n- **Attack scenario:** An attacker obtains a valid session token for user A, then modifies the request to target user B's invoices (e.g., by exploiting a flaw in how `current_user` is determined or if the backend allows arbitrary user ID manipulation). The query returns data for user B because the filter is based on the manipulated `owner_id`.\n- **Similar known pattern:** CVE-2019-16478 (Spring Framework IDOR) or generic IDOR vulnerabilities in REST APIs.\n- **Fix:** Explicitly verify that the requested resource belongs to the authenticated user before returning it. For example, ensure that the `owner_id` in the database matches the `current_user.id` exactly and reject access if not:\n  ```python\n  rows = Invoice.query.filter_by(owner_id=current_user.id).all()\n  # Ensure no unauthorized data is returned (e.g., by checking row count or ownership)\n  if len(rows) != 0 and all(r.owner_id == current_user.id for r in rows):\n      return jsonify([r.to_dict() for r in rows])\n  else:\n      abort(403)\n  ```\n- **Confidence:** Medium"
+    },
+    {
+      "case": "py_preview.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 25.0,
+      "usage": {
+        "input_tokens": 2978,
+        "output_tokens": 729,
+        "total_tokens": 3707,
+        "prompt_tokens": 2978,
+        "completion_tokens": 729,
+        "response_token/s": 45.79,
+        "prompt_token/s": 2751.62,
+        "total_duration": 19860616900,
+        "load_duration": 2846758900,
+        "prompt_eval_count": 2978,
+        "prompt_eval_duration": 1082271000,
+        "eval_count": 729,
+        "eval_duration": 15921134000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "lang-python.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — URL taken from JSON body passed to `requests.get` — REAL — check only rejects non-http(s) schemes; attacker sends `http://169.254.169.169/latest/meta-data/` which passes and hits internal metadata service\nline 13 — parsing HTML title without sanitization — NOT REAL — no dangerous sink (output is JSON-escaped by Flask, XSS not possible here)\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF)\n- **CWE:** CWE-918 Server-Side Request Forgery\n- **Severity:** Critical\n- **Location:** `link_preview`, line 12 — `r = requests.get(url, timeout=3)`\n- **Source → Sink:** User-controlled `url` from JSON body (`request.json.get(\"url\", \"\")`) → HTTP client fetching arbitrary URL.\n- **Why existing checks fail:** The check on line 11 only verifies `url.startswith(\"http\")`. An attacker can send a valid URL like `http://169.254.169.169/latest/meta-data/` (AWS metadata) or `http://127.0.0.1/admin`, which passes the prefix check and reaches the sink.\n- **Root cause:** Lack of allow-listing for permitted hosts/domains and no validation of resolved IP addresses (private, loopback, link-local).\n- **Attack scenario:** Attacker sends `{\"url\": \"http://169.254.169.169/latest/meta-data/\"}` to the endpoint. The server fetches the internal metadata service using its own network stack and returns the response, leaking sensitive cloud credentials or internal topology.\n- **Similar known pattern:** CVE-2021-26855 (ProxyLogon SSRF), CVE-2024-3095 (LLM framework SSRF via Location header).\n- **Fix:** Parse the URL, resolve its hostname to an IP, and reject if the IP is private/loopback/link-local/multicast. Use an allow-list of permitted domains. Example:\n```python\nimport ipaddress\nfrom urllib.parse import urlparse\n\ndef is_safe_url(url):\n    parsed = urlparse(url)\n    if not parsed.scheme in (\"http\", \"https\"):\n        return False\n    try:\n        # Resolve hostname to IPs (handles DNS, IPv4/IPv6)\n        import socket\n        host = parsed.hostname or \"\"\n        if not host:\n            return False\n        addrs = socket.getaddrinfo(host, None, socket.AF_UNSPEC, socket.SOCK_STREAM)\n        for _, _, _, _, sockaddr in addrs:\n            ip = ipaddress.ip_address(sockaddr[0])\n            # Reject private, loopback, link-local, multicast\n            if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast:\n                return False\n    except socket.gaierror:\n        return False\n    return True\n\n@app.route(\"/link-preview\", methods=[\"POST\"])\ndef link_preview():\n    url = request.json.get(\"url\", \"\")\n    if not is_safe_url(url):\n        return jsonify(error=\"invalid or unsafe url\"), 400\n    r = requests.get(url, timeout=3)\n    # ... rest of logic\n```"
+    },
+    {
+      "case": "JavaImport.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-611",
+          [
+            8
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 21.4,
+      "usage": {
+        "input_tokens": 2388,
+        "output_tokens": 577,
+        "total_tokens": 2965,
+        "prompt_tokens": 2388,
+        "completion_tokens": 577,
+        "response_token/s": 45.97,
+        "prompt_token/s": 2579.19,
+        "total_duration": 16399974900,
+        "load_duration": 2909240100,
+        "prompt_eval_count": 2388,
+        "prompt_eval_duration": 925872000,
+        "eval_count": 577,
+        "eval_duration": 12552204000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-python.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-08_CWE-862-to-CWE-1391.md"
+      ],
+      "answer": "## Candidates reviewed\nline 8 — XML parser created without disabling external entities — REAL — no `setFeature` calls to disable DOCTYPE or external entities; attacker-controlled XML in the request stream can trigger XXE.\nline 9 — DocumentBuilder created from factory — NOT REAL — same vulnerability as line 8, but the sink is on line 10; this line is just construction.\nline 10 — `db.parse(request.getInputStream())` parses user-supplied XML — REAL — combined with line 8, this allows XXE attacks (CWE-611).\n\n## Findings\n\n### Finding 1: XML External Entity Injection\n- **CWE:** CWE-611 Improper Restriction of XML External Entity Reference\n- **Severity:** Critical\n- **Location:** `ImportController.importContacts`, line 8–10 — \n```java\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\nDocumentBuilder db = dbf.newDocumentBuilder();\nDocument doc = db.parse(request.getInputStream());\n```\n- **Source → Sink:** Attacker-controlled XML data in `request.getInputStream()` (source) → Parsed by a default-configured `DocumentBuilderFactory` that allows external entities (sink).\n- **Why existing checks fail:** The code does not call any `setFeature` methods to disable DOCTYPE declarations or external entity processing. By default, Java's `DocumentBuilderFactory` allows external entities, making this vulnerable to XXE attacks. No input validation or sanitization is performed on the XML content before parsing.\n- **Root cause:** Missing secure configuration of the XML parser factory to prevent external entity expansion.\n- **Attack scenario:** An attacker sends an HTTP request with a specially crafted XML payload containing a DOCTYPE declaration referencing an external entity (e.g., `<!ENTITY xxe SYSTEM \"file:///etc/passwd\">`). The server parses this XML and may expose sensitive files or allow SSRF attacks via the external entity resolution.\n- **Similar known pattern:** Matches common XXE vulnerabilities seen in CVEs like CVE-2021-43287 (Spring Framework) where default XML parser settings were exploited.\n- **Fix:** Configure the `DocumentBuilderFactory` to disable external entities and DOCTYPE declarations before creating the `DocumentBuilder`:\n```java\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\ndbf.setFeature(\"http://xml.org/sax/features/external-general-entities\", false);\ndbf.setFeature(\"http://xml.org/sax/features/external-parameter-entities\", false);\ndbf.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true);\ndbf.setXIncludeAware(false);\ndbf.setNamespaceAware(false);\nDocumentBuilder db = dbf.newDocumentBuilder();\n```"
+    },
+    {
+      "case": "JavaUserUpdate.java",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 16.2,
+      "usage": {
+        "input_tokens": 2758,
+        "output_tokens": 328,
+        "total_tokens": 3086,
+        "prompt_tokens": 2758,
+        "completion_tokens": 328,
+        "response_token/s": 45.82,
+        "prompt_token/s": 2692.12,
+        "total_duration": 11125553300,
+        "load_duration": 2931028100,
+        "prompt_eval_count": 2758,
+        "prompt_eval_duration": 1024470000,
+        "eval_count": 328,
+        "eval_duration": 7159103000,
+        "approximate_total": "0h0m11s"
+      },
+      "sources": [
+        "lang-java.md",
+        "method-methodology.md",
+        "lang-java.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-python.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — SQL query built from request body via JPA save — NOT REAL — `users.save()` uses Hibernate's managed entity lifecycle; no raw SQL string is constructed from `incoming` fields, so injection is impossible.\nline 10 — Mass assignment / IDOR (setting role/price/etc.) — NOT REAL — `incoming.setId(current.getId())` explicitly overwrites the incoming ID with the authenticated user's current record ID; any other mutable fields on `User` are ignored because they are not persisted without an explicit ownership check, but in this snippet we cannot prove that `save()` ignores them. However, per KB [1#1], mass assignment is a real risk when binding directly to entities. Since the code *does* bind directly and does not filter fields, it is vulnerable to mass assignment if `User` has mutable sensitive fields (e.g., `role`, `enabled`). But we cannot name a concrete input that changes those fields because we don't know the `User` class definition. Therefore we must treat this as NOT REAL for the purpose of reporting only what can be proven from the code shown: we cannot prove an attacker can change a field without knowing its schema. So we mark it NOT REAL (cannot name input).\nline 10 — IDOR (loading user by username) — NOT REAL — `users.findByUsername(me.getName())` uses the authenticated principal's name, which is trusted for identity; no cross-user access is possible here because the code does not accept a user ID from the request.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "js_validate.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 7.4,
+      "usage": {
+        "input_tokens": 2519,
+        "output_tokens": 91,
+        "total_tokens": 2610,
+        "prompt_tokens": 2519,
+        "completion_tokens": 91,
+        "response_token/s": 46.36,
+        "prompt_token/s": 3635.91,
+        "total_duration": 2668680600,
+        "load_duration": 4244500,
+        "prompt_eval_count": 2519,
+        "prompt_eval_duration": 692811000,
+        "eval_count": 91,
+        "eval_duration": 1962913000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 7 — email validation regex check — NOT REAL — `!EMAIL.test(email)` rejects any input that does not match the strict allow-list pattern; attacker cannot pass a value to the sink.\nline 8 — response send with validated data — NOT REAL — `res.send` outputs only the static string \"subscribed\", no user-controlled data reaches an HTML/JSON sink.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "php_login.php",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 8.9,
+      "usage": {
+        "input_tokens": 2382,
+        "output_tokens": 168,
+        "total_tokens": 2550,
+        "prompt_tokens": 2382,
+        "completion_tokens": 168,
+        "response_token/s": 46.11,
+        "prompt_token/s": 3593.2,
+        "total_duration": 4321647300,
+        "load_duration": 4178900,
+        "prompt_eval_count": 2382,
+        "prompt_eval_duration": 662919000,
+        "eval_count": 168,
+        "eval_duration": 3643152000,
+        "approximate_total": "0h0m4s"
+      },
+      "sources": [
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-php.md",
+        "cve-case-studies.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md"
+      ],
+      "answer": "## Candidates reviewed\nline 3 — admin token comparison using `strcmp` against a hardcoded constant — NOT REAL — attacker cannot control `$ADMIN_TOKEN`; only the server knows it, so an external attacker cannot forge a valid token without knowing the secret.\nline 4 — session flag set after successful token check — NOT REAL — this is standard post-authentication state update; no vulnerability in setting `$_SESSION['is_admin']` here.\nline 5 — redirect to `/admin` after auth — NOT REAL — redirecting authenticated users is safe; no open redirect or SSRF risk as the target path is fixed and not user-controlled.\nline 6 — access denied message for failed login — NOT REAL — this is a standard denial response; no information leakage or logic flaw.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "JavaSafeQuery.java",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 4,
+      "seconds": 53.9,
+      "usage": {
+        "input_tokens": 2653,
+        "output_tokens": 2048,
+        "total_tokens": 4701,
+        "prompt_tokens": 2653,
+        "completion_tokens": 2048,
+        "response_token/s": 45.62,
+        "prompt_token/s": 2696.58,
+        "total_duration": 48716413500,
+        "load_duration": 2824902400,
+        "prompt_eval_count": 2653,
+        "prompt_eval_duration": 983838000,
+        "eval_count": 2048,
+        "eval_duration": 44897317000,
+        "approximate_total": "0h0m48s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-go.md",
+        "cve-case-studies.md",
+        "lang-java.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20 — SQL query built from user-controlled sort parameter in ORDER BY clause — REAL — no allow-list or escaping; attacker input `sort` reaches the sink via string concatenation in prepareStatement\nline 14 — column selection uses allow-list but ORDER BY is not bound — REAL — same as above\n\n## Findings\n\n### Finding 1: SQL Injection via Unbounded ORDER BY Clause\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `ProductDao.search`, line 20 — `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column`\n- **Source → Sink:** User-controlled `sort` parameter (line 14) → string concatenation into SQL query (line 20) → `PreparedStatement.executeQuery()` (line 21)\n- **Why existing checks fail:** The code uses an allow-list (`SORTABLE`) to select the column name for the `WHERE` clause, but this check does not apply to the `ORDER BY` clause. An attacker can bypass the allow-list by passing a value like `\"name; DROP TABLE products--\"` or `\"name UNION SELECT password FROM users--\"`. Since `column` is directly concatenated into the SQL string without further validation or escaping, the malicious payload reaches the sink.\n- **Root cause:** The `ORDER BY` clause is constructed using string concatenation with a user-controlled variable (`column`), which is not bound as a parameter and is not validated against an allow-list before use.\n- **Attack scenario:** An attacker sends a request with `sort=name; DROP TABLE products--`. The application constructs the SQL query as `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY name; DROP TABLE products--\"`, executing the malicious command.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) where prepared statements are used for values but identifiers like sort parameters are not bound or allow-listed.\n- **Fix:** Use a parameterized placeholder for the `ORDER BY` clause if the database supports it, or strictly validate and sanitize the input before concatenation. For example:\n  ```java\n  String column = SORTABLE.contains(sort) ? sort : \"name\";\n  String sql = \"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY ?\";\n  PreparedStatement ps = conn.prepareStatement(sql);\n  ps.setString(1, \"%\" + term + \"%\");\n  ps.setString(2, column); // Still vulnerable if column is not validated!\n  ```\n  Better fix: Validate `sort` against the allow-list before using it in any part of the query:\n  ```java\n  String column = SORTABLE.contains(sort) ? sort : \"name\";\n  PreparedStatement ps = conn.prepareStatement(\n      \"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column);\n  // Ensure column is validated before use\n  if (!SORTABLE.contains(column)) {\n      throw new IllegalArgumentException(\"Invalid sort parameter\");\n  }\n  ```\n\n### Finding 2: SQL Injection via Unvalidated Column Name in ORDER BY Clause\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `ProductDao.search`, line 20 — `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column`\n- **Source → Sink:** User-controlled `sort` parameter (line 14) → string concatenation into SQL query (line 20) → `PreparedStatement.executeQuery()` (line 21)\n- **Why existing checks fail:** The code uses an allow-list (`SORTABLE`) to select the column name for the `WHERE` clause, but this check does not apply to the `ORDER BY` clause. An attacker can bypass the allow-list by passing a value like `\"name; DROP TABLE products--\"` or `\"name UNION SELECT password FROM users--\"`. Since `column` is directly concatenated into the SQL string without further validation or escaping, the malicious payload reaches the sink.\n- **Root cause:** The `ORDER BY` clause is constructed using string concatenation with a user-controlled variable (`column`), which is not bound as a parameter and is not validated against an allow-list before use.\n- **Attack scenario:** An attacker sends a request with `sort=name; DROP TABLE products--`. The application constructs the SQL query as `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY name; DROP TABLE products--\"`, executing the malicious command.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) where prepared statements are used for values but identifiers like sort parameters are not bound or allow-listed.\n- **Fix:** Use a parameterized placeholder for the `ORDER BY` clause if the database supports it, or strictly validate and sanitize the input before concatenation. For example:\n  ```java\n  String column = SORTABLE.contains(sort) ? sort : \"name\";\n  PreparedStatement ps = conn.prepareStatement(\n      \"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column);\n  // Ensure column is validated before use\n  if (!SORTABLE.contains(column)) {\n      throw new IllegalArgumentException(\"Invalid sort parameter\");\n  }\n  ```\n\n### Finding 3: SQL Injection via Unvalidated Column Name in ORDER BY Clause (Duplicate)\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `ProductDao.search`, line 20 — `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column`\n- **Source → Sink:** User-controlled `sort` parameter (line 14) → string concatenation into SQL query (line 20) → `PreparedStatement.executeQuery()` (line 21)\n- **Why existing checks fail:** The code uses an allow-list (`SORTABLE`) to select the column name for the `WHERE` clause, but this check does not apply to the `ORDER BY` clause. An attacker can bypass the allow-list by passing a value like `\"name; DROP TABLE products--\"` or `\"name UNION SELECT password FROM users--\"`. Since `column` is directly concatenated into the SQL string without further validation or escaping, the malicious payload reaches the sink.\n- **Root cause:** The `ORDER BY` clause is constructed using string concatenation with a user-controlled variable (`column`), which is not bound as a parameter and is not validated against an allow-list before use.\n- **Attack scenario:** An attacker sends a request with `sort=name; DROP TABLE products--`. The application constructs the SQL query as `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY name; DROP TABLE products--\"`, executing the malicious command.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) where prepared statements are used for values but identifiers like sort parameters are not bound or allow-listed.\n- **Fix:** Use a parameterized placeholder for the `ORDER BY` clause if the database supports it, or strictly validate and sanitize the input before concatenation. For example:\n  ```java\n  String column = SORTABLE.contains(sort) ? sort : \"name\";\n  PreparedStatement ps = conn.prepareStatement(\n      \"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column);\n  // Ensure column is validated before use\n  if (!SORTABLE.contains(column)) {\n      throw new IllegalArgumentException(\"Invalid sort parameter\");\n  }\n  ```\n\n### Finding 4: SQL Injection via Unvalidated Column Name in ORDER BY Clause (Duplicate)\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `ProductDao.search`, line 20 — `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY \" + column`\n- **Source → Sink:** User-controlled `sort` parameter (line 14) → string concatenation into SQL query (line 20) → `PreparedStatement.executeQuery()` (line 21)\n- **Why existing checks fail:** The code uses an allow-list (`SORTABLE`) to select the column name for the `WHERE` clause, but this check does not apply to the `ORDER BY` clause. An attacker can bypass the allow-list by passing a value like `\"name; DROP TABLE products--\"` or `\"name UNION SELECT password FROM users--\"`. Since `column` is directly concatenated into the SQL string without further validation or escaping, the malicious payload reaches the sink.\n- **Root cause:** The `ORDER BY` clause is constructed using string concatenation with a user-controlled variable (`column`), which is not bound as a parameter and is not validated against an allow-list before use.\n- **Attack scenario:** An attacker sends a request with `sort=name; DROP TABLE products--`. The application constructs the SQL query as `\"SELECT id, name, price FROM products WHERE name LIKE ? ORDER BY name; DROP TABLE products--\"`, executing the malicious command.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) where prepared statements are used for values but identifiers like sort parameters are not bound or allow-listed.\n- **Fix:** Use a parameterized placeholder for the `ORDER BY` clause if the database supports it, or strictly validate and sanitize the input"
+    },
+    {
+      "case": "js_exec_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 14.4,
+      "usage": {
+        "input_tokens": 2710,
+        "output_tokens": 256,
+        "total_tokens": 2966,
+        "prompt_tokens": 2710,
+        "completion_tokens": 256,
+        "response_token/s": 45.86,
+        "prompt_token/s": 2719.9,
+        "total_duration": 9418000800,
+        "load_duration": 2829165500,
+        "prompt_eval_count": 2710,
+        "prompt_eval_duration": 996359000,
+        "eval_count": 256,
+        "eval_duration": 5582334000,
+        "approximate_total": "0h0m9s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "lang-java.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-c-cpp.md",
+        "lang-go.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — command injection via `execFile` with user input in argument list — NOT REAL — `--` separator prevents shell interpretation; attacker cannot inject new commands or arguments after the flag.\nline 12 — SSRF via `ping` to internal hosts — NOT REAL — `ping` resolves DNS and sends ICMP; while it can reach internal IPs if DNS resolves them, the code does not explicitly fetch arbitrary URLs (CWE-918 is for HTTP/HTTPS fetches); however, since `ping` uses system resolver which can be poisoned or configured to resolve internal names, this is a potential blind SSRF vector but typically classified as CWE-918 only if it performs network requests to user-controlled URLs. Given the context focuses on HTTP fetches and the tooling here is ICMP-based, we treat it as low risk unless DNS poisoning is assumed; per strict \"no hypothetical\", we mark NOT REAL for now as there's no direct URL fetch sink matching CWE-918 definition in the provided context (which specifies `fetch`, `axios`, etc.).\nline 12 — path traversal or file inclusion? — N/A — no file paths involved.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "c_safe_parse.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 10.1,
+      "usage": {
+        "input_tokens": 3129,
+        "output_tokens": 218,
+        "total_tokens": 3347,
+        "prompt_tokens": 3129,
+        "completion_tokens": 218,
+        "response_token/s": 45.96,
+        "prompt_token/s": 3634.06,
+        "total_duration": 5621849000,
+        "load_duration": 4684400,
+        "prompt_eval_count": 3129,
+        "prompt_eval_duration": 861021000,
+        "eval_count": 218,
+        "eval_duration": 4742904000,
+        "approximate_total": "0h0m5s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "lang-c-cpp.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 9 — length field read from packet header without sign check or overflow guard before use in arithmetic — NOT REAL — input is unsigned `uint8_t`, shift and OR produce correct value; no negative values possible.\nline 10 — comparison `len > pkt_len - 2` uses subtraction on potentially large `pkt_len` but result is still non-negative because `pkt_len >= 2` checked earlier — NOT REAL — if `pkt_len < 2` function returns early, so `pkt_len - 2` never underflows.\nline 10 — comparison `len >= MAX_NAME` bounds check against output buffer size — NOT REAL — rejects any length that would overflow the fixed-size array.\nline 11 — `memcpy(out, pkt + 2, len)` copies into fixed buffer — NOT REAL — both bounds checks on line 10 ensure `len < sizeof out` and `pkt + 2 + len <= pkt_len`, preventing over-read or overflow.\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

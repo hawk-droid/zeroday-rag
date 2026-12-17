@@ -2,7 +2,7 @@
 
 Starts a fresh Open WebUI VERSION with `uvx` (own DATA_DIR under --work), creates the admin account, runs
 openwebui/setup_openwebui.py exactly as the tutorial does, then pastes each given file into a chat with the model
-"VulnHunter 9B (RAG)" (or --model) through the chat API (streaming) and records the time to the first text and to the full answer.
+"VulnHunter 9B (RAG, GPU)" (or --model, e.g. vulnhunter-rag-cpu) through the chat API (streaming) and records the time to the first text and to the full answer.
 Answers are written to <work>/vt_<VERSION>/answers.json. Run it again with the same --work to reuse the install
 (the admin password is kept in pw.txt there; the setup then only re-applies settings).
 
@@ -83,8 +83,8 @@ def main() -> None:
         out = {}
         for f in args.files:
             p = (REPO / f) if not Path(f).is_absolute() else Path(f)
-            prompt = (f"Find the security vulnerabilities in this code ({p.name}):\n\n```\n"
-                      f"{p.read_text(encoding='utf-8')}\n```")
+            # exactly the message of TUTORIAL Step 5 (no file name: it can give the answer away)
+            prompt = f"Find the security vulnerabilities in this code:\n{p.read_text(encoding='utf-8')}"
             t2 = time.time()
             body = json.dumps({"model": args.model, "stream": True,
                                "messages": [{"role": "user", "content": prompt}]}).encode()
