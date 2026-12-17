@@ -189,7 +189,7 @@ an extra (Appendix F).
    the code with Ctrl+V and press Enter.
 7. **Wait.** On the processor the first words appear after 1–3 minutes and the complete answer after about 2–10 minutes,
    depending on the PC and on the length of the answer (we measured 1.5–6 minutes on a 6-core desktop, 4.5–7 minutes on
-   a 6-core laptop and 5–9.5 minutes on 4 cloud cores). Until the first words appear, Open WebUI only shows a loading
+   a 6-core laptop and 3.5–9.5 minutes on 4 cloud cores). Until the first words appear, Open WebUI only shows a loading
    animation: do not press *Regenerate* or send the message again, as that only makes it slower. (The GPU version of
    Step 6 answers in under a minute.)
 
@@ -210,11 +210,12 @@ Good to know:
 - **Paste the code as text**, do not attach the file with the paperclip button (attached files are cut into pieces, so
   the model may not see all of the code).
 - **Line numbers can be off by a few lines.** The model counts them itself; the code line it quotes is exact.
-- **The same code almost always gets the same answer** on the same PC with the same version (CPU or GPU):
-  VulnHunter fixes the model's random seed. Sometimes an answer stops without a Findings part, or repeats a finding
-  (1–2 answers in 10 in our tests). Asking the same question again then gives the same answer, so paste only the
-  suspicious part of the code instead (for example one function and the functions that call it). For a repeated
-  finding, the first one counts.
+- **The same code usually gets the same answer** in the same Open WebUI with the same version (CPU or GPU): VulnHunter
+  fixes the model's random seed. Another installation of Open WebUI answers a little differently, even on the same PC,
+  so your answers will not be word for word the ones in Appendix C. Sometimes an answer stops without a Findings part,
+  or repeats a finding (1–2 answers in 10 in our tests). Asking the same question again then gives the same answer, so
+  paste only the suspicious part of the code instead (for example one function and the functions that call it). For a
+  repeated finding, the first one counts.
 - **Long files:** paste one file at a time, or the suspicious function together with the functions that call it.
 
 When you are done, you can switch the internet on again.
@@ -385,9 +386,9 @@ code:`, a new line and the code. All three answers, unedited, are in `examples/o
 
 The model counts the line numbers itself and is often a few lines off; the quoted code shows the real line. In the
 Docker test of the package (official Open WebUI and Ollama images, cut off from the internet, a 4-core cloud machine
-without a GPU, see Appendix E) the same bugs were found again: CWE-121 at the `memcpy`, CWE-22 + CWE-77 and CWE-1336, in
-5–6.5 minutes per answer. With the whole model on a 16 GB GPU (**VulnHunter 9B (RAG, GPU)**) the same three answers took
-18–25 seconds.
+without a GPU, see Appendix E) the same bugs were found again in all four runs of this version: CWE-121 at the `memcpy`,
+CWE-22 with CWE-77 or CWE-78, and CWE-1336, in 3.5–9.5 minutes per answer. With the whole model on a 16 GB GPU
+(**VulnHunter 9B (RAG, GPU)**) the same three answers took 18–25 seconds.
 
 The answer for `sensor_gateway.c` (the file of Step 5), unedited (its inner code fence is shown as `~~~`):
 
@@ -451,7 +452,7 @@ found fewer vulnerabilities on the blind files.
 |---|---|---|
 | VulnHunter 9B (RAG, CPU) | desktop, Intel i5-11400F (6 cores) | 1.5–6 minutes, 3.7 on average, for 27 files of 18–135 lines (first words after 1–2 minutes) |
 | VulnHunter 9B (RAG, CPU) | laptop, Intel i7-9750H (6 cores) | 4.6–6.8 minutes for files of 18–54 lines (first words after about 3 minutes) |
-| VulnHunter 9B (RAG, CPU) | cloud machine with 4 cores, cut off from the internet | 5–9.5 minutes for the three examples |
+| VulnHunter 9B (RAG, CPU) | cloud machine with 4 cores, cut off from the internet | 3.5–9.5 minutes for the three examples |
 | VulnHunter 9B (RAG, GPU) | desktop, NVIDIA RTX 4060 Ti (16 GB) | 24–28 seconds on average |
 
 What this means in practice:
@@ -484,8 +485,9 @@ What this means in practice:
   setup, a restart of Open WebUI and the chat all worked. The firewall saw no new connection attempt; the only blocked
   packets came from Open WebUI itself (the end of connections it had opened before the cut, and failed DNS lookups of
   its built-in OpenAI connection).
-- **Tested with** fresh installs of Open WebUI 0.6.43, 0.9.6, 0.13.5 and 0.14.0, the Open WebUI Docker image in
-  GitHub Actions (CPU only), and Windows 11 with Docker Desktop (offline part included).
+- **Tested with** Open WebUI 0.14.0 (Windows 11 with Docker Desktop; in round 1 also with the network switched off) and
+  0.14.1 (the Docker image in a GitHub Actions test, CPU only, cut off from the internet). The first version of
+  VulnHunter was also tested with fresh installs of Open WebUI 0.6.43, 0.9.6 and 0.13.5.
 - **Memory.** With Ollama 0.40 and Qwen 3.5, Ollama's memory use grows while a model stays loaded. VulnHunter therefore
   unloads the model after each answer (Keep Alive 0; loading it again takes a few seconds).
 - **Scope.** The example programs in `examples/` are deliberately vulnerable and only meant to be *analyzed*; never
@@ -568,7 +570,7 @@ cd C:\rag
 docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" -w /rag/agent python:3.12-slim python -m vulnhunter --host http://host.docker.internal:11434 --cpu scan /rag/examples/sensor_gateway.c --model qwen3.5:9b --index /rag/agent/index
 ```
 
-**What you should see:** after about 5–12 minutes on the processor (6 minutes on our 6-core desktop, 11.5 on 4 cloud
+**What you should see:** after about 5–12 minutes on the processor (6 minutes on our 6-core desktop, 6–11.5 on 4 cloud
 cores) a line that names the file, its findings and the time in seconds:
 
 ```text

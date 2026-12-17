@@ -12,8 +12,8 @@ install and use the system is in [TUTORIAL.md](TUTORIAL.md).
 | Runs on the CPU (GPU optional) | The default model "VulnHunter 9B (RAG, CPU)" never uses the graphics card; "VulnHunter 9B (RAG, GPU)" is the same system on an NVIDIA GPU. In our CPU tests the CPU answers were about as good as the GPU answers | [5](#5-cpu-and-gpu) |
 | RAG integration | Same model with and without the knowledge base: with it, more vulnerabilities were found on the development sets (60–66 against 55 of 86) and on the blind sets (13 against 11 of 21); false alarms fell on the development sets (12 against 16 of 30 clean files) but rose on the blind sets (11 against 7 of 15) | [4](#4-what-the-rag-adds) |
 | False alarms | The main weakness: the delivered version reported something on 12–13 of 30 clean development files and on 11 of 15 clean blind files. Two remedies were tested and rejected because they cost detections. The optional multi-step agent raised false alarms on only 4 of 30 and 2 of 15, but found fewer blind vulnerabilities (10 against 13 of 21) | [2](#2-all-configurations-compared), [7](#7-false-alarms-what-we-tried) |
-| Performance | The CPU version answers in about 2–10 minutes, depending on the processor and on the length of the answer (6-core desktop: 1.5–6.2 min; 6-core laptop: 4.6–6.8 min; 4 cloud cores: 5–9.5 min); the GPU version in under a minute (24–28 s on average on an RTX 4060 Ti). The 4B model is 1.5–3 times faster on a CPU but raises more false alarms | [5](#5-cpu-and-gpu) |
-| Reproducibility | Every preset uses a fixed seed (42), so the same code gives the same answer on the same PC (GPU: 9 of 10 files identical in three runs; CPU: the same answer twice); without the seed not one of 116 answers repeated word for word. The test files, their labels, the scripts and every development-set answer are in the repository, so each development-set number can be recounted | [6](#6-reproducibility) |
+| Performance | The CPU version answers in about 2–10 minutes, depending on the processor and on the length of the answer (6-core desktop: 1.5–6.2 min; 6-core laptop: 4.6–6.8 min; 4 cloud cores: 3.6–9.4 min); the GPU version in under a minute (24–28 s on average on an RTX 4060 Ti). The 4B model is 1.5–3 times faster on a CPU but raises more false alarms | [5](#5-cpu-and-gpu) |
+| Reproducibility | Every preset uses a fixed seed (42), so the same code usually gets the same answer again in the same Open WebUI installation (GPU: 9 of 10 files identical in three runs; CPU: the same answer twice); a new installation answers differently, because Open WebUI puts the knowledge base's random ID into the text for the model. Without the seed not one of 116 answers repeated word for word. The test files, their labels, the scripts and every development-set answer are in the repository, so each development-set number can be recounted | [6](#6-reproducibility) |
 | Comparison of approaches | Open WebUI with the 9B or 4B model, with and without RAG, and a multi-step agent with both models, all on the same files | [2](#2-all-configurations-compared), [3](#3-why-the-9b-model), [8](#8-the-multi-step-agent) |
 
 ---
@@ -50,11 +50,12 @@ TUTORIAL Step 4 command. No file name: in round 1 (December 5–9) the message a
 clean development files are named like `c_copy_clean.c`, which could give the answer away. All round-2 numbers
 (December 17) were measured again without it.
 
-**Software and hardware.** Ollama 0.40.21; Open WebUI 0.14.0 in Docker; models `qwen3.5:9b` (Ollama id
-56671c2ab938), `qwen3.5:4b-q4_K_M` (d8b0f5e9760c), `nomic-embed-text` (0a109f422b47). Quality was measured with the
-GPU versions on an NVIDIA RTX 4060 Ti (16 GB), because that is about 15 times faster; the CPU versions use the same
-model, knowledge and settings, and section 5 compares their answers. CPU times were measured on an Intel i5-11400F (6
-cores) desktop, an Intel i7-9750H (6 cores) laptop and, in the offline cloud test, on 4 virtual cores.
+**Software and hardware.** Ollama 0.40.21; Open WebUI 0.14.0 in Docker (the offline cloud tests used the official images
+of the day: Ollama 0.40.23 with Open WebUI 0.14.0 and, in the last run, 0.14.1); models `qwen3.5:9b` (Ollama id
+56671c2ab938), `qwen3.5:4b-q4_K_M` (d8b0f5e9760c), `nomic-embed-text` (0a109f422b47). Quality was measured with the GPU
+versions on an NVIDIA RTX 4060 Ti (16 GB), because that is about 15 times faster; the CPU versions use the same model,
+knowledge and settings, and section 5 compares their answers. CPU times were measured on an Intel i5-11400F (6 cores)
+desktop, an Intel i7-9750H (6 cores) laptop and, in the offline cloud test, on 4 virtual cores.
 
 **Decision rules.** Before each experiment we wrote down what result would make us adopt it. A single run of the same
 setup varies by several files (section 6), so small differences were never enough.
@@ -193,13 +194,13 @@ log (`reason=cpu-only`).
 |---|---|---|
 | Desktop, Intel i5-11400F (6 cores), 32 GB RAM | CPU | 1.5–6.2 min, 3.7 on average, over 27 files of 18–135 lines (the five CPU test files: 2.6–4.7 min; the 22 files of hold-out 8: 1.5–6.2 min); first words after 1.1–2 min |
 | Laptop, Intel i7-9750H (6 cores), 16 GB RAM | CPU | 4.6–6.8 min for files of 18–54 lines (round 1); first words after about 3 min |
-| Cloud machine, 4 virtual cores, 16 GB RAM, cut off from the internet | CPU | 5–9.5 min for the three TUTORIAL examples (three runs: 301–477 s, 550–563 s and 292–394 s) |
+| Cloud machine, 4 virtual cores, 16 GB RAM, cut off from the internet | CPU | 3.6–9.4 min for the three TUTORIAL examples (four runs: 301–477 s, 550–563 s, 292–394 s and 217–258 s; the speed of these shared machines varies) |
 | Desktop, NVIDIA RTX 4060 Ti (16 GB) | GPU | 24–27 s on average over the 116 development files (three runs) and 28 s over the 36 blind files; the whole model fits on the card |
 
 The five CPU test files are the three TUTORIAL examples and two development files (`exam/inventory.go` and
-`exam/CustomerDao.java`). The time depends on the length of the answer, not of the file: on hold-out 8 the six
-answers that ran out of length took the longest (5.9–6.2 min), and the shortest (1.5–2 min) were short answers without
-any finding.
+`exam/CustomerDao.java`). For our files (up to 135 lines) the time depended on the length of the answer, not of the
+file: on hold-out 8 the six answers that ran out of length took the longest (5.9–6.2 min), and the shortest (1.5–2 min)
+were short answers without any finding.
 
 **Memory.** On the CPU the 9B model needs about 7.7 GB of RAM for itself. On the 16 GB laptop at least 2.7 GB stayed
 free with Open WebUI running, which is why the TUTORIAL asks for 16 GB. VulnHunter unloads the model after every answer
@@ -207,20 +208,23 @@ free with Open WebUI running, which is why the TUTORIAL asks for 16 GB. VulnHunt
 
 **Are the CPU answers as good?** About as good, but not the same. On the five CPU test files the CPU version found the
 expected vulnerability in all five, like the GPU version. On hold-out 8 (its only blind run) it found 6 of the 11
-vulnerabilities and raised a false alarm on 5 of the 11 clean files; the GPU version found 7 and raised false alarms
-on 7. None of the 22 answers was word for word the same as on the GPU, and the strict result differed on 8 of the 22
-files, in both directions. That is about the variation between two GPU runs (26 of 116 files, section 6): the
-processor and the graphics card compute slightly differently, so the seed gives the same answer only within one
-version.
+vulnerabilities and raised a false alarm on 5 of the 11 clean files; the GPU version found 7 and raised false
+alarms on 7. None of the 22 answers was word for word the same as on the GPU, and the outcome (found or not, false alarm
+or not) differed on 7 of the 22 files, in both directions: 3 of the 11 vulnerable files and 4 of the 11 clean ones, most
+of which are deliberate near misses. For comparison, two GPU runs of the development files differed on 26 of 116
+(section 6); hold-out 8 has no second GPU run. The processor and the graphics card compute slightly differently, so the
+seed gives the same answer only within one version.
 
 **Offline.** The TUTORIAL was run end to end with the official Open WebUI and Ollama Docker images on a CPU-only cloud
 machine (GitHub Actions workflow `openwebui-docker`). After the downloads the containers were cut off from the internet
 by a firewall rule; the setup, a restart of Open WebUI and the answers to the three examples all worked. The firewall
-also logs what it blocks. In the latest run it dropped 48 packets, none of them a new connection (no TCP SYN), all from
-the Open WebUI container: 40 belonged to HTTPS connections that Open WebUI had opened before the cut (on its first start
-it downloads a default embedding model from Hugging Face, which VulnHunter does not use), and 8 were DNS lookups of Open
-WebUI's built-in OpenAI connection, which failed. Neither Ollama nor VulnHunter's setup, knowledge search or agent tried
-to reach the internet. The same test passed on Windows 11 with Docker Desktop and the network switched off (round 1).
+also logs what it blocks. In one run on December 17 (GitHub Actions run 50005406207) it dropped 48 packets, none of them
+a new connection (no TCP SYN), all from the Open WebUI container: 40 belonged to HTTPS connections that Open WebUI had
+opened before the cut (on its first start it downloads a default embedding model from Hugging Face, which VulnHunter
+does not use), and 8 were DNS lookups of Open WebUI's built-in OpenAI connection, which failed. Neither Ollama nor
+VulnHunter's setup, knowledge search or agent tried to reach the internet. A later run that day (50028350882, with Open
+WebUI 0.14.1) blocked 70 packets, again none of them a new connection. The same test passed on Windows 11 with Docker
+Desktop and the network switched off (round 1).
 
 ---
 
@@ -239,12 +243,17 @@ times; the tenth had the same knowledge pieces and the same finding, worded diff
 arithmetic is not perfectly deterministic). On all 116 development files the seeded setup found 65/86 with false
 alarms on 13/30 clean files, as good as the runs without a seed, so we adopted it: all VulnHunter presets set seed 42.
 
-**What the seed does and does not promise.** The same code almost always gives the same answer on the same PC, with
-the same version of VulnHunter (CPU or GPU) and the same Ollama: in the GPU pilot, 9 of 10 files. On the CPU we asked
-VulnHunter 9B (RAG, CPU) about `sensor_gateway.c` twice: the two answers were identical, word for word, with the same
-knowledge pieces. Another computer or the other version can answer differently, because the arithmetic differs
-slightly. And asking again no longer gives a second chance: if an answer stops without its Findings part, ask about a
-smaller part of the code instead (TUTORIAL Step 5).
+**What the seed does and does not promise.** The same code usually gets the same answer again in the same Open WebUI
+installation, with the same version of VulnHunter (CPU or GPU) and the same Ollama: in the GPU pilot, 9 of 10 files. On
+the CPU we asked VulnHunter 9B (RAG, CPU) about `sensor_gateway.c` twice: the two answers were identical, word for word,
+with the same knowledge pieces. A new installation answers differently, even on the same PC: Open WebUI 0.14 writes the
+ID of the knowledge base, which is random for every installation, into the text it sends to the model with every
+knowledge piece. Our two end-to-end tests on the desktop, each with a fresh Open WebUI, found the right vulnerabilities
+in all three examples with both 9B versions, but not one answer was the same word for word in both tests (8 of 8
+differed, including the optional 4B ones; a check on one file showed the same six knowledge pieces in two
+installations). Another computer or the other version also changes the arithmetic slightly. And asking again no longer
+gives a second chance: if an answer stops without its Findings part, ask about a smaller part of the code instead
+(TUTORIAL Step 5).
 
 **What this means for our numbers.** Differences of about ±6 files on the 116-file set are within the run-to-run
 variation, so we decided only on larger differences, with the rules written down before each measurement, and we
@@ -335,11 +344,11 @@ the right CWE in all 5, but in two its line was more than 3 lines off). The 9B a
 `sensor_gateway.c`: its analysis step dismissed the real `memcpy` overflow with a wrong argument (that a valid frame
 cannot exceed the buffer). Run under the file's real name, exactly as in TUTORIAL Appendix H, the same agent found the
 overflow (CWE-121 at line 31) on the CPU (6 minutes) and on the GPU (40 seconds) of the same PC, and on the cloud
-machine (11.5 minutes). Code, model, knowledge, settings and seed were the same; only the file name differed. The 4B
-agent named the template injection of `invoice_render.js` as XSS. On the CPU the agent is also slower than the chat with
-the same model, because it asks the model several times per file: with 9B 137–378 s per file (average 284 s) against
-157–283 s (average 198 s) for the chat; with 4B 79–173 s (average 136 s) against 93–163 s (average 129 s). On the GPU
-agent and chat took about the same time (24 s per file on average with 9B).
+machine (6 and 11.5 minutes in two runs). Code, model, knowledge, settings and seed were the same; only the file name
+differed. The 4B agent named the template injection of `invoice_render.js` as XSS. On the CPU the agent is also slower
+than the chat with the same model, because it asks the model several times per file: with 9B 137–378 s per file (average
+284 s) against 157–283 s (average 198 s) for the chat; with 4B 79–173 s (average 136 s) against 93–163 s (average 129
+s). On the GPU agent and chat took about the same time (24 s per file on average with 9B).
 
 Because it raised the fewest false alarms, the agent is included in `rag.zip` as an optional alternative (TUTORIAL
 Appendix H), with the 9B model. That choice followed a rule written down before the agent runs: the model with the
