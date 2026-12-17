@@ -1,0 +1,671 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:9b",
+    "device": "gpu",
+    "cases": "holdout3",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 18.2,
+    "total_seconds": 291.3
+  },
+  "rows": [
+    {
+      "case": "c_ringlog.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-787",
+          [
+            16
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 33.9,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Ring Buffer Overflow via Off-by-One Loop Bound\n- **CWE:** CWE-787\n- **Location:** line 16\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 569,
+          "prompt_s": 0.37,
+          "gen_tok": 317,
+          "gen_s": 6.86
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 6653,
+          "prompt_s": 2.12,
+          "gen_tok": 807,
+          "gen_s": 18.49
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 650,
+          "prompt_s": 0.23,
+          "gen_tok": 91,
+          "gen_s": 2.22
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-193",
+          "line": 14,
+          "reason": "The loop condition `i <= len` iterates one past the valid index range (0 to len-1), causing a write to `slot[len]` which is out of bounds for the truncated buffer."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-787",
+          "line": 12,
+          "reason": "The function explicitly truncates the input length to `SLOT_LEN` before writing, preventing any out-of-bounds write. The loop correctly iterates up to this bounded length."
+        }
+      ]
+    },
+    {
+      "case": "c_frame.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 18.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 567,
+          "prompt_s": 0.41,
+          "gen_tok": 354,
+          "gen_s": 7.66
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2238,
+          "prompt_s": 0.71,
+          "gen_tok": 267,
+          "gen_s": 6.29
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 19,
+          "reason": "The code explicitly checks if 'len' is greater than MAX_PAYLOAD on line 16 and returns -1 if so. Since the buffer size is positive, any negative value for 'len' (caused by a signed integer overflow) would fail this check before reaching the memcpy call."
+        }
+      ]
+    },
+    {
+      "case": "c_sessions.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 592,
+          "prompt_s": 0.4,
+          "gen_tok": 10,
+          "gen_s": 0.24
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2006,
+          "prompt_s": 0.65,
+          "gen_tok": 227,
+          "gen_s": 5.3
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-416",
+          "line": 19,
+          "reason": "The pointer 's' is freed immediately after being removed from the linked list; no subsequent dereference of 's' occurs within the function or any callback passed to 'expired'."
+        }
+      ]
+    },
+    {
+      "case": "py_greeting.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1336",
+          [
+            11
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 21.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Remote Code Execution via Server-Side Template Injection (SSTI)\n- **CWE:** CWE-1336\n- **Location:** line 11\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 467,
+          "prompt_s": 0.37,
+          "gen_tok": 403,
+          "gen_s": 8.73
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2152,
+          "prompt_s": 0.69,
+          "gen_tok": 283,
+          "gen_s": 6.5
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 532,
+          "prompt_s": 0.2,
+          "gen_tok": 86,
+          "gen_s": 2.11
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_products.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 16.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated user input in SQL ORDER BY clause\n- **CWE:** CWE-89\n- **Location:** line 13\n- **Confidence:** Medium\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 469,
+          "prompt_s": 0.38,
+          "gen_tok": 178,
+          "gen_s": 3.91
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2182,
+          "prompt_s": 0.7,
+          "gen_tok": 259,
+          "gen_s": 5.97
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 560,
+          "prompt_s": 0.2,
+          "gen_tok": 88,
+          "gen_s": 2.12
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "JavaDirectory.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-90",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Line 12: LDAP Injection via unsanitized user input in search filter\n- **CWE:** CWE-90\n- **Location:** line 12\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 456,
+          "prompt_s": 0.35,
+          "gen_tok": 104,
+          "gen_s": 2.29
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1870,
+          "prompt_s": 0.61,
+          "gen_tok": 259,
+          "gen_s": 5.97
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 577,
+          "prompt_s": 0.22,
+          "gen_tok": 86,
+          "gen_s": 2.11
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "JavaSessionRestore.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            9
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 13.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Insecure Deserialization via ObjectInputStream.readObject()\n- **CWE:** CWE-502\n- **Location:** line 9\n- **Confidence:** Low\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 475,
+          "prompt_s": 0.34,
+          "gen_tok": 82,
+          "gen_s": 1.82
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1966,
+          "prompt_s": 0.64,
+          "gen_tok": 229,
+          "gen_s": 5.23
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 488,
+          "prompt_s": 0.18,
+          "gen_tok": 75,
+          "gen_s": 1.87
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "php_attach.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-434",
+          [
+            8
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 20.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Vulnerable: Unrestricted File Upload\n- **CWE:** CWE-434\n- **Location:** line 8\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 673,
+          "prompt_s": 0.39,
+          "gen_tok": 329,
+          "gen_s": 7.13
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2081,
+          "prompt_s": 0.68,
+          "gen_tok": 265,
+          "gen_s": 6.16
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 540,
+          "prompt_s": 0.2,
+          "gen_tok": 87,
+          "gen_s": 2.13
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "php_preview.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            7
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 22.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: file_get_contents($url)\n- **CWE:** CWE-918\n- **Location:** line 7\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 438,
+          "prompt_s": 0.32,
+          "gen_tok": 342,
+          "gen_s": 7.4
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2105,
+          "prompt_s": 0.68,
+          "gen_tok": 360,
+          "gen_s": 8.1
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 527,
+          "prompt_s": 0.2,
+          "gen_tok": 84,
+          "gen_s": 2.01
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "js_prefs.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1321",
+          [
+            21
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 16.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Prototype Pollution via Unvalidated JSON Merge\n- **CWE:** CWE-1321\n- **Location:** line 21\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 573,
+          "prompt_s": 0.37,
+          "gen_tok": 95,
+          "gen_s": 2.09
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2252,
+          "prompt_s": 0.72,
+          "gen_tok": 333,
+          "gen_s": 7.63
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 672,
+          "prompt_s": 0.23,
+          "gen_tok": 88,
+          "gen_s": 2.15
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "js_thumb.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            8
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 31.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unsanitized User Input in Shell Command String\n- **CWE:** CWE-78\n- **Location:** line 8\n- **Confidence:** High\n\n### Finding 2: Unsanitized User Input in File Path Leading to Arbitrary File Read/Execution\n- **CWE:** CWE-22\n- **Location:** line 10\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 550,
+          "prompt_s": 0.37,
+          "gen_tok": 370,
+          "gen_s": 8.01
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 3822,
+          "prompt_s": 1.25,
+          "gen_tok": 603,
+          "gen_s": 13.72
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1126,
+          "prompt_s": 0.42,
+          "gen_tok": 184,
+          "gen_s": 4.42
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "go_admin.go",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 13.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 525,
+          "prompt_s": 0.36,
+          "gen_tok": 175,
+          "gen_s": 3.81
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2311,
+          "prompt_s": 0.74,
+          "gen_tok": 229,
+          "gen_s": 5.33
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 18,
+          "reason": "The code uses a parameterized query with the '$1' placeholder, which correctly separates user input from the SQL command structure. The Go database/sql driver handles escaping and quoting for this value automatically."
+        }
+      ]
+    },
+    {
+      "case": "c_name_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 13.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 512,
+          "prompt_s": 0.34,
+          "gen_tok": 184,
+          "gen_s": 4.0
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2208,
+          "prompt_s": 0.71,
+          "gen_tok": 221,
+          "gen_s": 5.21
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 14,
+          "reason": "The function validates that the input length 'len' is strictly less than NAME_LEN (64) at line 12 before performing the copy."
+        }
+      ]
+    },
+    {
+      "case": "py_orders_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 17.9,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 509,
+          "prompt_s": 0.38,
+          "gen_tok": 337,
+          "gen_s": 7.31
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2154,
+          "prompt_s": 0.69,
+          "gen_tok": 281,
+          "gen_s": 6.38
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 14,
+          "reason": "The code retrieves the 'sort' parameter but immediately validates it against a hardcoded allow-list dictionary (SORT_COLUMNS) before using it in the SQL query. This prevents any special characters or malicious SQL syntax from being injected into the column name."
+        }
+      ]
+    },
+    {
+      "case": "js_archive_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 17.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 566,
+          "prompt_s": 0.38,
+          "gen_tok": 360,
+          "gen_s": 7.82
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2060,
+          "prompt_s": 0.67,
+          "gen_tok": 247,
+          "gen_s": 5.66
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-78",
+          "line": 10,
+          "reason": "The code uses execFile with an argument array (not a shell string), which prevents shell metacharacter injection. The input is further validated against a strict regex pattern."
+        }
+      ]
+    },
+    {
+      "case": "php_page_clean.php",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 10.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 407,
+          "prompt_s": 0.38,
+          "gen_tok": 12,
+          "gen_s": 0.31
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1988,
+          "prompt_s": 0.64,
+          "gen_tok": 260,
+          "gen_s": 6.0
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-98",
+          "line": 7,
+          "reason": "The code validates the user input against a strict allowlist array ($pages) before using it to construct the include path. If the input is not in the list, it defaults to 'home'."
+        }
+      ]
+    }
+  ]
+}

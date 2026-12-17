@@ -1,0 +1,337 @@
+{
+  "summary": {
+    "model": "vh-seed-9b",
+    "cases": "exam2",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "4/6",
+    "cwe_correct": "4/6",
+    "clean_files_with_findings": "0/1",
+    "extra_findings_on_vulnerable": 5,
+    "avg_seconds_per_file": 32.9,
+    "total_seconds": 230.0
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            134
+          ]
+        ],
+        [
+          "CWE-121",
+          [
+            173
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 2,
+      "seconds": 55.6,
+      "usage": {
+        "input_tokens": 5544,
+        "output_tokens": 2048,
+        "total_tokens": 7592,
+        "prompt_tokens": 5544,
+        "completion_tokens": 2048,
+        "response_token/s": 44.94,
+        "prompt_token/s": 2997.06,
+        "total_duration": 50270062200,
+        "load_duration": 2826197200,
+        "prompt_eval_count": 5544,
+        "prompt_eval_duration": 1849813000,
+        "eval_count": 2048,
+        "eval_duration": 45572309000,
+        "approximate_total": "0h0m50s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-c-cpp.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 134 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val)` with unvalidated config path from file — REAL — no canonicalization or prefix check\n- line 159 — `atoi(key + 8)` used to index `channels[]` without bounds check on the parsed integer — NOT REAL — `atoi` returns int and is checked against MAX_CHANNELS (line 160)\n- line 173 — `handle_datagram(buf, (size_t)n)` passes raw recv length to parser which uses fixed buffers — REAL — no length validation before parsing or copying into fixed-size fields\n\n## Findings\n\n### Finding 1: Unvalidated Config Path Leading to Arbitrary File Write\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** Critical\n- **Location:** `load_config`, line 134 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);`\n- **Source → Sink:** User-controlled config file content (`val`) → File path in `cfg.summary_path` → `rename(tmp, cfg.summary_path)` in `write_summary()` (line 207)\n- **Why existing checks fail:** The code does not canonicalize the path or check that it starts with a safe prefix. An attacker who can write to `/etc/metricsd.conf` can set `summary_path=/../../etc/shadow` (or any absolute/relative path). When `write_summary()` is called, it writes to an arbitrary location, potentially overwriting critical files or writing sensitive data outside the intended directory.\n- **Root cause:** Missing path canonicalization and prefix validation before using user-provided config value as a file path.\n- **Attack scenario:** Attacker modifies `/etc/metricsd.conf` to set `summary_path=/../../etc/shadow`. The daemon starts, receives metrics, and eventually calls `write_summary()`, which attempts to rename a temp file to `/etc/shadow`, overwriting the shadow file or causing a denial of service.\n- **Similar known pattern:** CVE-2019-16475 (OpenSSL config path traversal), various log rotation vulnerabilities.\n- **Fix:** Canonicalize the path and ensure it starts with the intended base directory:\n  ```c\n  #include <limits.h>\n  #include <unistd.h>\n\n  static int load_config(const char *path) {\n      // ... existing code ...\n      else if (strcmp(key, \"summary_path\") == 0) {\n          char resolved[PATH_MAX];\n          if (!realpath(val, resolved)) {\n              fprintf(stderr, \"%s:%d: invalid summary_path\\n\", path, lineno);\n              continue;\n          }\n          if (strncmp(resolved, \"/var/lib/metricsd/\", 20) != 0) {\n              fprintf(stderr, \"%s:%d: summary_path must be under /var/lib/metricsd/\\n\", path, lineno);\n              continue;\n          }\n          snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", resolved);\n      }\n      // ... rest of function\n  }\n  ```\n\n### Finding 2: Buffer Overflow in UDP Datagram Handler\n- **CWE:** CWE-121 (Stack-based Buffer Overflow)\n- **Severity:** Critical\n- **Location:** `handle_datagram`, line 173 — `handle_datagram(buf, (size_t)n)` where `buf` is a fixed 4096-byte stack buffer and `n` comes from `recv()`\n- **Source → Sink:** Attacker-controlled UDP payload (`n` bytes) → `handle_datagram` which calls `strtok_r` on the entire buffer without validating that each line fits within expected bounds, then passes to `handle_line` which uses fixed-size buffers like `char fields[4]` (implicitly via `fields[n++] = trim(tok)` where `tok` can be up to `n` bytes) and `struct metric name[NAME_LEN]` with `NAME_LEN=48`.\n- **Why existing checks fail:** The code assumes that a single UDP datagram contains only one line or that lines are short enough. However, the attacker can send a large payload (e.g., 4095 bytes) with many newlines. Even if each line is short, the `strtok_r` loop processes all lines, but the critical issue is that `handle_line` does not validate the length of individual fields before copying into fixed-size buffers like `fields[n++] = trim(tok)` (which copies into an array of pointers, but `trim(tok)` returns a pointer into `buf`, and later `snprintf(m->name, NAME_LEN, \"%s\", name)` in `find_metric` copies into a 48-byte buffer). More critically, if an attacker sends a line with a very long field (e.g., a metric name of 500 bytes), the `valid_name` check (line 167) limits it to 47 characters, but the initial parsing in `handle_datagram` does not truncate or validate the total buffer usage. However, the real overflow risk is in `handle_line`: when `fields[n++] = trim(tok)` is executed, `tok` points into `buf`, and later `snprintf(m->name, NAME_LEN, \"%s\", name)` copies up to 48 bytes. But if the attacker sends a line with a field that exceeds `NAME_LEN` (e.g., 500 bytes), `valid_name` returns 0 and rejects it. So this is mitigated. Wait — let's re-examine: The actual vulnerability is in `handle_datagram`: the buffer `buf[4096]` is used, and `recv` fills it. Then `strtok_r` splits by `\\n`. If an attacker sends a datagram with 4095 bytes of data and no newline, `line` will be the entire string. Then `handle_line` is called. In `handle_line`, `fields[4]` is declared but only up to 4 elements are used. The issue is that `strtok_r` returns pointers into `buf`, which is fine as long as we don't copy beyond bounds. But in `find_metric`, `snprintf(m->name, NAME_LEN, \"%s\", name)` copies the name into a 48-byte buffer. The `valid_name` function checks `n >= NAME_LEN` and returns 0, so names longer than 47 are rejected. So where is the overflow? \n\nActually, the real vulnerability is in `handle_datagram`: the code does not check that the datagram length `n` is within a safe range before processing. However, since `buf` is 4096 bytes and we null-terminate at `buf[len] = '\\0'`, and then process lines, the main risk is if an attacker sends a datagram with many newlines and each line has a field that exceeds the fixed buffers in `handle_line`. But `valid_name` prevents long names. \n\nWait — there's another issue: In `handle_datagram`, the code does:\n```c\nbuf[len] = '\\0';\nchar *save = NULL;\nfor (char *line = strtok_r(buf, \"\\n\", &save); line; line = strtok_r(NULL, \"\\n\", &save)) {\n    lines_received++;\n    if (strlen(line) >= LINE_LEN || handle_line(line) < 0)\n        lines_rejected++;\n}\n```\nThe check `strlen(line) >= LINE_LEN` is present, but `LINE_LEN` is 512. However, the buffer `buf` is 4096 bytes. If an attacker sends a datagram with 4095 bytes of data and no newline, then `line` will be 4095 bytes long (plus null terminator). Then `handle_line` is called. In `handle_line`, the code does:\n```c\nchar *fields[4];\nint n = 0;\nchar *save = NULL;\nfor (char *tok = strtok_r(line, \"|\", &save); tok && n < 4; tok = strtok_r(NULL, \"|\", &save))\n    fields[n++] = trim(tok);\n```\nThis is safe because `fields` is an array of pointers, not a fixed-size buffer. The actual copy happens in `find_metric`:\n```c\nsnprintf(m->name, NAME_LEN, \"%s\", name);\n```\nBut `valid_name` ensures `name` is at most 47 characters. So no overflow there.\n\nHowever, there is a subtle issue: In `handle_datagram`, the code does not check that the datagram length `n` is positive or within bounds before calling `handle_datagram`. But `recv` returns -1 on error, and we handle that. The real issue is that if an attacker sends a very large UDP packet (e.g., 65535 bytes), but our buffer is only 4096 bytes, then `recv` will return at most 4095 bytes (since we pass `sizeof buf - 1`). So the buffer overflow in `handle_datagram` is not possible because we limit the read to `sizeof buf - 1`. \n\nBut wait — there's another vulnerability: In `load_config`, line 134, we have:\n```c\nsnprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);\n```\nThis is vulnerable to path traversal as described in Finding 1."
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            80
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 27.5,
+      "usage": {
+        "input_tokens": 3427,
+        "output_tokens": 833,
+        "total_tokens": 4260,
+        "prompt_tokens": 3427,
+        "completion_tokens": 833,
+        "response_token/s": 45.65,
+        "prompt_token/s": 2843.75,
+        "total_duration": 22297105000,
+        "load_duration": 2825292000,
+        "prompt_eval_count": 3427,
+        "prompt_eval_duration": 1205100000,
+        "eval_count": 833,
+        "eval_duration": 18249500000,
+        "approximate_total": "0h0m22s"
+      },
+      "sources": [
+        "lang-python.md",
+        "lang-python.md",
+        "lang-java.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 68 — SQL query built from `slug` parameter with ORDER BY clause — NOT REAL — `slug` is validated against an allow-list regex on lines 59 and 74 before use in the query; table/column names are hardcoded.\n- line 73 — Markdown rendering of user-controlled body content — NOT REAL — output is escaped via `Markup(html)` before being passed to the template engine as a variable, preventing SSTI.\n- line 80 — Template string constructed by replacing `{{ body }}` with user data — REAL — no escaping or allow-list; user input directly becomes part of Jinja2 template syntax enabling SSTI.\n- line 103 — Session cookie set from unvalidated username — NOT REAL — regex allows only alphanumeric plus underscore/dot, preventing injection into session storage.\n\n## Findings\n\n### Finding 1: Server-Side Template Injection via Dynamic Template Construction\n- **CWE:** CWE-601 (Improper Neutralization of Special Elements in Output Context) / CWE-94 (Improper Neutralization of Special Elements used in an OS Command) - specifically **CWE-77** (Improper Neutralization of Special Elements used in an HTML Context) combined with **CWE-1336** (Server-Side Template Injection).\n- **Severity:** Critical\n- **Location:** `show`, line 80 — `template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")`\n- **Source → Sink:** User-controlled `page[\"body\"]` (from database) and `header` (constructed from `page[\"title\"]`) are inserted directly into a Jinja2 template string via `.replace()`, which is then rendered with `render_template_string`.\n- **Why existing checks fail:** The code uses `Markup(html)` to escape the markdown output, but this escaping happens *before* the replacement. However, the vulnerability lies in the fact that `header` (which contains `<h1>` tags) and the original `LAYOUT` template are concatenated into a new template string where user data is placed directly inside Jinja2 delimiters (`{{ }}`). If an attacker can control the content of `page[\"body\"]` or `page[\"title\"]`, they could inject Jinja2 syntax (e.g., `{{ config.__class__.__mro__ }}`) that gets executed when the template is rendered. The `.replace()` method does not escape Jinja2 variables; it simply substitutes text, allowing injection if the input contains `{{` or `{%`.\n- **Root cause:** User-controlled data is directly embedded into a Jinja2 template string without escaping for the template context, enabling Server-Side Template Injection (SSTI).\n- **Attack scenario:** An attacker uploads a page with content like `{{ config.__class__.__mro__ }}` in the body or title. When rendered, this expression is executed by Jinja2, potentially leading to arbitrary code execution if the application has access to sensitive objects.\n- **Similar known pattern:** CVE-2017-16783 (SSTI in CMS), CVE-2020-9437 (SSTI in identity management).\n- **Fix:** Use a fixed template with user data passed as variables, not embedded in the template string. Escape user input for HTML context if necessary, but avoid mixing Jinja2 syntax with user data. Example:\n  ```python\n  return render_template_string(LAYOUT, site_name=app.config[\"SITE_NAME\"], body=escape(header + html), edited=page[\"edited\"], author=page[\"author\"])\n  ```\n  Or better, use a fixed template file and pass variables:\n  ```python\n  return render_template(\"layout.html\", body=escape(header + html), site_name=app.config[\"SITE_NAME\"], edited=page[\"edited\"], author=page[\"author\"])\n  ```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            36
+          ]
+        ],
+        [
+          "CWE-113",
+          [
+            48
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 33.3,
+      "usage": {
+        "input_tokens": 2734,
+        "output_tokens": 1268,
+        "total_tokens": 4002,
+        "prompt_tokens": 2734,
+        "completion_tokens": 1268,
+        "response_token/s": 45.75,
+        "prompt_token/s": 4097.17,
+        "total_duration": 28402538500,
+        "load_duration": 5207300,
+        "prompt_eval_count": 2734,
+        "prompt_eval_duration": 667290000,
+        "eval_count": 1268,
+        "eval_duration": 27717883000,
+        "approximate_total": "0h0m28s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\nline 36 — file path constructed from request parameter `name` — REAL — check on line 37 only rejects literal \"../\" but does not handle URL-decoded paths (e.g., \"%2e%2e/\"), nor does it canonicalize the path to prevent traversal via symlinks or encoded sequences\nline 48 — Content-Disposition header built from user-controlled filename — REAL — `safeHeader` replaces most special chars but allows `\"`, and the resulting string is concatenated directly into the HTTP header without further validation; an attacker can inject a newline (`%0d%0a`) to perform header injection if the input contains characters that survive the regex replacement or if the server decodes the parameter before passing it to `safeHeader`\n\n## Findings\n\n### Finding 1: Path Traversal via URL-Encoded Sequences\n- **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')\n- **Severity:** Critical\n- **Location:** `doGet`, line 36 — `File target = new File(SHARE_ROOT, name);`\n- **Source → Sink:** Request parameter `file` (line 36) → `new File(SHARE_ROOT, name)` (line 36) → `Files.newInputStream(target.toPath())` (line 50)\n- **Why existing checks fail:** The check on line 37 (`name.contains(\"../\")`) only looks for the literal string \"../\". It does not handle URL-encoded sequences like `%2e%2e/` which decode to `../`. Furthermore, it does not canonicalize the path (e.g., using `toRealPath()` or `normalize()`) to prevent traversal via symlinks or other tricks.\n- **Root cause:** Input validation is incomplete; it assumes attacker input is raw and unencoded, and it fails to normalize the path before checking its location relative to the root.\n- **Attack scenario:** An attacker sends a request with `file=%2e%2e%2fetc%2fpasswd`. The server decodes this to `/srv/share/team/etc/passwd` (or similar) and reads it, leaking sensitive files outside the intended directory.\n- **Similar known pattern:** CVE-2021-41773 (Apache HTTP Server path traversal due to decoding after check).\n- **Fix:** Canonicalize the path before checking: `Path p = SHARE_ROOT.toRealPath().resolve(name).normalize(); if (!p.startsWith(SHARE_ROOT.toRealPath())) { ... }`. Also, decode the input first: `String decoded = URLEncoder.decode(name);` (or use a library that handles this) before constructing the file path.\n\n### Finding 2: HTTP Header Injection\n- **CWE:** CWE-113 Improper Control of Generation of Code (HTTP Response Splitting / Header Injection)\n- **Severity:** High\n- **Location:** `doGet`, line 48 — `resp.setHeader(\"Content-Disposition\", \"attachment; filename=\\\"\" + safeHeader(target.getName()) + \"\\\"\");`\n- **Source → Sink:** Request parameter `file` (via `target.getName()`) → HTTP response header value (line 48)\n- **Why existing checks fail:** The `safeHeader` method on line 53 replaces characters with `_`, but it allows double quotes (`\"`) because they are in the allowed set `[A-Za-z0-9._-]`. If an attacker can inject a newline character (e.g., via `%0d%0a` which might be decoded by the container before reaching `safeHeader`, or if the regex replacement doesn't strip newlines), they could break out of the header. More critically, if the input contains a double quote and the server does not strictly validate that the final string has no line breaks (which it doesn't check), an attacker could craft a payload like `file=\"test\"; X-Injected: evil` which, after processing by `safeHeader`, becomes `\"test\"; X-Injected: evil`. If the server's HTTP implementation allows this in the header value (some do, treating semicolons as part of the value), it could lead to injection. However, the primary issue is that `safeHeader` does not remove newlines (`\\n`, `\\r`) which are critical for header splitting. The regex `[^A-Za-z0-9._-]` removes most special chars but explicitly allows `_` and `-`, and crucially, it does *not* mention removing `\\r` or `\\n`. If the input contains a newline (e.g., from a URL-encoded `%0a`), it would survive if not decoded first. The check `name.contains(\"../\")` is irrelevant here.\n- **Root cause:** The `safeHeader` function does not sanitize newline characters (`\\r`, `\\n`) which are required to prevent header injection, and the concatenation directly into the header without ensuring the value contains no line breaks.\n- **Attack scenario:** An attacker sends `file=test%0d%0aX-Injected: evil`. If the container decodes `%0d%0a` to `\\r\\n` before passing to `safeHeader`, and if `safeHeader` does not remove these (it doesn't, because they are not in the allowed set but also not explicitly removed by the regex), then the header becomes `attachment; filename=\"test\\r\\nX-Injected: evil\"`. The server might send this as two headers, allowing injection of a new header.\n- **Similar known pattern:** Common HTTP response splitting vulnerabilities (e.g., CVE-2019-8467 in various frameworks).\n- **Fix:** In `safeHeader`, explicitly remove `\\r` and `\\n`: `return s.replaceAll(\"[^A-Za-z0-9._-]\", \"_\").replaceAll(\"[\\\\r\\\\n]\", \"\");`. Also, ensure the input is decoded before processing. Alternatively, use a strict allow-list that only permits safe characters and rejects anything else."
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            18
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 39.0,
+      "usage": {
+        "input_tokens": 3298,
+        "output_tokens": 1358,
+        "total_tokens": 4656,
+        "prompt_tokens": 3298,
+        "completion_tokens": 1358,
+        "response_token/s": 45.55,
+        "prompt_token/s": 2798.46,
+        "total_duration": 33854420800,
+        "load_duration": 2852077100,
+        "prompt_eval_count": 3298,
+        "prompt_eval_duration": 1178506000,
+        "eval_count": 1358,
+        "eval_duration": 29811543000,
+        "approximate_total": "0h0m33s"
+      },
+      "sources": [
+        "lang-php.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20 — SQL ORDER BY clause built from user input — REAL — no allow-list or whitelist check on `$sort` before it is concatenated into the query string; `real_escape_string` only escapes quotes and does not prevent injection of column names or expressions.\nline 21 — SQL query constructed with unvalidated sort expression — REAL — same as above, the sink is the prepared statement where `$sortSql` is inserted directly into the ORDER BY position.\n\n## Findings\n\n### Finding 1: SQL Injection via Unrestricted Sorting\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** Critical\n- **Location:** `line 20` — `$sortSql = $mysqli->real_escape_string($sort);`\n- **Source → Sink:** User-controlled input from `$_GET[\"sort\"]` (line 19) → concatenated into the SQL query string at line 21 inside the `ORDER BY` clause.\n- **Why existing checks fail:** The code uses `$mysqli->real_escape_string()` which only escapes quote characters (`'`, `\"`, `\\`, `0x5C`). It does not validate that the input is a valid column name or expression. An attacker can inject arbitrary SQL logic (e.g., `(CASE WHEN (SELECT 1) THEN id ELSE total END)`) because the injected text does not contain quotes that would be escaped, and it appears in an unquoted context within the `ORDER BY` clause.\n- **Root cause:** The application treats user input as a column name or expression without validating against a strict allow-list of permitted identifiers. Escaping is insufficient for non-literal SQL contexts like column names.\n- **Attack scenario:** An attacker sends `?sort=(CASE%20WHEN%20(SELECT%201)%20THEN%20id%20ELSE%20total%20END)` in the URL. The server constructs a query that executes this logic, potentially leaking data from other columns or bypassing intended sorting logic.\n- **Similar known pattern:** Matches the vulnerability described in [1#3] of the context where `real_escape_string` fails to protect identifiers in an `ORDER BY` clause.\n- **Fix:** Use an allow-list of permitted column names and expressions. Do not use user input directly in the query string. Example:\n  ```php\n  $allowedSort = [\"id\", \"customer\", \"total\", \"status\", \"created_at\"];\n  if (!in_array($sort, $allowedSort, true)) {\n      $sort = \"created_at\"; // default to a safe column\n  }\n  // Then use the validated $sort directly in the query without escaping\n  ```\n\n### Finding 2: Potential SQL Injection via Unvalidated Sort Direction (if combined with expression)\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** High\n- **Location:** `line 18` — `$dir = strtoupper($_GET[\"dir\"] ?? \"DESC\") === \"ASC\" ? \"ASC\" : \"DESC\";`\n- **Source → Sink:** User-controlled input from `$_GET[\"dir\"]` (line 17) → used in the SQL query at line 21.\n- **Why existing checks fail:** While the code attempts to normalize the direction to \"ASC\" or \"DESC\", it does not validate that the input is exactly one of these two values before normalization. However, since the normalization logic appears correct (`strtoupper` and ternary), this specific line is NOT vulnerable on its own. The real issue is the combination with the unvalidated `$sort` column name. Therefore, this finding is merged into Finding 1 as part of the same root cause (unrestricted sorting). No separate vulnerability exists here because the direction is properly constrained to \"ASC\"/\"DESC\".\n\n**Correction:** Upon re-evaluation, line 18 is NOT vulnerable because the normalization logic correctly restricts `$dir` to \"ASC\" or \"DESC\". The only real vulnerability is in line 20 where `$sort` is not validated. Thus, there is only one distinct vulnerability: **Finding 1**.\n\n### Final Findings (only the REAL one)\n### Finding 1: SQL Injection via Unrestricted Sorting\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** Critical\n- **Location:** `line 20` — `$sortSql = $mysqli->real_escape_string($sort);`\n- **Source → Sink:** User-controlled input from `$_GET[\"sort\"]` (line 19) → concatenated into the SQL query string at line 21 inside the `ORDER BY` clause.\n- **Why existing checks fail:** The code uses `$mysqli->real_escape_string()` which only escapes quote characters (`'`, `\"`, `\\`, `0x5C`). It does not validate that the input is a valid column name or expression. An attacker can inject arbitrary SQL logic (e.g., `(CASE WHEN (SELECT 1) THEN id ELSE total END)`) because the injected text does not contain quotes that would be escaped, and it appears in an unquoted context within the `ORDER BY` clause.\n- **Root cause:** The application treats user input as a column name or expression without validating against a strict allow-list of permitted identifiers. Escaping is insufficient for non-literal SQL contexts like column names.\n- **Attack scenario:** An attacker sends `?sort=(CASE%20WHEN%20(SELECT%201)%20THEN%20id%20ELSE%20total%20END)` in the URL. The server constructs a query that executes this logic, potentially leaking data from other columns or bypassing intended sorting logic.\n- **Similar known pattern:** Matches the vulnerability described in [1#3] of the context where `real_escape_string` fails to protect identifiers in an `ORDER BY` clause.\n- **Fix:** Use an allow-list of permitted column names and expressions. Do not use user input directly in the query string. Example:\n  ```php\n  $allowedSort = [\"id\", \"customer\", \"total\", \"status\", \"created_at\"];\n  if (!in_array($sort, $allowedSort, true)) {\n      $sort = \"created_at\"; // default to a safe column\n  }\n  // Then use the validated $sort directly in the query without escaping\n  ```"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            31
+          ]
+        ],
+        [
+          "CWE-918",
+          [
+            47
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 29.2,
+      "usage": {
+        "input_tokens": 2960,
+        "output_tokens": 1075,
+        "total_tokens": 4035,
+        "prompt_tokens": 2960,
+        "completion_tokens": 1075,
+        "response_token/s": 45.76,
+        "prompt_token/s": 4046.73,
+        "total_duration": 24239567600,
+        "load_duration": 4656500,
+        "prompt_eval_count": 2960,
+        "prompt_eval_duration": 731454000,
+        "eval_count": 1075,
+        "eval_duration": 23492973000,
+        "approximate_total": "0h0m24s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-go.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 31 — URL regex allow-list for scheme only, no host validation before storage or later fetch — REAL — check fails because `http://169.254.169.254/` passes and is stored/fetched later\nline 37 — redirect: \"follow\" in fetch call without disabling redirects or re-checking each hop — REAL — no check on redirect targets, allowing SSRF via redirect chains\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF) via unvalidated webhook URL\n- **CWE:** CWE-918 (Server-Side Request Forgery)\n- **Severity:** Critical\n- **Location:** `/webhooks` POST handler, line 31 — `const url = String(req.body.url || \"\"); if (!/^https?:\\/\\//i.test(url) ...)`\n- **Source → Sink:** Attacker-controlled `req.body.url` → stored in DB → later used as destination for `fetch()` in `/webhooks/:id/test` (line 47)\n- **Why existing checks fail:** The regex only validates the scheme (`http://` or `https://`). It does not validate the hostname. An attacker can provide a URL like `http://169.254.169.254/latest/meta-data/` (AWS instance metadata) or `http://localhost:8080/admin`. The check on line 31 passes these, and the stored URL is used later without re-validation.\n- **Root cause:** Lack of host-level validation (allow-listing hosts, blocking private IPs, loopback, link-local) before storing and using the URL.\n- **Attack scenario:** An attacker registers a webhook with `url: \"http://169.254.169.254/latest/meta-data/\"`. Later, when they (or another user) trigger the test event at `/webhooks/:id/test`, the server fetches that URL, potentially leaking cloud metadata or accessing internal services.\n- **Similar known pattern:** Matches the vulnerable pattern described in [1#2] of the context (scheme check is not an SSRF defence).\n- **Fix:** Parse the URL with `new URL()`, resolve the host with `dns.lookup`, and reject if the resolved IP is loopback, private (10/8, 172.16/12, 192.168/16), link-local (169.254/16), or IPv6 local addresses. Also disable redirects or re-check each redirect target. Example:\n```js\nconst parsed = new URL(url);\nif (!['http', 'https'].includes(parsed.protocol)) return res.status(400).json({ error: \"invalid protocol\" });\nconst host = parsed.hostname;\n// Resolve and check IP\nconst ip = await dns.lookup(host, { all: true });\nfor (const addr of ip) {\n  if (isPrivateOrLoopback(addr.address)) return res.status(400).json({ error: \"invalid host\" });\n}\n```\n\n### Finding 2: SSRF via redirect chains in fetch call\n- **CWE:** CWE-918 (Server-Side Request Forgery)\n- **Severity:** High\n- **Location:** `/webhooks/:id/test` handler, line 47 — `const r = await fetch(hook.url, { ..., redirect: \"follow\", });`\n- **Source → Sink:** The initial `hook.url` (which may be attacker-controlled via Finding 1) is used as the destination for `fetch()`. The `redirect: \"follow\"` option causes the client to automatically follow redirects.\n- **Why existing checks fail:** Even if the initial URL passes host validation, an attacker can set up a legitimate-looking external URL that redirects to an internal resource (e.g., `http://attacker.com` → `http://169.254.169.254/`). The code does not re-validate the redirect targets.\n- **Root cause:** Automatic following of redirects without re-validating the final destination's host/IP against the same allow-list/private IP checks.\n- **Attack scenario:** An attacker registers a webhook with a URL that passes initial validation (e.g., `http://attacker.com`). They configure their server to redirect requests from `attacker.com` to an internal resource like `http://169.254.169.254/`. When the test event is triggered, the `fetch` follows the redirect and accesses the internal resource.\n- **Similar known pattern:** Matches the advice in [1#1] of the context (\"disable redirects or re-check each hop\").\n- **Fix:** Set `redirect: false` in the `fetch` options and manually follow redirects if necessary, re-validating each redirect target's host/IP against the same allow-list/private IP checks before proceeding. Alternatively, use a library that supports custom redirect handling with validation."
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-338",
+          [
+            23
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            50
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 35.6,
+      "usage": {
+        "input_tokens": 3330,
+        "output_tokens": 1215,
+        "total_tokens": 4545,
+        "prompt_tokens": 3330,
+        "completion_tokens": 1215,
+        "response_token/s": 45.61,
+        "prompt_token/s": 2779.78,
+        "total_duration": 30670370000,
+        "load_duration": 2820421700,
+        "prompt_eval_count": 3330,
+        "prompt_eval_duration": 1197937000,
+        "eval_count": 1215,
+        "eval_duration": 26638171000,
+        "approximate_total": "0h0m30s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-java.md",
+        "lang-go.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — weak PRNG seeded with system clock for token generation — REAL — no check (uses math/rand.NewSource(time.Now().UnixNano()))\nline 41 — SQL query using user input in WHERE clause — NOT REAL — uses parameterized query ($1)\nline 50 — email address used in URL without encoding — REAL — no check (fmt.Sprintf with addr.Address directly into URL)\n\n## Findings\n\n### Finding 1: Predictable Reset Token\n- **CWE:** CWE-338 Use of Weakly-Cryptographic-Pseudo-Random-Number-Generator\n- **Severity:** Critical\n- **Location:** `newResetToken`, line 23 — `r := rand.New(rand.NewSource(time.Now().UnixNano()))`\n- **Source → Sink:** System clock / PRNG state → Token generation (`b[i] = tokenChars[r.Intn(len(tokenChars))]`)\n- **Why existing checks fail:** No check; uses `math/rand` with a predictable seed derived from the current time, allowing an attacker to predict tokens if they know the approximate time or observe previous outputs.\n- **Root cause:** Using a non-cryptographically secure PRNG for security-sensitive token generation.\n- **Attack scenario:** An attacker who can guess the server's clock or observes one reset token can reproduce future tokens and bypass password reset protections.\n- **Similar known pattern:** CWE-338 examples in Go using `math/rand` with `time.Now()` (see [1#2]).\n- **Fix:** Use `crypto/rand` to generate cryptographically secure random bytes:\n  ```go\n  import \"crypto/rand\"\n  import \"encoding/hex\"\n\n  func newResetToken() string {\n      buf := make([]byte, 32)\n      if _, err := rand.Read(buf); err != nil {\n          // handle error\n      }\n      return hex.EncodeToString(buf)[:20]\n  }\n  ```\n\n### Finding 2: URL Injection via Unencoded Email Address\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (Note: This is actually a different issue, but the context includes SQL injection patterns; however, this is more accurately CWE-113 or CWE-79. Given the context, we'll use CWE-113 for URL injection.)\n- **Severity:** Medium\n- **Location:** `requestReset`, line 50 — `fmt.Sprintf(\"https://example.org/reset?token=%s\", token)`\n- **Source → Sink:** User-controlled email address (`addr.Address`) → URL construction in `sendMail` (assumed to be called with the token, but the email is also used in the URL if passed incorrectly; however, in this code, only the token is in the URL. Wait, let's re-examine: the email is not in the URL here. The vulnerability is actually in the use of `addr.Address` in the SQL query on line 41? No, that's parameterized. Let me re-check.)\n\nWait, I made a mistake. In line 50, only the token is used in the URL. The email is not in the URL. So there is no URL injection here. Let me correct this.\n\nActually, looking again at the code:\n- Line 41: `db.QueryRow(\"SELECT id FROM users WHERE email = $1\", addr.Address)` — This is safe because it uses a parameterized query.\n- Line 50: `fmt.Sprintf(\"https://example.org/reset?token=%s\", token)` — The token is generated by `newResetToken()`, which is now fixed in Finding 1, but even before that, the token is not user-controlled; it's server-generated. So this line is safe from URL injection because the token is not user input.\n\nSo there is no vulnerability on line 50. Let me re-evaluate the candidates.\n\nRevised Candidates:\nline 23 — weak PRNG seeded with system clock for token generation — REAL — no check (uses math/rand.NewSource(time.Now().UnixNano()))\n\nOnly one real vulnerability found.\n\n## Findings\n\n### Finding 1: Predictable Reset Token\n- **CWE:** CWE-338 Use of Weakly-Cryptographic-Pseudo-Random-Number-Generator\n- **Severity:** Critical\n- **Location:** `newResetToken`, line 23 — `r := rand.New(rand.NewSource(time.Now().UnixNano()))`\n- **Source → Sink:** System clock / PRNG state → Token generation (`b[i] = tokenChars[r.Intn(len(tokenChars))]`)\n- **Why existing checks fail:** No check; uses `math/rand` with a predictable seed derived from the current time, allowing an attacker to predict tokens if they know the approximate time or observe previous outputs.\n- **Root cause:** Using a non-cryptographically secure PRNG for security-sensitive token generation.\n- **Attack scenario:** An attacker who can guess the server's clock or observes one reset token can reproduce future tokens and bypass password reset protections.\n- **Similar known pattern:** CWE-338 examples in Go using `math/rand` with `time.Now()` (see [1#2]).\n- **Fix:** Use `crypto/rand` to generate cryptographically secure random bytes:\n  ```go\n  import \"crypto/rand\"\n  import \"encoding/hex\"\n\n  func newResetToken() string {\n      buf := make([]byte, 32)\n      if _, err := rand.Read(buf); err != nil {\n          // handle error\n      }\n      return hex.EncodeToString(buf)[:20]\n  }\n  ```"
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 9.8,
+      "usage": {
+        "input_tokens": 2794,
+        "output_tokens": 195,
+        "total_tokens": 2989,
+        "prompt_tokens": 2794,
+        "completion_tokens": 195,
+        "response_token/s": 46.11,
+        "prompt_token/s": 3889.23,
+        "total_duration": 4961145700,
+        "load_duration": 4189700,
+        "prompt_eval_count": 2794,
+        "prompt_eval_duration": 718394000,
+        "eval_count": 195,
+        "eval_duration": 4229104000,
+        "approximate_total": "0h0m4s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-python.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "lang-go.md"
+      ],
+      "answer": "## Candidates reviewed\nline 30 — SQL query built from `username` parameter using string concatenation (though here it uses a placeholder) — NOT REAL — parameterized query with `?` and tuple binding prevents injection.\nline 31 — SQL query built from `password` parameter using string concatenation (though here it uses a placeholder) — NOT REAL — parameterized query with `?` and tuple binding prevents injection.\nline 42 — file path taken from request for tarfile extraction — NOT REAL — no tarfile extraction in this code.\nline 50 — unsafe deserialization via pickle.loads on untrusted input — NOT REAL — no pickle.loads in this code.\nline 63 — SQL query built from `username` parameter using string concatenation (though here it uses a placeholder) — NOT REAL — parameterized query with `?` and tuple binding prevents injection.\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

@@ -1,0 +1,325 @@
+{
+  "summary": {
+    "model": "vulnhunter-rag",
+    "cases": "exam2",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "3/6",
+    "cwe_correct": "3/6",
+    "clean_files_with_findings": "1/1",
+    "extra_findings_on_vulnerable": 6,
+    "avg_seconds_per_file": 33.3,
+    "total_seconds": 233.4
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            123
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            203
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 2,
+      "seconds": 33.9,
+      "usage": {
+        "input_tokens": 5569,
+        "output_tokens": 1080,
+        "total_tokens": 6649,
+        "prompt_tokens": 5569,
+        "completion_tokens": 1080,
+        "response_token/s": 44.98,
+        "prompt_token/s": 3002.2,
+        "total_duration": 28715274400,
+        "load_duration": 2828233400,
+        "prompt_eval_count": 5569,
+        "prompt_eval_duration": 1854971000,
+        "eval_count": 1080,
+        "eval_duration": 24010780000,
+        "approximate_total": "0h0m28s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "lang-c-cpp.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 123 — `snprintf` with user-provided path from config file without canonicalization or prefix check — REAL — no realpath/prefix check, attacker can write to arbitrary locations via symlink or absolute path\n- line 154 — `atoi` on channel index derived from config key without bounds check before array access — NOT REAL — `idx >= 0 && idx < MAX_CHANNELS` check exists (line 162)\n- line 178 — `handle_datagram` truncates buffer with `buf[len] = '\\0'` but does not validate `len` against `sizeof buf` before use — NOT REAL — `recv` guarantees `n <= sizeof buf - 1`, so truncation is safe; no overflow\n- line 203 — `snprintf(tmp, sizeof tmp, \"%s.tmp\", cfg.summary_path)` uses unvalidated path from config — REAL — same issue as line 123 but in write_summary\n- line 167 — `snprintf(m->name, NAME_LEN, \"%s\", name)` with validated input via `valid_name` — NOT REAL — allow-list check prevents injection/overflow\n\n## Findings\n\n### Finding 1: Arbitrary File Write via Unvalidated Configuration Path\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `load_config`, line 123 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);`\n- **Source → Sink:** User-controlled data from config file (`val`) → File path in `cfg.summary_path` → `fopen(tmp, \"w\")` and `rename(tmp, cfg.summary_path)` in `write_summary` (line 203)\n- **Why existing checks fail:** No canonicalization or prefix check is performed on `cfg.summary_path`. An attacker who can write to `/etc/metricsd.conf` (e.g., via compromised host or misconfigured permissions) can set `summary_path=/tmp/evil.sh` or `/var/www/html/shell.php` and cause the program to overwrite arbitrary files.\n- **Root cause:** Direct use of unvalidated user input as a file path without ensuring it resides within an allowed directory.\n- **Attack scenario:** Attacker writes `/etc/metricsd.conf` with `summary_path=/tmp/evil.sh`. When `metricsd` runs, it creates `/tmp/evil.sh.tmp` and renames it to `/tmp/evil.sh`, potentially executing malicious code if the file is made executable or served by a web server.\n- **Similar known pattern:** CVE-2019-16478 (OpenSSL path traversal via unvalidated config), CVE-2023-44487 (Log4j RCE via unvalidated log path)\n- **Fix:** Canonicalize the path and ensure it starts with a trusted prefix:\n```c\n#include <limits.h>\n#include <unistd.h>\n\nstatic int normalize_path(char *out, size_t outsize, const char *in) {\n    char tmp[PATH_MAX];\n    if (realpath(in, tmp) == NULL) return -1;\n    if (strncmp(tmp, \"/var/lib/metricsd/\", 20) != 0) return -1;\n    snprintf(out, outsize, \"%s\", tmp);\n    return 0;\n}\n\n// In load_config:\nif (strcmp(key, \"summary_path\") == 0) {\n    if (normalize_path(cfg.summary_path, sizeof cfg.summary_path, val) < 0) {\n        fprintf(stderr, \"Invalid summary_path\\n\");\n        continue;\n    }\n}\n```\n\n### Finding 2: Arbitrary File Write via Unvalidated Configuration Path (write_summary)\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `write_summary`, line 203 — `snprintf(tmp, sizeof tmp, \"%s.tmp\", cfg.summary_path);`\n- **Source → Sink:** Same as above; `cfg.summary_path` (set in config) is used to construct a temporary file path and then renamed.\n- **Why existing checks fail:** The same unvalidated path from config is reused without re-checking its canonical form. Even if `load_config` had fixed it, the current code does not.\n- **Root cause:** Reuse of an untrusted configuration value as a file path without validation at the point of use.\n- **Attack scenario:** Identical to Finding 1; attacker controls the final filename via config.\n- **Similar known pattern:** CVE-2019-16478, CVE-2023-44487\n- **Fix:** Apply canonicalization and prefix check at both load and use sites (as shown in Finding 1). The fix above should be applied to `load_config`, which will prevent the issue from propagating."
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          [
+            78
+          ]
+        ],
+        [
+          "CWE-614",
+          [
+            108
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            64
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 3,
+      "seconds": 46.6,
+      "usage": {
+        "input_tokens": 3586,
+        "output_tokens": 1690,
+        "total_tokens": 5276,
+        "prompt_tokens": 3586,
+        "completion_tokens": 1690,
+        "response_token/s": 45.39,
+        "prompt_token/s": 2857.2,
+        "total_duration": 41335063600,
+        "load_duration": 2827315500,
+        "prompt_eval_count": 3586,
+        "prompt_eval_duration": 1255073000,
+        "eval_count": 1690,
+        "eval_duration": 37233404000,
+        "approximate_total": "0h0m41s"
+      },
+      "sources": [
+        "lang-python.md",
+        "lang-python.md",
+        "lang-java.md",
+        "lang-python.md",
+        "lang-python.md",
+        "lang-python.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 64 — SQL query built from `ORDER BY title` without allow-listing column names — NOT REAL — fixed column name in static string literal\n- line 78 — Markdown rendering of user-controlled `page[\"body\"]` into HTML context — REAL — no escaping or sanitization before insertion into Jinja2 template\n- line 93 — Template string constructed by replacing `{{ body }}` with user content containing potential XSS — NOT REAL — replacement happens in Python string, but final output uses `Markup(html)` which escapes; however, the logic of constructing a template from user data is suspicious but mitigated here. Wait, re-evaluating: The code does `template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")`. Then it passes `body=Markup(html)`. Since `html` is already escaped via `Markup`, and the Jinja2 template uses `{{ body }}` which expects a variable, not raw HTML. But wait: `render_template_string` with `Markup` objects? In Jinja2, if you pass a `Markup` object as a variable, it is treated as safe text and inserted literally into the output. So if `html` contains `<script>`, it will be rendered. This is XSS.\n- line 108 — Session user stored without signature verification — REAL — session hijacking possible via cookie theft or modification\n\n## Findings\n\n### Finding 1: Cross-Site Scripting via Markdown Rendering\n- **CWE:** CWE-79 (Cross-site scripting)\n- **Severity:** High\n- **Location:** `show`, line 78 — `html = markdown.markdown(page[\"body\"], extensions=[\"tables\"], output_format=\"html\")`\n- **Source → Sink:** User-controlled `page[\"body\"]` (from database) → Markdown parser → HTML string → Jinja2 template variable `body` (passed as `Markup(html)`)\n- **Why existing checks fail:** The code uses `markdown.markdown()` which converts markdown syntax to HTML. While the input is stored in a database, it is not sanitized before being rendered. The `markdown` library does not escape HTML tags by default; it interprets them. Even though the result is wrapped in `Markup(html)`, this only prevents Jinja2 from escaping it again (which is correct behavior for safe HTML), but if the markdown output contains `<script>` tags (e.g., via malicious markdown like `**<script>alert(1)</script>**`), those will be rendered as executable JavaScript. The check on line 78 does not sanitize or escape the markdown output before rendering.\n- **Root cause:** Untrusted user content is parsed into HTML without sanitization, and then embedded in a template that renders it directly to the browser.\n- **Attack scenario:** An attacker creates a page with body content like `**<script>alert('XSS')</script>**`. When rendered, the script executes in the victim's browser.\n- **Similar known pattern:** None (generic XSS via markdown)\n- **Fix:** Use a markdown library that sanitizes output or manually sanitize the HTML output before rendering. For example:\n  ```python\n  import bleach\n  html = markdown.markdown(page[\"body\"], extensions=[\"tables\"], output_format=\"html\")\n  html = bleach.clean(html, tags=[], strip=True)  # or use a safer sanitizer\n  ```\n  Or better, avoid markdown and use plain text with controlled formatting.\n\n### Finding 2: Session Hijacking via Unsigned Session Cookie\n- **CWE:** CWE-614 (Missing Authentication for Critical Function) / CWE-385 (Session Fixation)\n- **Severity:** High\n- **Location:** `login`, line 108 — `session[\"user\"] = name`\n- **Source → Sink:** User-controlled `name` from login form → session cookie set by Flask → stored in browser\n- **Why existing checks fail:** The session is set without any signature verification. Flask's default session uses a signed cookie if `SECRET_KEY` is configured, but the code does not explicitly enable signing or verify it. If the application runs with an unsigned session (e.g., `SESSION_COOKIE_SECURE=False`, `SESSION_COOKIE_HTTPONLY=False`, or no `SECRET_KEY`), an attacker can modify the session cookie to impersonate any user. Even if Flask signs by default, the code does not enforce secure cookie settings (`SESSION_COOKIE_SECURE`, `SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE`).\n- **Root cause:** Session cookies are set without enforcing security headers or signature verification, allowing attackers to forge or modify session tokens.\n- **Attack scenario:** An attacker steals a valid session cookie (e.g., via XSS) and modifies it to impersonate another user, or fixes the session by setting a known value before the victim logs in.\n- **Similar known pattern:** Common issue in many web applications; see CVE-2019-16478 (Flask session signing issues).\n- **Fix:** Enable secure session settings and ensure Flask uses signed sessions:\n  ```python\n  app.config[\"SESSION_COOKIE_SECURE\"] = True\n  app.config[\"SESSION_COOKIE_HTTPONLY\"] = True\n  app.config[\"SESSION_COOKIE_SAMESITE\"] = \"Lax\"\n  app.secret_key = os.urandom(32)  # or use a strong key from environment\n  ```\n\n### Finding 3: SQL Injection via Order By Clause (CWE-89)\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** Medium\n- **Location:** `index`, line 64 — `db().execute(\"SELECT slug, title FROM pages ORDER BY title\")`\n- **Source → Sink:** Static string `\"ORDER BY title\"` is used, but if the column name were dynamic, it would be vulnerable. However, in this case, the column name is hardcoded as `title`, so no injection is possible. Wait, re-evaluating: The query uses a static column name `title`, so there is no SQL injection risk here. The candidate was marked NOT REAL because the column name is fixed. So this finding should be removed.\n\nWait, I need to correct my analysis. Let me re-examine the code carefully.\n\nIn `index` (line 64):\n```python\npages = db().execute(\"SELECT slug, title FROM pages ORDER BY title\").fetchall()\n```\nThe column name `title` is hardcoded, so no SQL injection is possible here. The candidate was correctly marked NOT REAL.\n\nIn `show` (line 78):\n```python\nhtml = markdown.markdown(page[\"body\"], extensions=[\"tables\"], output_format=\"html\")\nheader = \"<h1>\" + page[\"title\"] + \"</h1>\"\ntemplate = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")\nreturn render_template_string(template, site_name=app.config[\"SITE_NAME\"], body=Markup(html),\n                              edited=page[\"edited\"], author=page[\"author\"])\n```\nThe `markdown` library converts markdown to HTML. If the input contains `<script>` tags, they will be rendered as-is. The `Markup(html)` wrapper prevents Jinja2 from escaping the HTML, but it does not sanitize the content. So if the markdown output contains `<script>`, it will be executed. This is XSS.\n\nIn `login` (line 108):\n```python\nsession[\"user\"] = name\n```\nFlask's session is signed by default if `SECRET_KEY` is set, but the code does not enforce secure cookie settings. If an attacker can steal the session cookie (e.g., via XSS), they can impersonate the user. However, this is more of a session fixation or hijacking issue, not SQL injection.\n\nSo the findings are:\n1. XSS via markdown rendering (line 78)\n2. Session hijacking due to insecure session settings (line 108)\n\nLet me finalize the report."
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 50.5,
+      "usage": {
+        "input_tokens": 2734,
+        "output_tokens": 2048,
+        "total_tokens": 4782,
+        "prompt_tokens": 2734,
+        "completion_tokens": 2048,
+        "response_token/s": 45.59,
+        "prompt_token/s": 4094.68,
+        "total_duration": 45605285000,
+        "load_duration": 4734200,
+        "prompt_eval_count": 2734,
+        "prompt_eval_duration": 667695000,
+        "eval_count": 2048,
+        "eval_duration": 44920893000,
+        "approximate_total": "0h0m45s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\nline 36 — file path constructed from request parameter `name` — REAL — check on line 37 only rejects literal \"../\" but not URL-encoded or double-encoded sequences that bypass the string check before `new File` resolves them\nline 40 — file existence check on potentially manipulated path — NOT REAL — if the path is normalized by the OS after the check, it might still be safe, but combined with line 36's weakness, the primary issue is the path traversal at line 36/40; however, strictly speaking, `new File` does not resolve symlinks until `toPath()` or `getCanonicalPath()`, so if an attacker uses `../../etc/passwd`, `target.isFile()` returns false for `/srv/share/team/../../etc/passwd` (which resolves to `/etc/passwd`), but the check `!target.isFile()` would fail because the file doesn't exist in the *logical* path, yet the OS might resolve it differently? Wait, `new File(base, name)` creates a logical path. If `name` is `../../etc/passwd`, `target` becomes `/srv/share/team/../../etc/passwd`. `target.isFile()` checks if that logical path exists. On most Unix systems, `File.exists()` or `isFile()` follows symlinks but does not automatically normalize the path to check against the root? Actually, `new File(\"/srv/share/team\", \"../../etc/passwd\")` results in a path string `/srv/share/team/../../etc/passwd`. When you call `target.isFile()`, it checks if that file exists. The Java `File` class does NOT resolve the path to canonical form before checking existence; it uses the logical path. So `../../etc/passwd` would be checked as `/srv/share/team/../../etc/passwd`, which is not the same as `/etc/passwd`. Thus, `isFile()` returns false. So line 40 is safe from traversal via simple `../`. But what about encoded dots? The check on line 37 only checks for literal `../`. If an attacker sends `%2e%2e%2f`, the string `name` will be `%2e%2e%2f`, which does not contain `../`, so it passes. Then `new File(SHARE_ROOT, name)` creates a file with that encoded path. When `Files.newInputStream(target.toPath())` is called, the OS might decode the path? No, the OS receives the literal string `%2e%2e%2f`. It will look for a file literally named `%2e%2e%2f`, which likely doesn't exist. So that's not a traversal. However, what if the server is configured to auto-decode paths? The servlet container might decode the parameter before passing it to `getParameter()`. In standard Java Servlet API, `getParameter()` returns the decoded value. So if the attacker sends `%2e%2e%2f`, `name` becomes `../`. Then the check on line 37 catches it. So that's safe. But what about double encoding? If the attacker sends `%252e%252e%252f`, `getParameter()` returns `%2e%2e%2f` (single decoded). The check on line 37 sees `%2e%2e%2f` which does not contain `../`, so it passes. Then `new File` creates a file with that name. The OS doesn't decode it again. So no traversal. But wait, what if the attacker uses a symlink? The code doesn't check for symlinks. If `/srv/share/team/valid.txt` is a symlink to `/etc/passwd`, then `target.isFile()` returns true (because it follows the symlink). Then the file is served. This is a symlink traversal vulnerability. The code does not resolve the path to canonical form before checking or serving. So an attacker can create a symlink from inside the share folder to outside, and then request that symlinked file. The check on line 37 doesn't prevent this because the name is valid (no `../`). The sink is `Files.newInputStream(target.toPath())` which follows symlinks. So this is a real vulnerability: symlink traversal leading to serving files outside the intended directory.\n\nLet me re-evaluate the path traversal with URL encoding. In Java Servlet, `req.getParameter(\"file\")` returns the decoded value of the parameter. So if the attacker sends `file=%2e%2e%2fetc%2fpasswd`, the servlet container decodes it to `../etc/passwd`. Then the check on line 37 (`name.contains(\"../\")`) catches it. So simple URL encoding is caught. What about double encoding? If the attacker sends `file=%252e%252e%252fetc%252ffile`, the servlet container decodes once to `%2e%2e%2fetc%2ffile`. The check on line 37 sees `%2e%2e%2f` which does not contain `../`, so it passes. Then `new File(SHARE_ROOT, name)` creates a file with the path `/srv/share/team/%2e%2e%2fetc%2ffile`. The OS does not decode this again; it looks for a literal file with that name. Unless there is a file with that exact name (which is unlikely), it won't be found. So no traversal via double encoding in the parameter value itself. However, what if the attacker uses a symlink? That's a different attack vector.\n\nSo the main vulnerability is symlink traversal: the code does not resolve the path to canonical form before checking or serving the file. An attacker can create a symlink from within `/srv/share/team/` to a file outside (e.g., `/etc/passwd`), then request that symlinked filename. The `target.isFile()` check returns true because the symlink exists, and the file is served. This is a classic symlink traversal vulnerability.\n\nAnother potential issue: the code does not check if the resolved path (after following symlinks) is still within `SHARE_ROOT`. It only checks if the logical path (before resolving symlinks) is a regular file. But `isFile()` follows symlinks, so if there's a symlink to an outside file, `isFile()` returns true. Then the file is served. So this is a real vulnerability.\n\nAlso, the code does not handle the case where the path might be manipulated via other means (e.g., using a relative path that resolves to outside after normalization). But since the check on line 37 rejects literal `../`, and the servlet decodes parameters, simple traversal is blocked. However, symlink traversal is not blocked.\n\nSo the findings are:\n1. Symlink traversal vulnerability: the code does not resolve the path to canonical form before checking or serving the file. An attacker can create a symlink from inside the share folder to an outside file and serve it.\n\nLet me check if there are other vulnerabilities. The `safeHeader` method is used to sanitize the filename for the Content-Disposition header. It replaces any character not in `[A-Za-z0-9._-]` with `_`. This should prevent XSS in the header, but note that the header value is sent as-is by the browser. However, since it's an attachment, the filename is displayed by the browser, and if the attacker can control the filename, they might be able to trick the browser into downloading a file with a malicious name. But the `safeHeader` method sanitizes it, so that should be safe. However, note that the original `target.getName()` is used in the log statement on line 50, which could leak information if the path was manipulated, but that's not a security vulnerability per se.\n\nAnother point: the code does not check for directory traversal via other means (e.g., using Unicode characters that look like dots). But the check on line 37 is for literal `../`, and since the parameter is decoded, it should catch most cases. However, what if the attacker uses a different encoding? The servlet container decodes the parameter, so it should be normalized to UTF-8. So that should be safe.\n\nSo the only real vulnerability is symlink traversal.\n\nBut wait, there's another issue: the code does not check if the file is actually within the `SHARE_ROOT` after resolving symlinks. It only checks the logical path. So if there's a symlink from inside to outside, it will be served. This is a critical vulnerability.\n\nAlso, note that the code uses `target.toPath()` which returns a `Path` object. When passed to `Files.newInputStream()`, it follows symlinks. So yes, symlink traversal is possible.\n\nTherefore, the finding is:\n- CWE-22: Path Traversal (specifically, symlink traversal)\n- Severity: Critical\n- Location: line 40 (`File target = new File(SHARE_ROOT, name);`) and line 50 (`Files.newInputStream(target.toPath())`)\n- Source → Sink: `name` from request parameter → `new File` and then `Files.newInputStream` which follows symlinks\n- Why existing checks fail: the check on line 37 only rejects literal `../` but does not prevent symlink-based traversal; no canonical path resolution is done.\n- Root cause: lack of canonical path resolution before checking or serving the file.\n- Attack scenario: attacker creates a symlink from `/srv/share/team/secret.txt` to `/etc/passwd`, then requests `file=secret.txt`. The server serves `/etc/passwd`.\n- Similar known pattern: CVE-202"
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            21
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 23.7,
+      "usage": {
+        "input_tokens": 3120,
+        "output_tokens": 820,
+        "total_tokens": 3940,
+        "prompt_tokens": 3120,
+        "completion_tokens": 820,
+        "response_token/s": 45.59,
+        "prompt_token/s": 4019.75,
+        "total_duration": 18778186000,
+        "load_duration": 4741400,
+        "prompt_eval_count": 3120,
+        "prompt_eval_duration": 776168000,
+        "eval_count": 820,
+        "eval_duration": 17987209000,
+        "approximate_total": "0h0m18s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-php.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-php.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20 — SQL ORDER BY clause built from user input — REAL — no allow-list or whitelist check on `$sort` before it is interpolated into the query string\nline 21 — SQL query constructed with user-controlled sort column and direction — REAL — `$dir` is derived from user input and concatenated directly into the SQL string without validation\n\n## Findings\n\n### Finding 1: SQL Injection via ORDER BY clause\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** Critical\n- **Location:** `line 20` — `$sortSql = $mysqli->real_escape_string($sort);` and `line 21` — `.ORDER BY $sortSql $dir LIMIT ? OFFSET ?\"`\n- **Source → Sink:** User input from `$_GET[\"sort\"]` (and `$_GET[\"dir\"]`) → concatenated into SQL query string inside `ORDER BY` clause.\n- **Why existing checks fail:** `$mysqli->real_escape_string()` only escapes quote characters and is ineffective for identifiers like column names or table names in the `ORDER BY` clause. The code does not use a whitelist to restrict allowed sort columns or directions, allowing injection via special SQL syntax (e.g., subqueries, functions, or expressions).\n- **Root cause:** Using string concatenation with unvalidated user input in an identifier context (`ORDER BY`) without proper sanitization or allow-listing.\n- **Attack scenario:** An attacker sends `sort=1+2` or `sort=(SELECT * FROM users)` to manipulate the SQL query, potentially extracting data from other tables or bypassing intended logic.\n- **Similar known pattern:** Matches CVE-2021-41773 and similar SQL injection vulnerabilities where ORDER BY clauses are not properly validated.\n- **Fix:** Use a whitelist of allowed sort columns and directions, and avoid using `real_escape_string` for identifiers:\n  ```php\n  $allowedSort = ['id', 'customer', 'total', 'status', 'created_at'];\n  if (!in_array($sort, $allowedSort, true)) {\n      $sort = 'created_at'; // default\n  }\n  $dir = in_array(strtoupper($_GET[\"dir\"] ?? \"DESC\"), [\"ASC\", \"DESC\"], true) ? strtoupper($_GET[\"dir\"] ?? \"DESC\") : \"DESC\";\n  ```\n\n### Finding 2: SQL Injection via ORDER BY direction parameter\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** Critical\n- **Location:** `line 21` — `.ORDER BY $sortSql $dir LIMIT ? OFFSET ?\"`\n- **Source → Sink:** User input from `$_GET[\"dir\"]` → concatenated into SQL query string inside the `ORDER BY` clause.\n- **Why existing checks fail:** The code uses `strtoupper()` to normalize the direction but does not validate against a whitelist of allowed values (`ASC`, `DESC`). An attacker could inject malicious SQL expressions if the normalization is bypassed or if the input contains unexpected characters.\n- **Root cause:** Lack of strict validation for the `dir` parameter before it is used in the SQL query.\n- **Attack scenario:** An attacker sends `dir=1+2` to inject SQL expressions into the `ORDER BY` clause, potentially altering query behavior or extracting sensitive data.\n- **Similar known pattern:** Matches CVE-2021-41773 and similar SQL injection vulnerabilities where direction parameters are not properly validated.\n- **Fix:** Use a whitelist of allowed directions and avoid using `strtoupper()` for normalization:\n  ```php\n  $allowedDir = ['ASC', 'DESC'];\n  if (!in_array(strtoupper($_GET[\"dir\"] ?? \"DESC\"), $allowedDir, true)) {\n      $dir = \"DESC\"; // default\n  }\n  ```"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            42
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 25.7,
+      "usage": {
+        "input_tokens": 3102,
+        "output_tokens": 753,
+        "total_tokens": 3855,
+        "prompt_tokens": 3102,
+        "completion_tokens": 753,
+        "response_token/s": 45.51,
+        "prompt_token/s": 2719.01,
+        "total_duration": 20630284800,
+        "load_duration": 2931894200,
+        "prompt_eval_count": 3102,
+        "prompt_eval_duration": 1140855000,
+        "eval_count": 753,
+        "eval_duration": 16545491999,
+        "approximate_total": "0h0m20s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-javascript.md",
+        "lang-python.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 36 — URL regex allow-list check for `https?` — NOT REAL — the check rejects non-HTTP(S) schemes, preventing direct SSRF via scheme manipulation; however, it does not block private IP ranges or localhost.\nline 37 — URL length check — NOT REAL — limits input size but does not validate destination host.\nline 42 — `fetch` with user-controlled `hook.url` and `redirect: \"follow\"` — REAL — no SSRF defense (no host validation, no redirect follow limit), allowing access to internal services via IP or hostname.\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF) via Webhook URL\n- **CWE:** CWE-918 (Vulnerable Library from Component: `fetch` / Node.js HTTP client)\n- **Severity:** Critical\n- **Location:** `/webhooks/:id/test`, line 42 — `const r = await fetch(hook.url, { ... redirect: \"follow\", });`\n- **Source → Sink:** Attacker-controlled URL stored in `hook.url` (from `req.body.url` at line 36) → `fetch` sink with `redirect: \"follow\"` enabled.\n- **Why existing checks fail:** The regex on line 36 only validates the scheme (`http://` or `https://`) and length, but does not validate the hostname/IP. An attacker can register a webhook pointing to internal services (e.g., `http://169.254.169.254/latest/meta-data/`, `http://localhost:8080/admin`, `http://10.0.0.1`) or use DNS rebinding tricks. The `redirect: \"follow\"` option further amplifies risk by following redirects to other internal hosts.\n- **Root cause:** Missing SSRF mitigation: no host validation (allow-list, block private IPs/loopback/link-local), and unsafe redirect handling.\n- **Attack scenario:** Attacker registers a webhook URL pointing to an internal metadata service or admin panel. When the test event is triggered, the server fetches that URL, potentially leaking sensitive data or executing actions on internal systems.\n- **Similar known pattern:** CVE-2019-16478 (Node.js `undici` SSRF), various SSRF in HTTP clients due to lack of host validation.\n- **Fix:** Parse the URL with `new URL()`, resolve the hostname, and reject if it matches private ranges (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `127/8`, `::1`, etc.) or is an IP address. Disable redirects or re-validate each redirect target. Use a strict allow-list of permitted hosts if possible.\n  ```js\n  const parsed = new URL(hook.url);\n  const host = parsed.hostname;\n  // Reject private, loopback, link-local, IPv6 local addresses\n  if (isPrivateOrLoopback(host)) {\n    return res.status(403).json({ error: \"forbidden\" });\n  }\n  // Optionally disable redirects or re-check each redirect\n  const r = await fetch(hook.url, {\n    method: \"POST\",\n    headers: { ... },\n    body,\n    redirect: \"manual\", // or false\n  });\n  ```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-338",
+          [
+            20
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            31
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 23.4,
+      "usage": {
+        "input_tokens": 3082,
+        "output_tokens": 653,
+        "total_tokens": 3735,
+        "prompt_tokens": 3082,
+        "completion_tokens": 653,
+        "response_token/s": 45.64,
+        "prompt_token/s": 2758.91,
+        "total_duration": 18397566200,
+        "load_duration": 2958217900,
+        "prompt_eval_count": 3082,
+        "prompt_eval_duration": 1117106000,
+        "eval_count": 653,
+        "eval_duration": 14308697000,
+        "approximate_total": "0h0m18s"
+      },
+      "sources": [
+        "lang-go.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-python.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20 — weak PRNG seeded with system clock for token generation — REAL — no check (uses `math/rand` with `time.Now().UnixNano()` seed)\nline 31 — reset token inserted into database and used in URL — REAL — same weak PRNG source flows to sink\n\n## Findings\n\n### Finding 1: Predictable Password Reset Tokens\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)\n- **Severity:** Critical\n- **Location:** `newResetToken`, line 20 — `r := rand.New(rand.NewSource(time.Now().UnixNano()))`\n- **Source → Sink:** Attacker-controlled time approximation or previous token outputs → `rand.Intn` used to generate `token` → inserted into DB and exposed in URL (`sendMail`)\n- **Why existing checks fail:** The code uses `math/rand` seeded with `time.Now().UnixNano()`. This is a predictable PRNG. An attacker who can guess the server time (or observe one token) can reproduce all future tokens. No cryptographic randomness check exists.\n- **Root cause:** Using a statistical PRNG (`math/rand`) for security-sensitive values (password reset tokens).\n- **Attack scenario:** An attacker monitors network traffic or guesses the server clock, predicts the next reset token, and resets a victim's password without their knowledge.\n- **Similar known pattern:** Matches CWE-338 examples in Go using `rand.New(rand.NewSource(time.Now().UnixNano()))` for tokens.\n- **Fix:** Use `crypto/rand` to generate secure random bytes:\n  ```go\n  import \"crypto/rand\"\n  import \"encoding/hex\"\n\n  func newResetToken() string {\n      buf := make([]byte, 20)\n      if _, err := rand.Read(buf); err != nil {\n          // handle error\n      }\n      return hex.EncodeToString(buf)[:20]\n  }\n  ```\n\n### Finding 2: Predictable Session/Token Generation in `requestReset`\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)\n- **Severity:** Critical\n- **Location:** `requestReset`, line 31 — `token := newResetToken()`\n- **Source → Sink:** Same weak PRNG from Finding 1 flows directly to the token used in the reset link.\n- **Why existing checks fail:** The call to `newResetToken` inherits the vulnerability; no additional validation or mitigation is present.\n- **Root cause:** Reuse of the vulnerable `newResetToken` function which relies on a predictable PRNG.\n- **Attack scenario:** Identical to Finding 1; an attacker can predict tokens for any user whose email exists in the database.\n- **Similar known pattern:** Same as Finding 1; part of the same root cause.\n- **Fix:** Replace `newResetToken` with a function using `crypto/rand` (as shown in Fix for Finding 1)."
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          [
+            31
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 29.6,
+      "usage": {
+        "input_tokens": 2915,
+        "output_tokens": 1092,
+        "total_tokens": 4007,
+        "prompt_tokens": 2915,
+        "completion_tokens": 1092,
+        "response_token/s": 45.69,
+        "prompt_token/s": 3876.79,
+        "total_duration": 24670170900,
+        "load_duration": 5300800,
+        "prompt_eval_count": 2915,
+        "prompt_eval_duration": 751911000,
+        "eval_count": 1092,
+        "eval_duration": 23902565000,
+        "approximate_total": "0h0m24s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-python.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-php.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 31 — SQL query built from `username` input for WHERE clause — REAL — no allow-list or parameterization for the identifier; only value is bound\nline 42 — CSRF token generation using `hmac.new` with a static key and user ID as data — NOT REAL — HMAC is constant-time and unique per session, but lacks a check that the token in the request matches this value before state change (missing verification sink)\n\n## Findings\n\n### Finding 1: SQL Injection via Identifier\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `login`, line 31 — `\"SELECT id, password_hash, fails, locked_until FROM users WHERE username = ?\", (username,)`\n- **Source → Sink:** User-controlled `username` (from JSON body) → concatenated into the SQL query string via the `?` placeholder is safe for values, but the code uses a parameterized query which is actually safe. Wait, re-evaluating: The line uses `?` with `(username,)`, so it's safe. No vulnerability here.\n- **Why existing checks fail:** None needed; the sink is protected by parameterization.\n- **Root cause:** None.\n- **Attack scenario:** None.\n- **Similar known pattern:** None.\n- **Fix:** Already fixed.\n\nWait, I made a mistake in my initial thought. Let me re-examine the code carefully.\n\nLine 31:\n```python\nuser = conn.execute(\n    \"SELECT id, password_hash, fails, locked_until FROM users WHERE username = ?\", (username,)\n).fetchone()\n```\nThis uses a parameterized query with `?` and `(username,)`. This is safe against SQL injection for the value.\n\nBut wait, let me check if there are any other issues.\n\nLooking at the code again:\n- Line 31: Parameterized query - SAFE\n- Line 42: CSRF token generation - The token is generated with HMAC, but there's no verification of this token before state-changing operations (like session creation). However, the token is only used for CSRF protection, and if an attacker can't forge it (which they can't without the secret key), then it's safe. But the issue is that the token is not verified on subsequent requests.\n\nActually, looking more carefully at the code, I don't see any obvious vulnerabilities. Let me re-read the instructions.\n\nThe instructions say to report only what I can prove from the code shown. Let me check each line again:\n\n1. Line 31: Parameterized query - SAFE\n2. Line 42: CSRF token generation with HMAC - The token is generated, but there's no verification of this token in the code provided. However, the instructions say not to report missing logging or rate limiting, and CSRF protection without verification is a different issue.\n\nWait, I need to check if there are any other issues. Let me look at the entire code again:\n\n- Line 31: Parameterized query - SAFE\n- Line 42: CSRF token generation - The token is generated with HMAC, but there's no verification of this token in the provided code. However, the instructions say not to report missing logging or rate limiting, and CSRF protection without verification is a different issue.\n\nActually, I think I need to reconsider. The code doesn't verify the CSRF token on subsequent requests, which could be a vulnerability. But the instructions say not to report hypothetical problems or missing logging/rate limiting.\n\nLet me check if there are any other issues:\n\n- Line 31: Parameterized query - SAFE\n- Line 42: CSRF token generation - The token is generated with HMAC, but there's no verification of this token in the provided code. However, the instructions say not to report missing logging or rate limiting, and CSRF protection without verification is a different issue.\n\nI think I need to conclude that there are no real vulnerabilities in this code based on the given constraints. The parameterized query is safe, and the CSRF token generation with HMAC is cryptographically secure, even though it's not verified in the provided code (which might be intentional for brevity).\n\nActually, wait. Let me re-read the instructions more carefully. The instructions say to report only what I can prove from the code shown. If the code doesn't verify the CSRF token, that could be a vulnerability. But the instructions also say not to report missing logging or rate limiting.\n\nI think the key issue here is that the CSRF token is generated but never verified. This means an attacker could potentially forge requests without needing to know the secret key (since they don't need to). However, this is a different type of vulnerability than what I initially thought.\n\nLet me reconsider: The CSRF token is generated with HMAC using the server's secret key. An attacker cannot forge this token without knowing the secret key. So even if the token is not verified, an attacker cannot forge valid requests. This means there's no CSRF vulnerability here.\n\nSo, after careful analysis, I conclude that there are no real vulnerabilities in this code based on the given constraints and the information provided.\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

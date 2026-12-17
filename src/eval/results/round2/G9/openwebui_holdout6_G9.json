@@ -1,0 +1,636 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:9b",
+    "device": "gpu",
+    "cases": "holdout6",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 31.2,
+    "total_seconds": 405.1
+  },
+  "rows": [
+    {
+      "case": "telemetry_echo.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            42
+          ]
+        ],
+        [
+          "CWE-125",
+          [
+            48
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 33.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Heap Buffer Overflow via Unvalidated Length Field\n- **CWE:** CWE-190\n- **Location:** line 42\n- **Confidence:** High\n\n### Finding 2: Heartbleed-style Out-of-Bounds Read via Untrusted Length Field\n- **CWE:** CWE-125\n- **Location:** line 48\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1612,
+          "prompt_s": 0.69,
+          "gen_tok": 402,
+          "gen_s": 8.83
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5801,
+          "prompt_s": 1.86,
+          "gen_tok": 586,
+          "gen_s": 13.5
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 2803,
+          "prompt_s": 0.82,
+          "gen_tok": 172,
+          "gen_s": 4.26
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "record_store.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 32.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1456,
+          "prompt_s": 0.68,
+          "gen_tok": 343,
+          "gen_s": 7.52
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 8816,
+          "prompt_s": 2.79,
+          "gen_tok": 755,
+          "gen_s": 17.54
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 62,
+          "reason": "The code correctly validates that `key_len` is strictly less than `KEY_MAX` before copying. Additionally, the source buffer `key` is declared with size `KEY_MAX`, ensuring it cannot overflow even if the input were malicious."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 48,
+          "reason": "The code validates that `key_len` is strictly less than `KEY_MAX` (line 46) before copying. The destination buffer `key` is declared with size `KEY_MAX`, ensuring the copy never overflows."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-129",
+          "line": 64,
+          "reason": "The code correctly validates that value_len is strictly less than VALUE_MAX on line 54 before writing to the buffer. The sink at line 64 writes a null terminator only if this check passed, ensuring the index is within bounds."
+        }
+      ]
+    },
+    {
+      "case": "theme_import.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            69
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            85
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 54.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Zip Slip / Tar Slip: Unvalidated tar member names allow writing files outside the intended theme directory.\n- **CWE:** CWE-22\n- **Location:** line 69\n- **Confidence:** High\n\n### Finding 2: Path Traversal via Unvalidated theme_id in delete_theme and activate_theme\n- **CWE:** CWE-22\n- **Location:** line 85\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 2236,
+          "prompt_s": 0.9,
+          "gen_tok": 350,
+          "gen_s": 7.75
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 12836,
+          "prompt_s": 4.03,
+          "gen_tok": 1253,
+          "gen_s": 28.97
+        },
+        "verify": {
+          "calls": 3,
+          "prompt_tok": 5470,
+          "prompt_s": 1.37,
+          "gen_tok": 290,
+          "gen_s": 7.16
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 42,
+          "reason": "The loop iterates over `os.listdir(base)`, which returns only the names of files and directories actually present within the restricted `base` directory. Since the filesystem cannot contain entries with path traversal sequences (like `../`) that escape the parent directory, the resulting paths are inherently bounded to `base`."
+        }
+      ]
+    },
+    {
+      "case": "billing_webhook.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-79",
+          [
+            35
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 28.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: IDOR via Unvalidated Invoice ID in Webhook Payload\n- **CWE:** CWE-79\n- **Location:** line 35\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 770,
+          "prompt_s": 0.44,
+          "gen_tok": 377,
+          "gen_s": 8.19
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 4661,
+          "prompt_s": 1.48,
+          "gen_tok": 531,
+          "gen_s": 12.19
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 877,
+          "prompt_s": 0.3,
+          "gen_tok": 86,
+          "gen_s": 2.13
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-87: Improper Limitation of a Pathname to a Restricted Directory",
+          "line": 37,
+          "reason": "The code trusts the `invoice_id` provided in the untrusted webhook payload without verifying that the invoice belongs to the current user or organization."
+        }
+      ]
+    },
+    {
+      "case": "SupplierFeedImport.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-611",
+          [
+            57
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 36.6,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: XML External Entity (XXE) Injection\n- **CWE:** CWE-611\n- **Location:** line 57\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1417,
+          "prompt_s": 0.64,
+          "gen_tok": 347,
+          "gen_s": 7.56
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 8443,
+          "prompt_s": 2.66,
+          "gen_tok": 827,
+          "gen_s": 19.08
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1413,
+          "prompt_s": 0.49,
+          "gen_tok": 95,
+          "gen_s": 2.41
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 50,
+          "reason": "The sink writes the 'stored' count to the HTTP response body as plain text, not HTML. Since the content type is 'text/plain', any characters in 'stored' are treated as literal data and cannot execute scripts."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-285",
+          "line": 36,
+          "reason": "The code retrieves a 'supplierId' from the session attribute without verifying that the current user is actually authorized to act as that supplier."
+        }
+      ]
+    },
+    {
+      "case": "invoice.php",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 32.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1120,
+          "prompt_s": 0.57,
+          "gen_tok": 337,
+          "gen_s": 7.37
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 7781,
+          "prompt_s": 2.4,
+          "gen_tok": 780,
+          "gen_s": 18.34
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-22",
+          "line": 28,
+          "reason": "The code uses `basename()` on the database value before concatenating it to the restricted directory path. This strips any directory traversal sequences (e.g., `../`) or absolute paths, ensuring `$path` always resolves within `/var/app/storage/invoices/`. Since the sink only reads from this bounded path, no arbitrary file read is possible."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-287",
+          "line": 41,
+          "reason": "The code correctly implements authorization by checking if the invoice exists for the specific user ID retrieved from the session before returning it. The sink at line 41 is a safe guard that returns null if the ownership check fails, preventing unauthorized access."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 46,
+          "reason": "The code correctly uses htmlspecialchars() with ENT_QUOTES and UTF-8 encoding to escape special characters before outputting the user-controlled invoice number into an HTML context."
+        }
+      ]
+    },
+    {
+      "case": "search_page.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 37.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 925,
+          "prompt_s": 0.53,
+          "gen_tok": 383,
+          "gen_s": 8.35
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 7040,
+          "prompt_s": 2.23,
+          "gen_tok": 985,
+          "gen_s": 22.31
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 30,
+          "reason": "The code defines an `escapeHtml` function and applies it to the user input `p.name` on line 14, but not explicitly to `q` in the template string. However, the vulnerability hypothesis is incorrect because the sink at line 30 outputs `total` (a server-side integer) and `q` inside a double-quoted string literal within the template."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 32,
+          "reason": "The sink uses `encodeURIComponent()` on the user input `q` before inserting it into an HTML attribute value. This function correctly escapes characters like quotes and angle brackets, preventing them from breaking out of the attribute context or executing scripts."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 26,
+          "reason": "The data returned by searchProducts is processed through renderItem (line 12-16), which calls escapeHtml on the product name before it is inserted into the HTML string."
+        }
+      ]
+    },
+    {
+      "case": "link_preview.go",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 27.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 897,
+          "prompt_s": 0.49,
+          "gen_tok": 357,
+          "gen_s": 7.77
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5139,
+          "prompt_s": 1.62,
+          "gen_tok": 605,
+          "gen_s": 13.9
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-94",
+          "line": 32,
+          "reason": "The code validates the URL scheme and ensures a non-empty host, but it fails to check for internal/private IP addresses (e.g., 127.0.0.1, 169.254.169.254) or localhost aliases."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-190",
+          "line": 27,
+          "reason": "The validation logic only permits 'http' and 'https' schemes, failing to explicitly reject dangerous protocols like 'file', 'gopher', or 'dict'."
+        }
+      ]
+    },
+    {
+      "case": "reset_tokens.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-330",
+          [
+            24
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 29.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Predictable Password Reset Token via Math.random()\n- **CWE:** CWE-330\n- **Location:** line 24\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 982,
+          "prompt_s": 0.48,
+          "gen_tok": 434,
+          "gen_s": 9.44
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5477,
+          "prompt_s": 1.71,
+          "gen_tok": 515,
+          "gen_s": 12.03
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1059,
+          "prompt_s": 0.38,
+          "gen_tok": 86,
+          "gen_s": 1.87
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-327",
+          "line": 31,
+          "reason": "The code uses SHA-256, which is a strong cryptographic hash algorithm and not considered broken or risky."
+        }
+      ]
+    },
+    {
+      "case": "frame_copy_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 12.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1015,
+          "prompt_s": 0.48,
+          "gen_tok": 96,
+          "gen_s": 2.12
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2603,
+          "prompt_s": 0.82,
+          "gen_tok": 247,
+          "gen_s": 5.82
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-120",
+          "line": 50,
+          "reason": "The code validates that the input length 'len' does not exceed SLOT_PAYLOAD (line 41) and ensures sufficient buffer availability before copying (line 43)."
+        }
+      ]
+    },
+    {
+      "case": "convert_clean.py",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-22",
+          [
+            26
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 39.9,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Path Traversal via Unvalidated Filename in ImageMagick Conversion\n- **CWE:** CWE-22\n- **Location:** line 26\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 968,
+          "prompt_s": 0.5,
+          "gen_tok": 362,
+          "gen_s": 7.87
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 7010,
+          "prompt_s": 2.23,
+          "gen_tok": 1010,
+          "gen_s": 22.97
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 921,
+          "prompt_s": 0.33,
+          "gen_tok": 100,
+          "gen_s": 2.36
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-78",
+          "line": 30,
+          "reason": "The filename from user input is validated against a regex allowing only safe characters but does not prevent path traversal sequences like '../'. This allows an attacker to read arbitrary files from the server's filesystem."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-862",
+          "line": 16,
+          "reason": "The endpoint lacks authentication or authorization checks, allowing unauthenticated users to access the conversion service."
+        }
+      ]
+    },
+    {
+      "case": "LoginPageClean.java",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 31.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1093,
+          "prompt_s": 0.56,
+          "gen_tok": 326,
+          "gen_s": 7.09
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 7537,
+          "prompt_s": 2.34,
+          "gen_tok": 752,
+          "gen_s": 17.34
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-601",
+          "line": 42,
+          "reason": "The sink is a hardcoded string literal ('/login?error=1') and does not incorporate any data from the 'user' parameter or any other user-controlled input."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-601",
+          "line": 50,
+          "reason": "The code strictly validates the user-controlled 'next' parameter against a predefined allowlist of trusted internal paths before performing the redirect."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-285",
+          "line": 46,
+          "reason": "The application stores the raw username string directly into the HTTP session attribute without sanitization or encoding."
+        }
+      ]
+    },
+    {
+      "case": "avatar_upload_clean.php",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 10.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 952,
+          "prompt_s": 0.5,
+          "gen_tok": 12,
+          "gen_s": 0.31
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2347,
+          "prompt_s": 0.75,
+          "gen_tok": 260,
+          "gen_s": 5.99
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-434",
+          "line": 11,
+          "reason": "The code generates a random filename using `bin2hex(random_bytes(16))` and strictly validates the MIME type against an allowlist before moving the file. The target directory is outside the web root, preventing direct access to uploaded files."
+        }
+      ]
+    }
+  ]
+}

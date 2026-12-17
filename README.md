@@ -1,4 +1,4 @@
-# VulnHunter RAG — Offline Zero-Day Vulnerability Detection (Ollama + Open WebUI + RAG)
+# VulnHunter — offline zero-day vulnerability detection (Ollama + Open WebUI + RAG)
 
 [![package check](https://github.com/hawk-droid/zeroday-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/hawk-droid/zeroday-rag/actions/workflows/ci.yml)
 [![Open WebUI + Ollama in Docker, CPU only](https://github.com/hawk-droid/zeroday-rag/actions/workflows/openwebui-docker.yml/badge.svg)](https://github.com/hawk-droid/zeroday-rag/actions/workflows/openwebui-docker.yml)
@@ -11,95 +11,85 @@ Group project, Gazi University, Department of Computer Engineering, Fall 2026.
 | **Members** | Toprak Şahin — 23118080786 — CENG367 Scripting Languages<br>Hasan Ilgaz Dönmez — 21118080805 — CENG367 Scripting Languages<br>Okan Özkardeş — 23118080782 — CENG472 Secure Coding |
 | **License** | [MIT](LICENSE) (code); third-party data under its own terms, see [DATA_SOURCES.md](DATA_SOURCES.md) |
 
-## Deliverable
+## What it does
 
-**[`rag.zip`](rag.zip)** — the RAG package. Unzip it and follow **`rag/TUTORIAL.md`** ("how to implement"; also
-[here](TUTORIAL.md)): which model to pull with Ollama, how to connect the RAG and the model to Open WebUI running in
-Docker (one command), how the RAG is embedded with Ollama, how to test offline, and an example run on vulnerable code
-with the system's real answers.
+You paste source code into a chat window, and VulnHunter tells you which security vulnerabilities it contains, on
+which line, why, and how to fix them. It also finds new (zero-day) vulnerabilities that are in no database, because
+it recognises the *patterns* behind known ones. Everything runs on your own computer; no internet connection and no
+commercial AI service is used.
 
-If several projects are installed in the same Open WebUI: run the setup command once more right before testing
-VulnHunter (about 30 seconds, works offline). Open WebUI's retrieval settings are global, and the command re-applies
-VulnHunter's settings without uploading anything again.
+- **Ollama** runs the open AI model **Qwen 3.5 9B** (`qwen3.5:9b`).
+- **Open WebUI**, running in **Docker**, is the chat window.
+- **The VulnHunter knowledge base** (the RAG) gives the model expert knowledge: 176 weakness cards from MITRE CWE,
+  24 case studies of famous vulnerabilities (Heartbleed, Shellshock, Log4Shell, …), guides for C/C++, Python, Java,
+  PHP, JavaScript and Go, and an audit method. Ollama's `nomic-embed-text` turns it into vectors for the search.
 
-## What it is
+## How to use it
 
-A fully local system that reads source code and reports security vulnerabilities, including previously unknown
-(zero-day) ones. It runs with **Ollama** and **Open WebUI (Docker)** on the CPU of a PC with 16 GB of RAM (an answer in
-about 4–7 minutes), and much faster on an NVIDIA GPU (under a minute); no commercial API and no internet connection are
-used at analysis time.
+1. Download **[`rag.zip`](rag.zip)** — the deliverable.
+2. Unzip it and open **`rag/TUTORIAL.md`** (also [here](TUTORIAL.md)).
+3. Follow its 6 steps. They take about 30 minutes the first time, mostly downloads; one command connects VulnHunter to
+   Open WebUI.
 
-- **LLM:** `qwen3.5:9b` (Qwen family, 9B parameters, Q4_K_M), served by Ollama. The smaller `qwen3.5:4b-q4_K_M` is
-  optional (TUTORIAL Appendix F): faster on a CPU, but it found fewer vulnerabilities with far more false alarms
-  (below).
-- **RAG knowledge base:** 176 CWE weakness cards generated from MITRE CWE v5.0, 24 CVE case studies that explain
-  the *code pattern* behind famous vulnerabilities (Heartbleed, Shellshock, Log4Shell, Baron Samedit, Spring4Shell,
-  Apache path traversal, …), source→sink guides for C/C++, Python, Java, PHP, JavaScript and Go, and an audit
-  methodology — delivered as 16 Markdown files for Open WebUI Knowledge.
-- **Embedding and retrieval:** Ollama `nomic-embed-text` (with search prefixes), hybrid search (vectors + BM25),
-  Top-K 6, Markdown-header chunking, and a query template that turns pasted code into security search queries.
-- **Model presets "VulnHunter 9B (RAG, CPU)" (the default) and "VulnHunter 9B (RAG, GPU)":** base model + system
-  prompt + knowledge + parameters; the CPU version never uses the graphics card (Ollama option `num_gpu` 0), the GPU
-  version uses an NVIDIA GPU when Ollama finds one. Switching is one click in the model list. The model first reviews
-  every suspicious spot (REAL / NOT REAL with the check that does or does not stop the attack), then reports each
-  real vulnerability with CWE, line, source → sink, root cause, attack scenario, similar CVE pattern, fix and
-  citations of the knowledge used.
-- **Setup:** one `docker run` command (`openwebui/setup_openwebui.py`, Python standard library only) configures
-  Open WebUI through its API (it checks Ollama and the models first, can be re-run safely, and `--restore` puts
-  back the previous global Open WebUI settings); a manual alternative is described step by step.
-- **Tested end to end** with the official Open WebUI and Ollama Docker images on a CPU-only machine, with the
-  containers cut off from the internet during the test (GitHub Actions workflow `openwebui-docker`).
+Open WebUI then offers two versions of VulnHunter:
 
-## Results
+| Choose | It runs on | One answer takes |
+|---|---|---|
+| **VulnHunter 9B (RAG, CPU)** — the default | the processor; no graphics card needed (16 GB RAM) | [[README_CPU_TIME]] |
+| **VulnHunter 9B (RAG, GPU)** | an NVIDIA graphics card | under a minute |
 
-Measured on original test programs that re-create real vulnerability patterns in new code (zero-day setting);
-details in [TUTORIAL.md, Appendix D](TUTORIAL.md#appendix-d--measured-quality-and-speed) and [`src/eval/`](src/eval).
+Both use the same model, knowledge and settings. A smaller, faster 4B model can be added (TUTORIAL Appendix F), but it
+gave more false alarms in our tests.
 
-| Test | **VulnHunter 9B**, `qwen3.5:9b` |
+## How well it works
+
+All test programs were written for this project, so their bugs are in no database (like a zero-day test). Clean
+programs that only *look* dangerous measure false alarms. A bug counts as found only if the answer names the right
+weakness type (CWE) and points at the right line. Full details: **[EXPERIMENTS.md](EXPERIMENTS.md)**.
+
+| Test files | Vulnerabilities found | Clean files with a false alarm |
+|---|---|---|
+| Development sets: 116 files, used while building the system | 60–66 of 86 (three runs) | 12–13 of 30 |
+| Blind sets: 36 files, never used for tuning | 13 of 21 | 11 of 15 |
+
+The optional multi-step agent (TUTORIAL Appendix H) raised far fewer false alarms on the blind files (2 of 15) but also
+found fewer vulnerabilities (10 of 21). Without the knowledge base the same model found fewer vulnerabilities (55 of
+86 and 11 of 21); it raised more false alarms on the development files (16 of 30) and fewer on the blind files (7 of
+15) (EXPERIMENTS.md, section 4).
+
+**Why the 9B model:** it found about as many vulnerabilities as the smaller 4B model but raised false alarms in far fewer clean development files (12–13 instead of 24 of 30; on the blind files both were high, 11 and 12 of 15). The 4B model is only 1.5–3 times faster on a CPU, depending on the PC; it is an option in TUTORIAL Appendix F.
+
+**What it does well:** classic bugs where attacker data reaches dangerous code: SQL and command injection, unsafe
+deserialization, XXE, SSRF, path traversal, template injection, XSS, buffer overflows from trusted lengths.
+**Where it struggles:** bugs spread over several functions or long files, *missing* checks (for example an ownership
+check that is not there), and false alarms on correct code that looks dangerous. Always read the quoted line and the
+reason before trusting a finding.
+
+## What is in this repository
+
+| Path | What it is |
 |---|---|
-| **Blind** hold-out 7 (10 vulnerable + 4 clean; real Open WebUI; frozen before the last experiments, nothing tuned on it) | **6/10** found, false alarm on 2/4 clean |
-| **Blind** hold-out 6 (9 vulnerable + 4 clean; written before the run, nothing tuned on it, run once) | **6/9** found, false alarm on 1/4 clean |
-| Hold-outs 3–5 (24 vulnerable + 9 clean; used to choose between chat variants, see TUTORIAL Appendix D) | **20/24** found, false alarm on 7/9 clean |
-| All 9 test sets of the repository (86 vulnerable + 30 clean; real Open WebUI, two runs; not blind) | **63–68/86** found, false alarm on 13–18/30 clean |
-| CPU only, real Open WebUI: the 3 example programs + 2 hold-out files | 4/5 found |
-| Offline Docker test (official images, internet cut off, CPU only): the 3 example programs | 3/3 found |
-| Time per answer, NVIDIA GPU with 16 GB (desktop RTX 4060 Ti; whole model on the GPU) | complete 7–56 s (median 28 s), first words 5–31 s |
-| Time per answer, NVIDIA GPU with 6 GB (laptop GTX 1660 Ti; half of the model fits) | first words ~1 min, complete 1.3–3.3 min |
-| Time per answer, CPU only (6-core laptop, files of 18–54 lines) | first words ~3 min, complete 4.6–6.8 min |
-
-The smaller `qwen3.5:4b-q4_K_M` (optional) was evaluated in the same way: 5/10 on hold-out 7 with false alarms on 4/4
-clean files, 5/9 on hold-out 6 (4/4), 63–64/86 on all 9 sets (false alarms on 25–26/30).
-
-A detection counts only if the **Findings** part names the right CWE and points at the vulnerable line. The system
-finds classic source-to-sink vulnerabilities (injection, deserialization, XXE, SSRF, path traversal, open redirect,
-template injection, XSS, JWT/signature bypass, prototype pollution, length-trust overflows, integer and signedness
-bugs) in focused code. Bugs spread over several functions or long files, missing checks (e.g. an ownership check),
-and false alarms on correct code that looks dangerous remain the limits of a small model.
-
-## Repository layout
-
-| Path | Purpose |
-|---|---|
-| `rag.zip` | the deliverable (built by `src/kb_builder/package.py`) |
-| `TUTORIAL.md` | the tutorial (also inside `rag.zip`) |
-| `kb_openwebui/` | the knowledge base as uploaded to Open WebUI (16 files) |
+| `rag.zip` | the deliverable: the tutorial, the knowledge base, the setup script, the optional agent and examples |
+| `TUTORIAL.md` | the step-by-step guide (also inside `rag.zip`) |
+| `EXPERIMENTS.md` | everything we measured and decided, including what did not work (also inside `rag.zip`) |
+| `kb_openwebui/` | the knowledge base as uploaded to Open WebUI (16 Markdown files) |
 | `kb/` | the same knowledge as 207 single-topic source files |
-| `src/kb_builder/` | scripts that generate the KB (`cwe_cards.py`, `cve_cases.py`, `bundle_kb.py`) and the package |
-| `src/openwebui/` | setup script, system prompt, RAG template, query template |
-| `src/eval/` | labeled test programs (vulnerable + clean), model/embedding benchmarks, Open WebUI evaluation and results |
-| `examples/` | vulnerable sample programs (analysis only, never run) and the system's real answers |
-| `.github/workflows/` | package check; end-to-end test with the Open WebUI and Ollama Docker images on a CPU runner |
-| `tools/` | developer tools: `setup_dev_machine.ps1` prepares a Windows PC for development (Git, Python, uv, Ollama, Docker Desktop, the models); `windows_docker_e2e.py` runs the tutorial's own commands on Windows with Docker Desktop, with the test part offline |
+| `src/kb_builder/` | scripts that build the knowledge base and `rag.zip` |
+| `src/openwebui/` | the setup script, system prompt, RAG template and search-query template |
+| `src/eval/` | the labelled test programs (vulnerable and clean), the evaluation scripts and our answers (`results/round2/`) |
+| `src/agent/`, `index/` | the optional multi-step agent (Python standard library only) and its prebuilt search index of the same knowledge |
+| `examples/` | three vulnerable example programs (only to be analysed, never run) and the system's real answers |
+| `.github/workflows/` | automatic checks: the package, and an end-to-end test with the official Open WebUI and Ollama Docker images on a CPU-only machine cut off from the internet |
+| `tools/` | developer tools: preparing a Windows PC, and a Windows end-to-end test that runs the tutorial's own commands |
 
-## Rebuild the knowledge base and the package (developers)
+## For developers: rebuild the knowledge base and the package
 
 ```powershell
 uv run python src/kb_builder/cwe_cards.py           # needs data/raw/cwec_v5.0.xml from cwe.mitre.org
 uv run python src/kb_builder/cve_cases.py
 uv run python src/kb_builder/bundle_kb.py           # kb/ -> kb_openwebui/
 uv run python src/kb_builder/package.py             # -> rag.zip
-uv run python src/eval/eval_openwebui.py --url http://localhost:3000 --cases src/eval/holdout5 --token-file token.txt   # real Open WebUI eval
-uv run python src/eval/openwebui_cleanroom.py 0.13.5 8093 --work $env:TEMP\owui examples/sensor_gateway.c   # fresh Open WebUI (uvx) + setup + timed chat
+uv run python src/eval/eval_openwebui.py --url http://localhost:3000 --token-file token.txt --model vulnhunter-rag --cases src/eval/holdout5   # measure a running Open WebUI
 ```
 
 ## License

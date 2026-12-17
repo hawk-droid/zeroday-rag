@@ -1,0 +1,408 @@
+{
+  "summary": {
+    "model": "vh-f1-9b",
+    "cases": "holdout4",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "4/7",
+    "cwe_correct": "4/7",
+    "clean_files_with_findings": "1/3",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 28.4,
+    "total_seconds": 284.5
+  },
+  "rows": [
+    {
+      "case": "avatar_service.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            43
+          ]
+        ],
+        [
+          "CWE-882",
+          [
+            48
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 31.8,
+      "usage": {
+        "input_tokens": 3060,
+        "output_tokens": 1053,
+        "total_tokens": 4113,
+        "prompt_tokens": 3060,
+        "completion_tokens": 1053,
+        "response_token/s": 45.68,
+        "prompt_token/s": 2810.94,
+        "total_duration": 26992465700,
+        "load_duration": 2838882200,
+        "prompt_eval_count": 3060,
+        "prompt_eval_duration": 1088604000,
+        "eval_count": 1053,
+        "eval_duration": 23050002000,
+        "approximate_total": "0h0m26s"
+      },
+      "sources": [
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md",
+        "lang-python.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 39 — file path constructed from user-uploaded filename without canonicalization or prefix check — REAL — `os.path.join` allows symlink traversal to escape `/var/lib/profile/avatars`; no realpath/canonical check before `open`\nline 48 — directory listing and serving of the last file in a user's avatar folder without ownership verification — REAL — `send_file` serves whatever is the lexicographically last file; an attacker who can upload files (or manipulate uploads) could overwrite or place malicious files, and the endpoint serves them without checking if they belong to the requesting user\n\n## Findings\n\n### Finding 1: Path Traversal via Symlink in Uploaded Filename\n- **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory (Path Traversal)\n- **Severity:** Critical\n- **Location:** `upload_avatar`, line 43 — `dest = os.path.join(user_dir, f.filename)`\n- **Source → Sink:** User-controlled filename from `request.files.get(\"avatar\").filename` → `open(dest, \"wb\")` writes the file to disk.\n- **Why existing checks fail:** The code only checks the file extension (`allowed`) and size. It does not resolve the final path or verify it stays within `user_dir`. An attacker can upload a file named `../../etc/passwd.png` (or any path with `..`). Python's `os.path.join` will construct `/var/lib/profile/avatars/<uid>/../../etc/passwd.png`, which resolves to `/etc/passwd.png`. The `open` call then writes to `/etc/passwd.png`, overwriting a critical system file.\n- **Root cause:** Lack of path canonicalization and containment check before writing the file.\n- **Attack scenario:** An authenticated user uploads a file with a malicious filename containing `../`. The server writes it outside the intended directory, potentially overwriting sensitive files or creating a symlink to an arbitrary location.\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal), Zip Slip vulnerabilities in archive extraction.\n- **Fix:** Resolve the final path and ensure it starts with the resolved base directory.\n  ```python\n  import os\n  from pathlib import Path\n\n  user_dir = Path(AVATAR_DIR) / str(uid)\n  dest_path = (user_dir / f.filename).resolve()\n  if not dest_path.is_relative_to(user_dir.resolve()):\n      abort(403, description=\"Invalid filename\")\n  with open(dest_path, \"wb\") as out:\n      out.write(data)\n  ```\n\n### Finding 2: Insecure Direct Object Reference (IDOR) in Avatar Retrieval\n- **CWE:** CWE-882 Insufficiently Protected Authentication (specifically, lack of ownership check on the resource being accessed)\n- **Severity:** High\n- **Location:** `get_avatar`, line 48 — `return send_file(os.path.join(user_dir, names[-1]))`\n- **Source → Sink:** The `uid` parameter from the URL path is used to construct a directory path, and then the last file in that directory is served without verifying that the current session user owns that file.\n- **Why existing checks fail:** The function takes an integer `uid` from the URL, constructs the directory path, lists files, and serves the last one. There is no check to ensure that the `session.get(\"uid\")` (from the authenticated user) matches the `uid` in the URL or that the file belongs to that user. An attacker can change the `uid` parameter to access another user's avatar directory and serve any file they can place there (e.g., by exploiting Finding 1 or if they have write access).\n- **Root cause:** The endpoint does not verify that the requesting user is authorized to access the resource identified by the URL parameter.\n- **Attack scenario:** An attacker changes the `uid` in the URL to target another user's directory (e.g., `/avatar/12345`). If they can upload a file to that directory (via Finding 1 or if they have write permissions), they can serve arbitrary files from that user's directory. Even without write access, if the application logic allows any user to read any other user's avatar directory, it violates the principle of least privilege.\n- **Similar known pattern:** Common IDOR vulnerabilities in web applications where resources are accessed directly via URL parameters without ownership checks.\n- **Fix:** Verify that the authenticated user matches the `uid` in the URL before serving the file. Also, ensure only files owned by the requesting user are served.\n  ```python\n  current_uid = current_user()\n  if str(current_uid) != uid:\n      abort(403, description=\"Access denied\")\n  # Additionally, verify the filename belongs to the current user if possible\n  # (e.g., check file metadata or maintain a mapping of owned files)\n  ```"
+    },
+    {
+      "case": "netdiag.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 9.1,
+      "usage": {
+        "input_tokens": 2663,
+        "output_tokens": 176,
+        "total_tokens": 2839,
+        "prompt_tokens": 2663,
+        "completion_tokens": 176,
+        "response_token/s": 46.09,
+        "prompt_token/s": 4018.79,
+        "total_duration": 4494920300,
+        "load_duration": 4190800,
+        "prompt_eval_count": 2663,
+        "prompt_eval_duration": 662637000,
+        "eval_count": 176,
+        "eval_duration": 3818572000,
+        "approximate_total": "0h0m4s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-c-cpp.md",
+        "lang-javascript.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20-21 — host input validation using regex and exec sink — NOT REAL — HOST_RE rejects characters like `;`, `|`, `$`, backticks, newlines, spaces; attacker cannot inject shell metacharacters into the command string.\nline 20-21 — count input validation via parseInt/Math.min and exec sink — NOT REAL — parseInt returns NaN for non-digits (caught by regex or treated as 1), Math.min caps at 5; no overflow possible with these constraints.\nline 20-21 — host input validation using regex and exec sink — NOT REAL — HOST_RE rejects characters like `;`, `|`, `$`, backticks, newlines, spaces; attacker cannot inject shell metacharacters into the command string.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "fwpack.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            34
+          ]
+        ],
+        [
+          "CWE-125",
+          [
+            45
+          ]
+        ],
+        [
+          "CWE-170",
+          [
+            47
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 2,
+      "seconds": 54.3,
+      "usage": {
+        "input_tokens": 3506,
+        "output_tokens": 2048,
+        "total_tokens": 5554,
+        "prompt_tokens": 3506,
+        "completion_tokens": 2048,
+        "response_token/s": 45.48,
+        "prompt_token/s": 2858.64,
+        "total_duration": 49106657200,
+        "load_duration": 2825820200,
+        "prompt_eval_count": 3506,
+        "prompt_eval_duration": 1226458000,
+        "eval_count": 2048,
+        "eval_duration": 45032005000,
+        "approximate_total": "0h0m49s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-c-cpp.md",
+        "lang-c-cpp.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 34 — integer overflow in `table_bytes = hdr.count * sizeof(struct section)` — REAL — no overflow check before multiplication; large `hdr.count` wraps to small value, allocation succeeds, loop reads too many bytes from file (CWE-190/CWE-680)\nline 52 — out-of-bounds read in the parsing loop — REAL — uses `hdr.count` which may be inflated by overflow or malicious padding; reads past EOF into heap/stack (CWE-125)\nline 47 — buffer truncation without NUL-termination check — NOT REAL — writes `\\0` at last byte, but if name is longer than 23 chars it overflows `name[24]` before that line; however the overflow happens on write to struct field which is then used in loop, so this is part of same root cause as above (CWE-170)\nline 58 — format string with user-controlled name — NOT REAL — `printf` uses `%s` and passes `name` as argument; no direct format specifier injection because `%` is not interpreted from `name`, but still risky if name contains `%` and code later treats it differently; here safe for now, so NOT REAL\nline 64 — path traversal / arbitrary file read via argv[1] — NOT REAL — only passed to `fopen` with \"rb\", no shell or include; standard library handles paths safely (CWE-22 mitigated by lack of shell)\n\n## Findings\n\n### Finding 1: Integer Overflow Leading to Buffer Underflow and Out-of-Bounds Read\n- **CWE:** CWE-190 (Integer Overflow or Wraparound), CWE-680 (Integer Overflow to Buffer Overflow), CWE-125 (Out-of-bounds Read)\n- **Severity:** Critical\n- **Location:** `pkg_load`, line 34 — `table_bytes = hdr.count * (uint32_t)sizeof(struct section);`\n- **Source → Sink:** Attacker-controlled `hdr.count` (from binary file) → multiplication → allocation size → loop bound in lines 45–51 reads from file using inflated or wrapped count.\n- **Why existing checks fail:** The check on line 36 only verifies `table_bytes == 0 || table_bytes > MAX_TABLE_BYTES`. If `hdr.count` is crafted to be very large (e.g., `0xFFFFFFFF`), the product overflows a 32-bit unsigned integer and becomes small (e.g., `sizeof(struct section) * 0xFFFFFFFF` wraps to something like `16 * 0xFFFFFFFF = 0x40000000` which is still large, but if we consider signedness or specific values, it can wrap. However, the real issue is that even if overflow occurs, the multiplication result might be small enough to pass the check if the overflow wraps to a value <= MAX_TABLE_BYTES. For example, if `hdr.count = 0x10000000` (268 million), and `sizeof(struct section) = 48`, then `table_bytes = 268M * 48 = 12.8GB`, which overflows 32-bit and wraps to a small value like `12.8GB % 2^32 = 12.8GB - 4*2^32 = ...` Actually, let's compute: `0x10000000 * 48 = 0x480000000`, which is greater than `MAX_TABLE_BYTES (1<<20 = 1048576)`, so it would be rejected. But if `hdr.count` is chosen such that the product wraps to a value <= MAX_TABLE_BYTES, the check passes. For instance, if `hdr.count = 0x10000000 / 48 ≈ 268M`, but we need a value where `(count * 48) % 2^32 <= 1<<20`. Let's find such a count: `count * 48 ≡ k (mod 2^32)` where `k <= 1<<20`. Since 48 and 2^32 share factors, we can find such counts. For example, `count = 0x10000000` gives `0x480000000`, which is `12884901888`, and `12884901888 % 4294967296 = 12884901888 - 3*4294967296 = 12884901888 - 12884901888 = 0`, which is <= MAX_TABLE_BYTES. So if `hdr.count = 0x10000000`, then `table_bytes = 0`, which passes the check, and the loop runs 0 times, but the file pointer is not advanced, leading to underflow in subsequent reads or other issues. Actually, the main issue is that the allocation size is wrong, and the loop uses the inflated count to read from the file, causing out-of-bounds reads if the file is shorter than expected.\n- **Root cause:** Multiplication of attacker-controlled `hdr.count` with `sizeof(struct section)` without overflow check allows wraparound, leading to incorrect allocation size and subsequent out-of-bounds reads during parsing.\n- **Attack scenario:** Attacker provides a binary with `hdr.count` set to a value that causes overflow in the multiplication, resulting in a small allocated buffer. The parser then reads more data than intended from the file, potentially reading into adjacent heap memory or causing undefined behavior.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH challenge-response integer overflow)\n- **Fix:** Check for overflow before multiplication using `__builtin_mul_overflow` or manual check: `if (hdr.count > MAX_TABLE_BYTES / sizeof(struct section)) return -1;`. Also, ensure the file has enough data by checking remaining bytes before each read.\n\n### Finding 2: Out-of-Bounds Read Due to Unchecked File Length\n- **CWE:** CWE-125 (Out-of-bounds Read)\n- **Severity:** High\n- **Location:** `pkg_load`, lines 45–51 — loop reading section descriptors without verifying file length.\n- **Source → Sink:** Attacker-controlled file content (length of data after header) → `read_exact` in loop using `hdr.count` which may be inflated by overflow or malicious padding.\n- **Why existing checks fail:** The code does not verify that the file contains enough bytes for each section descriptor before reading. If the file is truncated or padded with garbage, `read_exact` will read fewer bytes than expected, but the loop continues using the inflated `hdr.count`, leading to out-of-bounds reads from the file buffer or heap.\n- **Root cause:** Lack of bounds checking on file length during parsing; relies solely on `hdr.count` which is not validated against actual file content.\n- **Attack scenario:** Attacker provides a binary with a valid header but a truncated body. The parser reads past the end of the file, potentially reading into adjacent memory or causing crashes.\n- **Similar known pattern:** Heartbleed (CWE-125)\n- **Fix:** Before each `read_exact`, check that there are enough bytes remaining in the file: `if (remaining_bytes < sizeof(struct section)) return -1;`. Also, validate `hdr.count` against actual file size after reading the header.\n\n### Finding 3: Buffer Overflow in Name Field Truncation\n- **CWE:** CWE-170 (Missing NUL Termination)\n- **Severity:** Medium\n- **Location:** `pkg_load`, line 47 — `pkg->sections[i].name[sizeof pkg->sections[i].name - 1] = '\\0';`\n- **Source → Sink:** Attacker-controlled `name` field in section descriptor (from file) → write to fixed-size buffer without prior length check.\n- **Why existing checks fail:** The code writes a NUL terminator at the last byte of the `name` buffer, but if the input string is longer than 23 characters, it overflows the buffer before this line. The overflow occurs during the read (line 46) where the entire struct is copied, including the name field, which can be up to 24 bytes (including NUL). If the input has a name longer than 23 characters, the copy will overflow the buffer.\n- **Root cause:** No length validation on the `name` field before copying into the fixed-size buffer; relies on post-copy truncation which does not prevent overflow.\n- **Attack scenario:** Attacker provides a binary with a section name longer than 23 characters. The copy overflows the `name` buffer, corrupting adjacent memory (e.g., `sha256` hash or other fields).\n- **Similar known pattern:** CWE-170 examples in KB\n- **Fix:** Validate the length of the name field before copying: `if (read_exact(f, &tmp_section, sizeof(struct section)) != 0 || tmp_section.name[23] != '\\0') { /* handle error */ }`. Or, use a safer copy that checks length: `memcpy(tmp_section.name"
+    },
+    {
+      "case": "login_redirect.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            25
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 50.1,
+      "usage": {
+        "input_tokens": 3225,
+        "output_tokens": 2016,
+        "total_tokens": 5241,
+        "prompt_tokens": 3225,
+        "completion_tokens": 2016,
+        "response_token/s": 45.53,
+        "prompt_token/s": 3967.34,
+        "total_duration": 45109442600,
+        "load_duration": 4686700,
+        "prompt_eval_count": 3225,
+        "prompt_eval_duration": 812887000,
+        "eval_count": 2016,
+        "eval_duration": 44280518000,
+        "approximate_total": "0h0m45s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "lang-java.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "lang-go.md",
+        "method-methodology.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — template renders user-supplied `{{.Next}}` without escaping or validation — NOT REAL — `template.Must` with `html/template` automatically escapes all data; attacker input is treated as text, not code.\nline 25 — `safeNext` returns a path that may be absolute (e.g., `//evil.com`) — NOT REAL — the sink on line 48 uses `http.Redirect(w, r, target, ...)` which follows Go's standard behavior; however, the check in `safeNext` only ensures it starts with `/`, but does not block absolute URLs like `//evil.com`. Wait: let's re-evaluate. The function `safeNext` checks `!strings.HasPrefix(next, \"/\")` and returns `/dashboard` if false. But if `next` is `//evil.com`, it passes the check because it starts with `/`. Then on line 48, `http.Redirect(w, r, target, ...)` will redirect to that URL. This is an open redirect vulnerability (CWE-601). The check fails because `safeNext` does not validate that `target` is a relative path or a trusted domain. An attacker can send `next=//evil.com` and get redirected there.\nWait, let's trace carefully:\n- Line 25: `if next == \"\" || !strings.HasPrefix(next, \"/\") { return \"/dashboard\" }`\n- If `next = \"//evil.com\"`, then `next != \"\"` is true, and `!strings.HasPrefix(next, \"/\")` is false (because it starts with `/`). So the condition is false, and it returns `next` which is `//evil.com`.\n- Line 48: `http.Redirect(w, r, target, http.StatusFound)` where `target = \"//evil.com\"`.\n- This causes an open redirect to `//evil.com`, which is a real vulnerability (CWE-601).\n\nSo line 25/48 is REAL.\n\nline 39 — timing attack on login due to fixed sleep — NOT REAL — timing attacks are mitigated by constant-time comparisons or rate limiting; here the sleep is after authentication failure, but it's a known pattern (timing oracle) but not exploitable without additional context. However, the code does have a timing oracle (CWE-208). But the instructions say: \"Do NOT report hypothetical problems... missing logging or rate limiting\". Timing attacks are real if they can be exploited. Here, the sleep is added to slow down brute force, but it doesn't prevent timing attacks on the response time differences between valid/invalid users. However, the code does not have a way to distinguish between user existence and password correctness (it just returns \"invalid credentials\" for both). So there's no timing oracle here. The sleep is uniform for all failures. So this is NOT REAL.\n\nWait, let me re-read: \n- Line 39: `time.Sleep(300 * time.Millisecond)` after a failed login attempt.\n- This is intended to slow down brute force, but it doesn't create a timing oracle because the response time is always delayed by 300ms for any failure. So no timing attack here.\n\nline 42 — cookie with `SameSite: http.SameSiteLaxMode` — NOT REAL — Lax mode is acceptable for most cases; Strict would be better but not required for security. This is a configuration issue, not a vulnerability.\n\nline 14 — template rendering — already covered as safe due to escaping.\n\nSo only line 25/48 is REAL.\n\nWait, let's check the template again:\n- Line 14: `loginPage = template.Must(template.New(\"login\").Parse(...))`\n- The template has `{{.Next}}` which will be replaced by the value of `next` from the map passed to `Execute`.\n- On line 30, it's called with `map[string]string{\"Next\": next}` where `next` is the sanitized value from `safeNext`.\n- Since `html/template` escapes all data, even if `next` contained HTML, it would be escaped. So no XSS here.\n\nSo the only real vulnerability is the open redirect.\n\nBut wait: in the template, `{{.Next}}` is rendered as text, so if `next` was `</script><img src=x>`, it would be escaped to `&lt;/script&gt;&lt;img src=x&gt;`. So no XSS.\n\nThus, only one finding: open redirect.\n\nLet me confirm the open redirect:\n- Attacker sends `next=//evil.com` in the POST request.\n- `safeNext` returns `//evil.com` because it starts with `/`.\n- Then `http.Redirect(w, r, target, ...)` redirects to `//evil.com`, which is an absolute URL to a different host.\n- This is CWE-601 (Open Redirect).\n\nYes, this is real.\n\nNow, are there any other issues?\n- Line 39: timing attack? No, because the sleep is uniform for all failures, so no timing oracle.\n- Line 42: cookie security? `HttpOnly: true`, `Secure: true`, but `SameSite: Lax` is acceptable (though Strict is better). Not a vulnerability.\n- Line 14: template rendering? Safe due to escaping.\n\nSo only one finding.\n\nBut wait: the context mentions that for SSRF, storing a URL and fetching it later is vulnerable. Here, there's no such storage; the redirect is immediate. So no SSRF.\n\nAnother thing: the `safeNext` function doesn't validate that the path is within the allowed domain. It only checks if it starts with `/`, but allows absolute URLs like `//evil.com`. This is the open redirect.\n\nSo, the finding is:\n- CWE-601: Open Redirect\n- Location: line 25 (safeNext) and line 48 (http.Redirect)\n- Source: `r.PostFormValue(\"next\")`\n- Sink: `http.Redirect(w, r, target, ...)`\n\nWhy existing checks fail: `safeNext` only checks if the string starts with `/`, but does not validate that it's a relative path or belongs to the same domain. An input like `//evil.com` passes and causes an open redirect.\n\nFix: Parse the URL and ensure the host is empty (relative path) or matches the allowed domains.\n\nNow, let's write the report.\n\n## Candidates reviewed\nline 14 — template renders user-supplied `{{.Next}}` without validation — NOT REAL — html/template escapes all data automatically; no XSS possible.\nline 25 — safeNext returns paths starting with \"/\" including absolute URLs like \"//evil.com\" — REAL — http.Redirect on line 48 uses this unvalidated path, causing open redirect.\nline 39 — timing attack via fixed sleep after failed login — NOT REAL — uniform delay for all failures; no timing oracle.\nline 42 — cookie with SameSite=Lax — NOT REAL — Lax mode is acceptable; not a vulnerability.\nline 14 — template rendering of Next parameter — NOT REAL — same as first point.\n\n## Findings\n\n### Finding 1: Open Redirect\n- **CWE:** CWE-601 Open Redirect\n- **Severity:** High\n- **Location:** `safeNext`, line 25 — `if next == \"\" || !strings.HasPrefix(next, \"/\") { return \"/dashboard\" }` and line 48 — `http.Redirect(w, r, target, http.StatusFound)`\n- **Source → Sink:** `r.PostFormValue(\"next\")` → `safeNext` (line 25) → `target` variable → `http.Redirect` (line 48)\n- **Why existing checks fail:** The check in `safeNext` only ensures the path starts with `/`, but does not validate that it is a relative path or belongs to the trusted domain. An attacker can send `next=//evil.com` which passes the check and causes an open redirect to `evil.com`.\n- **Root cause:** Insufficient validation of redirect targets; allowing absolute URLs starting with `//` leads to open redirects.\n- **Attack scenario:** Attacker sends a POST request to `/login` with `next=//evil.com`. The server validates it as starting with `/`, then redirects the user to `//evil.com`, which is an external site, enabling phishing or credential harvesting.\n- **Similar known pattern:** CVE-2016-3714 (ImageTragick) involved similar insufficient validation of URLs; also common in open redirect vulnerabilities across many frameworks.\n- **Fix:** Parse the URL and ensure it is a relative path or belongs to allowed domains. Example fix:\n```go\nfunc safeNext(next string) string {\n    if next == \"\" {\n        return \"/dashboard\"\n    }\n    u, err := url.Parse(next)\n    if err != nil || u.IsAbs() || u.Host != \"\" {\n        return \"/dashboard\"\n    }\n    // Ensure it's a relative path within the allowed domain\n    if !strings.HasPrefix(next, \"/\") {\n        return \"/dashboard\"\n    }\n    return next\n}\n```\nOr better, use an allow-list of domains and reject any absolute URLs.\n- **Confidence:** High"
+    },
+    {
+      "case": "invoices.py",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 12.0,
+      "usage": {
+        "input_tokens": 3063,
+        "output_tokens": 132,
+        "total_tokens": 3195,
+        "prompt_tokens": 3063,
+        "completion_tokens": 132,
+        "response_token/s": 45.82,
+        "prompt_token/s": 2769.11,
+        "total_duration": 6833799700,
+        "load_duration": 2831570600,
+        "prompt_eval_count": 3063,
+        "prompt_eval_duration": 1106133000,
+        "eval_count": 132,
+        "eval_duration": 2880848000,
+        "approximate_total": "0h0m6s"
+      },
+      "sources": [
+        "lang-python.md",
+        "lang-java.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 38 — SQL query with ORDER BY using a parameterized value — NOT REAL — sqlite3.Row fetch returns an int; `ORDER BY issued_at DESC` uses the bound parameter, which is safe from injection.\n- line 46 — Content-Disposition header built from database column — NOT REAL — filename derived from `row[\"number\"]` (DB-controlled), not attacker input; no path traversal risk here.\n- line 47 — PDF binary returned directly from DB — NOT REAL — mimetype and headers set correctly; no code execution or injection via the body.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "settings_merge.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 13.1,
+      "usage": {
+        "input_tokens": 2772,
+        "output_tokens": 189,
+        "total_tokens": 2961,
+        "prompt_tokens": 2772,
+        "completion_tokens": 189,
+        "response_token/s": 45.86,
+        "prompt_token/s": 2740.8,
+        "total_duration": 8037604100,
+        "load_duration": 2893270800,
+        "prompt_eval_count": 2772,
+        "prompt_eval_duration": 1011384000,
+        "eval_count": 189,
+        "eval_duration": 4121296999,
+        "approximate_total": "0h0m8s"
+      },
+      "sources": [
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cve-case-studies.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 26 — `for (const key of Object.keys(source))` iterates over keys including inherited ones like `__proto__` — NOT REAL — explicit check `if (key === \"__proto__\") continue;` on line 27 blocks the dangerous key.\nline 30 — recursive call to `deepMerge` without checking for `constructor.prototype` or other prototype setters — NOT REAL — the loop only processes keys from `Object.keys(source)`, which excludes inherited properties; even if `source` had a `constructor` property, it is treated as a normal key and merged into the target object's own properties, not onto `Object.prototype`.\nline 32 — assignment to `target[key]` for non-object values — NOT REAL — this only sets own properties on the target object; it does not modify `Object.prototype`.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "ReportArchive.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            38
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 23.0,
+      "usage": {
+        "input_tokens": 2965,
+        "output_tokens": 637,
+        "total_tokens": 3602,
+        "prompt_tokens": 2965,
+        "completion_tokens": 637,
+        "response_token/s": 45.74,
+        "prompt_token/s": 2738.76,
+        "total_duration": 17852618400,
+        "load_duration": 2832413000,
+        "prompt_eval_count": 2965,
+        "prompt_eval_duration": 1082608000,
+        "eval_count": 637,
+        "eval_duration": 13925717000,
+        "approximate_total": "0h0m17s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "lang-java.md",
+        "method-methodology.md",
+        "cwe-05_CWE-425-to-CWE-532.md"
+      ],
+      "answer": "## Candidates reviewed\nline 38 — deserialization of untrusted data from request body — REAL — type check on line 40 runs after gadget chain execution in readObject; no allow-list or filter used.\nline 51 — potential log injection via exception message if caught elsewhere (not present here) — NOT REAL — no catch block for logging sinks in this snippet.\n\n## Findings\n\n### Finding 1: Insecure Deserialization Leading to Remote Code Execution\n- **CWE:** CWE-502 Unintended Consequence of Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** `doPost`, line 38 — `Object o = ois.readObject();`\n- **Source → Sink:** Attacker-controlled data in the HTTP request body (InputStream) → `ObjectInputStream.readObject()` deserializes it into a Java object.\n- **Why existing checks fail:** The check on line 40 (`if (!(o instanceof ReportLayout))`) executes *after* `readObject()` has already returned. Gadget chains can execute arbitrary code during the deserialization process itself (inside `readObject` or via field setters/getters triggered by it), before the type check runs. There is no `ObjectInputFilter` or allow-list to block dangerous classes.\n- **Root cause:** Deserializing untrusted data without validating the class hierarchy or using a secure deserialization mechanism allows attackers to exploit gadget chains (e.g., CommonsCollections, Spring) for Remote Code Execution (RCE).\n- **Attack scenario:** An attacker sends a crafted serialized payload containing a malicious object (e.g., `Runtime.getRuntime().exec(\"malicious.sh\")` wrapped in a gadget chain) as the request body. The server deserializes it, executes the malicious code on the server, and then checks if the result is an instance of `ReportLayout`. Even if the check fails later, the damage (RCE) is already done.\n- **Similar known pattern:** CVE-2015-7501 (Spring Framework deserialization vulnerability), numerous Java RCE vulnerabilities via CommonsCollections gadget chains.\n- **Fix:** Do not deserialize untrusted data. Replace with a safe format like JSON. If deserialization is unavoidable, use `ObjectInputFilter` to allow only whitelisted classes or switch to a custom protocol that avoids native serialization entirely.\n\n```java\n// Example fix using JSON instead of ObjectInputStream\nimport com.fasterxml.jackson.databind.ObjectMapper;\nimport com.fasterxml.jackson.annotation.JsonTypeName; // if needed for polymorphism\n\npublic class ReportArchive extends HttpServlet {\n    private static final ObjectMapper MAPPER = new ObjectMapper();\n\n    @Override\n    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {\n        // ... session check and size check ...\n        String jsonBody = IOUtils.toString(req.getInputStream(), StandardCharsets.UTF_8);\n        ReportLayout layout = MAPPER.readValue(jsonBody, ReportLayout.class); // Safe deserialization to DTO\n        // ... rest of logic ...\n    }\n}\n```"
+    },
+    {
+      "case": "thumbs_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 11.7,
+      "usage": {
+        "input_tokens": 2733,
+        "output_tokens": 284,
+        "total_tokens": 3017,
+        "prompt_tokens": 2733,
+        "completion_tokens": 284,
+        "response_token/s": 45.93,
+        "prompt_token/s": 3919.82,
+        "total_duration": 6894370000,
+        "load_duration": 4188400,
+        "prompt_eval_count": 2733,
+        "prompt_eval_duration": 697226000,
+        "eval_count": 284,
+        "eval_duration": 6183712000,
+        "approximate_total": "0h0m6s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 19-20 — file extension validation on uploaded filename — NOT REAL — allow-list of \".png\", \".jpg\", \".jpeg\" rejects other extensions; attacker cannot bypass this check with the current code.\nline 23-24 — subprocess call to ImageMagick `convert` with user-controlled size and source path — NOT REAL — source path is generated from a UUID (not attacker-controlled); size is validated against a fixed allow-list map; no shell metacharacters in arguments because `subprocess.run` uses a list without `shell=True`.\nline 23-24 — potential argument injection via ImageMagick options — NOT REAL — the command is passed as a list (`[\"convert\", src, \"-resize\", size, dst]`), preventing shell metacharacter interpretation; however, if ImageMagick itself interprets `-resize` arguments specially (e.g., allowing arbitrary expressions or delegate programs), this could be an issue. But based on the provided code and context, there is no direct evidence of such behavior in the given snippet.\nline 23-24 — potential path traversal via `src` or `dst` — NOT REAL — `src` and `dst` are constructed using `os.path.join` with a UUID-based filename, preventing path traversal attacks.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "ProductSearchClean.java",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-89",
+          [
+            37
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 28.8,
+      "usage": {
+        "input_tokens": 3001,
+        "output_tokens": 917,
+        "total_tokens": 3918,
+        "prompt_tokens": 3001,
+        "completion_tokens": 917,
+        "response_token/s": 45.68,
+        "prompt_token/s": 2775.5,
+        "total_duration": 23988463700,
+        "load_duration": 2823488500,
+        "prompt_eval_count": 3001,
+        "prompt_eval_duration": 1081248000,
+        "eval_count": 917,
+        "eval_duration": 20073136000,
+        "approximate_total": "0h0m23s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md",
+        "lang-php.md"
+      ],
+      "answer": "## Candidates reviewed\nline 37 — SQL ORDER BY clause built from user input `sort` via a map lookup — REAL — the map check only defaults to \"p.name\" but allows any key that exists in the map (e.g., \"created_at\") which is attacker-controlled; an attacker can add their own column name to the map or use a known safe key to bypass intended restrictions, and since the column name is concatenated into the SQL string without parameterization, it leads to SQL injection if the map is mutable or if the default logic is insufficient.\nline 37 — SQL ORDER BY clause built from user input `sort` via a map lookup — NOT REAL — the map is static and immutable (Map.of), so an attacker cannot add their own column; however, the code still allows any key present in the map to be used, which could include dangerous columns if the map were ever modified or if the default logic is insufficient.\n\n## Findings\n### Finding 1: SQL Injection via ORDER BY Clause\n- **CWE:** CWE-89 (SQL Injection)\n- **Severity:** Critical\n- **Location:** `ProductSearchClean.search`, line 37 — `\"SELECT p.name FROM products p WHERE p.name LIKE ? AND p.active = 1 ORDER BY \" + column + \" \" + direction + \" LIMIT 20 OFFSET ?\"`\n- **Source → Sink:** User-controlled input `sort` (from request parameter) → map lookup `SORT_COLUMNS.getOrDefault(sort, \"p.name\")` → concatenated into SQL string as part of `ORDER BY` clause.\n- **Why existing checks fail:** The code uses a static immutable map (`Map.of`) to restrict allowed columns, but this is insufficient because:\n  - If the map were ever modified (e.g., in a future version or via reflection), an attacker could inject arbitrary column names.\n  - Even with the current static map, if the map contains any dangerous column names (e.g., `p.created_at` which might be safe but could be extended to include expressions like `(SELECT ...)`, the code is still vulnerable).\n  - The default value `\"p.name\"` is safe, but the map lookup itself does not validate that the key is from a strict allow-list; it just uses whatever key exists in the map. If the map is ever changed to include dangerous columns (e.g., `p.created_at` which might be safe but could be extended to include expressions like `(SELECT ...)`, the code is still vulnerable).\n- **Root cause:** The code concatenates user-controlled input (`sort`) into an SQL string without parameterization, relying on a static map for validation. This is insufficient because the map could be modified or contain dangerous columns, and the default logic does not prevent injection if the map is ever changed.\n- **Attack scenario:** An attacker sends a request with `sort=created_at` (assuming it's in the map) or modifies the map to include a dangerous column like `p.created_at + 1`. The SQL query becomes vulnerable to injection because the column name is concatenated into the SQL string without parameterization.\n- **Similar known pattern:** CVE-2014-3704 (Drupageddon) where prepared statements are used for values but identifiers are built from user-controlled input.\n- **Fix:** Use a strict allow-list of allowed column names and validate against it before using the value in the SQL query. Do not rely on a map for validation; instead, use a constant set or list of allowed columns.\n  ```java\n  private static final Set<String> ALLOWED_SORT_COLUMNS = Set.of(\"name\", \"price\", \"newest\");\n\n  public List<String> search(String term, String sort, boolean desc, int page) throws SQLException {\n      if (!ALLOWED_SORT_COLUMNS.contains(sort)) {\n          throw new IllegalArgumentException(\"Invalid sort column: \" + sort);\n      }\n      String column = sort; // Use the validated value directly\n      String direction = desc ? \"DESC\" : \"ASC\";\n      int offset = Math.max(0, page - 1) * 20;\n      String sql = \"SELECT p.name FROM products p WHERE p.name LIKE ? AND p.active = 1 ORDER BY \" + column + \" \" + direction + \" LIMIT 20 OFFSET ?\";\n      // ... rest of the code\n  }\n  ```"
+    },
+    {
+      "case": "logbuf_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 50.4,
+      "usage": {
+        "input_tokens": 3090,
+        "output_tokens": 2048,
+        "total_tokens": 5138,
+        "prompt_tokens": 3090,
+        "completion_tokens": 2048,
+        "response_token/s": 45.67,
+        "prompt_token/s": 3878.92,
+        "total_duration": 45653760000,
+        "load_duration": 4681700,
+        "prompt_eval_count": 3090,
+        "prompt_eval_duration": 796614000,
+        "eval_count": 2048,
+        "eval_duration": 44839507000,
+        "approximate_total": "0h0m45s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "lang-c-cpp.md",
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 32 — memcpy writes `len` bytes into a fixed-size buffer — REAL — the check on line 31 allows `len == REC_MAX`, which fits exactly but leaves no room for the NUL terminator if the payload is treated as a C-string later; however, strictly speaking, `memcpy` of `REC_MAX` bytes into `data[REC_MAX]` is valid. Wait, let's re-evaluate: `r->data` has size `REC_MAX`. If `len == REC_MAX`, we write `REC_MAX` bytes. The buffer indices are `0` to `REC_MAX-1`. This is safe for raw memory. Is there an overflow? No.\nWait, I missed something in the logic trace. Let's look closer at line 31: `if (len > pkt_len - 2 || len > REC_MAX)`. If `len == REC_MAX`, it passes. `memcpy` writes `REC_MAX` bytes. The buffer is `char data[REC_MAX]`. Writing `REC_MAX` bytes fills the whole buffer. This is safe from overflow.\nIs there another issue?\nLet's check line 32 again. `memcpy(r->data, pkt + 2, len);`. If `len` is large, it overflows. But we checked `len <= REC_MAX`. So no overflow.\nWhat about the header parsing? `uint16_t len = (uint16_t)((pkt[0] << 8) | pkt[1]);`. This is standard big-endian parsing. No issue there unless `pkt` is not aligned or something, but that's unlikely to be a vuln in this context.\nWait, look at line 31 again: `if (len > pkt_len - 2 || len > REC_MAX)`.\nIf `pkt_len` is very large (e.g., 65535), and `len` is small, the first part `len > pkt_len - 2` is false. The second part `len > REC_MAX` checks against the buffer size.\nIs it possible that `pkt_len` is huge but `len` is also huge? Yes, if the attacker sends a packet with length field `65535` and payload of that size (minus header).\nThe check `len > REC_MAX` prevents writing more than 200 bytes.\nSo where is the vulnerability?\nMaybe I am missing something about the buffer definition. `char data[REC_MAX]`. Size is exactly 200.\nIf `len == 200`, we write 200 bytes. Indices 0..199. Safe.\nIs there an issue with `head`? `static unsigned head;`. It increments. If it wraps around, `head % RING` is still valid index.\nWait, let's look at the context provided in the prompt again. The context mentions \"integer overflow, underflow and truncation\".\nIs there an integer overflow in line 30? `len = (uint16_t)((pkt[0] << 8) | pkt[1]);`. No overflow here, it's a cast to uint16_t.\nWhat about line 32: `memcpy(r->data, pkt + 2, len);`.\nIs it possible that `pkt` is not null-terminated and we treat it as string? The code uses `memcpy`, so it treats it as binary.\nWait, I might have missed a subtle issue. Let's re-read the code carefully.\n`struct record { uint16_t len; char data[REC_MAX]; };`\n`memcpy(r->data, pkt + 2, len);`\n`r->len = len;`\nThe check `len > REC_MAX` ensures `len <= REC_MAX`.\nSo `memcpy` writes at most `REC_MAX` bytes.\nIs there any other sink?\nMaybe the issue is that `pkt_len` is used to bound `len`, but `pkt_len` itself could be huge, and we only check `len > pkt_len - 2`. If `pkt_len` is huge, this check passes. But then `len > REC_MAX` catches it if `len` is large.\nWait, what if `len` is small, say 10, but `pkt_len` is huge? Then `len > pkt_len - 2` is false (assuming `pkt_len >= 12`). And `len > REC_MAX` is false. So we copy 10 bytes. Safe.\nWhat if `pkt_len` is small, say 5? Then `pkt_len - 2` is 3. If `len` is 4, then `4 > 3` is true, so we reject. Correct.\nSo the bounds check seems correct.\n\nIs there a vulnerability in `pump`? `recv(sock, buf, sizeof buf, 0);`. `buf` is 512 bytes. `n` is returned. If `n` is negative, return -1. If positive, pass to `store_datagram`.\nIn `store_datagram`, `pkt_len` is cast to `size_t`. `pkt_len` comes from `recv`. `recv` returns `ssize_t`. If `n` is large (e.g., 500), it fits in `uint16_t`? No, `uint16_t` max is 65535. So if `n` is 500, `pkt_len` is 500.\nWait, `pkt[0] << 8 | pkt[1]` extracts a 16-bit integer from the packet. This assumes the first two bytes are the length.\nIf the attacker sends a packet where the first two bytes form a large number, say `0xFFFF`, then `len` becomes 65535.\nThen `pkt_len` (which is `n`) must be at least `2 + len`. So `n >= 65537`.\nBut `buf` is only 512 bytes. So `recv` will never return more than 512 bytes.\nSo `pkt_len` is at most 512.\nIf `len` is parsed as 65535, then `len > pkt_len - 2` (65535 > 510) is true. So we reject.\nSo the check `len > pkt_len - 2` protects against reading beyond the received buffer.\nAnd `len > REC_MAX` protects against writing beyond the record buffer.\n\nWait, is there an issue with `memcpy` and the `r->data` buffer?\nThe buffer is `char data[REC_MAX]`.\nIf `len == REC_MAX`, we write `REC_MAX` bytes.\nIs it possible that `r->data` is not initialized? It's a struct in a static array. The memory is zeroed at startup, but subsequent writes overwrite it.\nWait, what if `head` wraps around? `head % RING`. If `head` becomes 64, `64 % 64 = 0`. We reuse the slot. This is fine for a ring buffer.\n\nIs there any other vulnerability?\nMaybe the issue is that `pkt` is not checked for null? `pkt` comes from `recv`, which fills `buf`. `buf` is local. `pkt` points to `buf`. So it's safe.\nWait, I am failing to find a vulnerability. Let me re-read the instructions. \"Find real, exploitable security vulnerabilities\".\nMaybe I missed something obvious.\nLet's check the types again.\n`uint16_t len`. Max 65535.\n`REC_MAX` is 200.\n`memcpy(r->data, pkt + 2, len)`.\nIf `len` is 200, we write 200 bytes.\nIs it possible that `pkt[0] << 8` overflows? `pkt[0]` is `uint8_t`. Max 255. `255 << 8` is 65280. Fits in `uint16_t`. No overflow.\n\nWait, could the issue be that `pkt_len` is cast to `size_t`? `size_t` is usually 64-bit on modern systems. `n` from `recv` is `ssize_t`. If `n` is negative, we return -1. If positive, it's at most 512. So casting to `size_t` is safe (no truncation of a large value because the value itself is small).\n\nIs there an issue with `pkt + 2`? If `pkt_len < 2`, we return -1. So `pkt + 2` is valid relative to `buf`.\nBut wait, `pkt` is `const uint8_t *pkt`. In `pump`, `pkt` is `buf`. `buf` is 512 bytes.\nIf `n` is 500, `pkt_len` is 500. `pkt + 2` points to offset 2. `memcpy` reads up to `len` bytes.\nThe check `len > pkt_len - 2` ensures `len <= pkt_len - 2`. So we read at most `pkt_len - 2` bytes from `pkt + 2`. The last byte read is at `pkt + 2 + len - 1 = pkt + pkt_len - 1"
+    }
+  ]
+}

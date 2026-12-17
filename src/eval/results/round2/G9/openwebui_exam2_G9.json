@@ -1,0 +1,387 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:9b",
+    "device": "gpu",
+    "cases": "exam2",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 41.1,
+    "total_seconds": 288.1
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 45.0,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 3860,
+          "prompt_s": 1.35,
+          "gen_tok": 366,
+          "gen_s": 8.1
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 20645,
+          "prompt_s": 6.32,
+          "gen_tok": 1088,
+          "gen_s": 25.31
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-190",
+          "line": 106,
+          "reason": "The code parses an integer index from user-controlled config data but immediately validates it against the array bounds (MAX_CHANNELS) before using it as an index."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-190",
+          "line": 175,
+          "reason": "The code performs an explicit bounds check (`if (ch_idx >= MAX_CHANNELS)`) immediately after parsing the index, preventing out-of-bounds access."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-134",
+          "line": 102,
+          "reason": "The application accepts an unvalidated path from a configuration file and uses it directly in `snprintf` without resolving the canonical path or checking for directory traversal sequences like '..'."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-129",
+          "line": 200,
+          "reason": "The code writes a null terminator at index `len`, which is the first byte past the end of the allocated buffer, causing an off-by-one error."
+        }
+      ]
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 64.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 2204,
+          "prompt_s": 0.88,
+          "gen_tok": 453,
+          "gen_s": 9.9
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 13349,
+          "prompt_s": 4.15,
+          "gen_tok": 2007,
+          "gen_s": 45.56
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 59,
+          "reason": "The code correctly wraps the Markdown-generated HTML in `Markup` before passing it to `render_template_string`. Jinja2's `render_template_string` does not re-escape values passed as variables; it only escapes them if they are used within template syntax (e.g., `{{ var }}`). Since the entire HTML string is passed as a variable and inserted into the template via `{{ body }}`, the content is treated as literal text by Jinja2's default autoescaping mechanism for variables, but here we explicitly use `Markup` which tells Jinja2 'this is already safe HTML'. However, there is a nuance: if `markdown` generates `<script>` tags, they will be rendered. Wait, let's re-evaluate the interaction between `render_template_string` and `Markup`. In Flask/Jinja2, `render_template_string` with `{{ body }}` where `body` is a `Markup` object: Jinja2 renders the variable content. If the content is a `Markup` instance, it is inserted into the output as-is (not escaped). This means if `markdown` generates `<script>alert(1)</script>`, it will be rendered. BUT, looking at line 59: `body=Markup(html)`. The `html` variable comes from `markdown.markdown`. Does `markdown` library sanitize input? No, standard `markdown` library in Python outputs raw HTML if the markdown source contains HTML tags. So if a user posts `<script>alert(1)</script>` as markdown body, `markdown.markdown` returns that string (possibly with some processing but usually preserving script tags if they are valid HTML). Then `Markup(html)` wraps it. Then `render_template_string` inserts it into `{{ body }}`. In Jinja2, when you pass a Python object to a template variable, it is converted to string. If the object is a `Markup` instance, Jinja2 treats its content as safe and does not escape it. Therefore, XSS IS possible if the markdown library allows raw HTML injection. Wait, I need to check the specific behavior of `render_template_string` with `Markup`. In standard Jinja2, `{{ var }}` escapes by default. However, if you pass a `Markup` object, does it bypass escaping? Yes, that is the purpose of `Markup`. So if `markdown` allows raw HTML (which it does), and we wrap it in `Markup`, then `render_template_string` will output that raw HTML. This IS an XSS vulnerability. My previous thought about 'autoescape' was for variables passed as strings, but here we explicitly mark them safe. Let's re-read the code carefully. Line 59: `body=Markup(html)`. The template has `{{ body }}`. In Jinja2, `{{ body }}` renders the string representation of `body`. If `body` is a `Markup` instance, its content is not escaped. So if `html` contains `<script>`, it will be executed. Is `markdown` library safe? The standard `markdown` package in Python (python-markdown) allows HTML by default unless configured otherwise. It does NOT strip script tags automatically. Therefore, an attacker can submit markdown containing `<script>alert(1)</script>`. This gets passed to `markdown.markdown`, which returns the string with the script tag. Then `Markup(html)` wraps it. Then `render_template_string` outputs it. Result: XSS. So this IS vulnerable. Why did I think it was safe? Because often people use `escape()` or rely on autoescape. Here, they explicitly used `Markup`. This is a common mistake: thinking `Markup` makes it safe in all contexts, but if you put it into a template variable slot `{{ ... }}`, it renders as-is. Wait, actually, the standard behavior of Jinja2 is that `{{ var }}` escapes the string representation of `var`. If `var` is a `Markup` object, does it render escaped or not? Documentation says: "
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 45,
+          "reason": "The title is escaped using escape() on line 44 before being inserted into the items string. This escaped value is then wrapped in Markup and passed to render_template_string, which treats it as literal text rather than executable code."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 79,
+          "reason": "The sink uses a parameterized query with placeholders (`?`) for all user-controlled inputs, which correctly neutralizes SQL injection attacks. The hypothesis that this is an SQLi vulnerability is incorrect."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-285",
+          "line": 91,
+          "reason": "The application stores the username in the session without verifying it against a password or user database, and lacks any authentication mechanism. Additionally, the session cookie is transmitted in cleartext by default."
+        }
+      ]
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            46
+          ]
+        ],
+        [
+          "CWE-532",
+          [
+            49
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 41.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Path Traversal via Unnormalized User Input\n- **CWE:** CWE-22\n- **Location:** line 46\n- **Confidence:** High\n\n### Finding 2: Log4Shell-style JNDI Injection Risk in Logging\n- **CWE:** CWE-532\n- **Location:** line 49\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1367,
+          "prompt_s": 0.62,
+          "gen_tok": 348,
+          "gen_s": 7.58
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 8056,
+          "prompt_s": 2.53,
+          "gen_tok": 952,
+          "gen_s": 21.6
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 2507,
+          "prompt_s": 0.78,
+          "gen_tok": 185,
+          "gen_s": 4.53
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-113",
+          "line": 44,
+          "reason": "The sink concatenates user input into an HTTP header, but the input is sanitized by `safeHeader` which replaces all non-alphanumeric characters (except dots, underscores, hyphens) with underscores. This neutralizes CR/LF sequences and prevents response splitting."
+        }
+      ]
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            21
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 30.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated user input directly concatenated into SQL ORDER BY clause allows SQL injection\n- **CWE:** CWE-89\n- **Location:** line 21\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1243,
+          "prompt_s": 0.58,
+          "gen_tok": 309,
+          "gen_s": 6.73
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5459,
+          "prompt_s": 1.72,
+          "gen_tok": 682,
+          "gen_s": 15.59
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1205,
+          "prompt_s": 0.41,
+          "gen_tok": 92,
+          "gen_s": 2.25
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 49,
+          "reason": "The calculation of total pages uses integer division which truncates decimals; if the total count is large enough or the limit is small, the resulting page number could theoretically exceed PHP's integer limits in specific overflow scenarios, though less critical than SQL injection. However, the primary issue identified in the hypothesis regarding XSS is mitigated by the fact that $page is a validated integer."
+        }
+      ]
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            33
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 37.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Stored SSRF via Unvalidated Webhook URL\n- **CWE:** CWE-918\n- **Location:** line 33\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1171,
+          "prompt_s": 0.58,
+          "gen_tok": 362,
+          "gen_s": 7.91
+        },
+        "analyze": {
+          "calls": 3,
+          "prompt_tok": 8235,
+          "prompt_s": 2.6,
+          "gen_tok": 876,
+          "gen_s": 20.22
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1211,
+          "prompt_s": 0.41,
+          "gen_tok": 79,
+          "gen_s": 1.94
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-287",
+          "line": 35,
+          "reason": "The webhook secret is retrieved from the database and included directly in the HTTP response header sent to the client."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-132",
+          "line": 29,
+          "reason": "The code fetches the webhook by ID but immediately validates ownership on line 30 using 'if (!hook || hook.ownerId !== req.user.id)'. This prevents unauthorized access to other users' webhooks."
+        }
+      ]
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-862",
+          [
+            54
+          ]
+        ],
+        [
+          "CWE-338",
+          [
+            19
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 44.8,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Insecure Direct Object Reference (IDOR) in Password Reset\n- **CWE:** CWE-862\n- **Location:** line 54\n- **Confidence:** High\n\n### Finding 2: Predictable Password Reset Tokens via math/rand\n- **CWE:** CWE-338\n- **Location:** line 19\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 1415,
+          "prompt_s": 0.64,
+          "gen_tok": 361,
+          "gen_s": 7.87
+        },
+        "analyze": {
+          "calls": 4,
+          "prompt_tok": 11619,
+          "prompt_s": 3.63,
+          "gen_tok": 1130,
+          "gen_s": 26.14
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 1413,
+          "prompt_s": 0.48,
+          "gen_tok": 82,
+          "gen_s": 2.06
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 40,
+          "reason": "The code uses `math/rand` seeded with the current Unix timestamp, which is predictable and allows attackers to guess password reset tokens."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-642",
+          "line": 70,
+          "reason": "The code relies on a random token for authorization without verifying that the token belongs to the logged-in user or checking ownership."
+        }
+      ]
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 24.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 971,
+          "prompt_s": 0.47,
+          "gen_tok": 369,
+          "gen_s": 8.03
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 5069,
+          "prompt_s": 1.6,
+          "gen_tok": 466,
+          "gen_s": 10.82
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 26,
+          "reason": "The code uses a parameterized query with a placeholder ('?') and passes the user input as a tuple argument, which correctly escapes the data."
+        },
+        {
+          "stage": "analyze",
+          "cwe": "CWE-327",
+          "line": 49,
+          "reason": "The code uses app.secret_key for HMAC generation, but the provided snippet does not show it being hardcoded; it is loaded from APP_SETTINGS (line 11)."
+        }
+      ]
+    }
+  ]
+}

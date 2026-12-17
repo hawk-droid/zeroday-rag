@@ -261,7 +261,7 @@ def ask_examples(url: str, token: str, examples_dir: Path, quick: bool, has_gpu:
                   ("no stream error", not r["errors"])]
         found = [(label, fn(findings)) for label, fn in CHECKS[name]]
         if "4b" in model and len(found) > 1:
-            # the 4B model finds fewer vulnerabilities (TUTORIAL Appendix D): one of the expected ones is enough here
+            # the optional 4B model is less reliable (EXPERIMENTS.md, section 3): one of the expected ones is enough here
             labels = " or ".join(label for label, _ in found)
             found = [(labels, any(ok for _, ok in found))]
         checks += found
@@ -297,17 +297,27 @@ def environment() -> dict[str, str]:
     return env
 
 
+def optional(a: dict) -> bool:
+    """The 4B presets are the optional extra of TUTORIAL Appendix F: reported, but they do not decide PASS/FAIL."""
+    return "4b" in a["model"]
+
+
 def write_report(work: Path, env: dict, steps: list, answers: list, notes: list[str]) -> bool:
-    ok = all(s[1] for s in steps) and bool(answers) and all(a["ok"] for a in answers)
+    main = [a for a in answers if not optional(a)]
+    ok = all(s[1] for s in steps) and bool(main) and all(a["ok"] for a in main)
+    extra = [a for a in answers if optional(a)]
     md = [f"# VulnHunter: Windows + Docker Desktop end-to-end test ({dt.datetime.now():%Y-%m-%d %H:%M})", "",
-          f"**Result: {'PASS' if ok else 'FAIL'}**", "", "| | |", "|---|---|"]
+          f"**Result: {'PASS' if ok else 'FAIL'}** (the 9B models of the tutorial's main path"
+          + (f"; the optional 4B models: {sum(a['ok'] for a in extra)} of {len(extra)} answers passed their checks, "
+             "reported below but not counted" if extra else "") + ")", "", "| | |", "|---|---|"]
     md += [f"| {k} | {v} |" for k, v in env.items()]
     md += ["", "| Step | Result | Time | Notes |", "|---|---|---|---|"]
     md += [f"| {name} | {'ok' if good else '**FAIL**'} | {secs:.0f} s | {note} |" for name, good, secs, note in steps]
     md += ["", "| File | Model | First text | Full answer | Model on GPU | Sources | Checks |", "|---|---|---|---|---|---|---|"]
     for a in answers:
         failed = [label for label, good in a["checks"] if not good]
-        md.append(f"| {a['file']} | {a['model']} | {a['first_s']} s | {a['total_s']} s | {a['gpu']} | {a['sources']} | "
+        md.append(f"| {a['file']} | {a['model']}{' (optional)' if optional(a) else ''} | {a['first_s']} s | "
+                  f"{a['total_s']} s | {a['gpu']} | {a['sources']} | "
                   f"{'all passed' if not failed else '**failed:** ' + ', '.join(failed)} |")
     md += ["", *notes, "", "Full answers: `answers.md`; command output: `*.log` in this folder."]
     (work / "report.md").write_text("\n".join(md) + "\n", encoding="utf-8")

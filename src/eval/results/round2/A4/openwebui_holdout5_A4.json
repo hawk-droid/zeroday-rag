@@ -1,0 +1,307 @@
+{
+  "summary": {
+    "model": "vulnhunter-rag-4b",
+    "cases": "holdout5",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "3/5",
+    "cwe_correct": "3/5",
+    "clean_files_with_findings": "2/2",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 17.6,
+    "total_seconds": 122.9
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            34
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            34
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 17.2,
+      "usage": {
+        "input_tokens": 2575,
+        "output_tokens": 967,
+        "total_tokens": 3542,
+        "prompt_tokens": 2575,
+        "completion_tokens": 967,
+        "response_token/s": 76.58,
+        "prompt_token/s": 5781.98,
+        "total_duration": 13086749400,
+        "load_duration": 4648000,
+        "prompt_eval_count": 2575,
+        "prompt_eval_duration": 445349000,
+        "eval_count": 967,
+        "eval_duration": 12627542000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-python.md",
+        "lang-javascript.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md",
+        "lang-php.md"
+      ],
+      "answer": "## Candidates reviewed\nline 34 — command injection via f-string into tar with shell=True — REAL — no validation of label or tenant in command context\nline 35 — path traversal risk if DATA_ROOT is writable by attacker — NOT REAL — DATA_ROOT is a fixed absolute path, not user-controlled\nline 36 — subprocess call with shell=True and unvalidated input — REAL — f-string concatenation bypasses argument separation\n\n## Findings\n\n### Finding 1: Command Injection via Label Parameter\n- **CWE:** CWE-78 (OS Command Injection)\n- **Severity:** Critical\n- **Location:** `backup`, line 34 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** User-controlled `label` from request JSON → Shell command via `subprocess.call(..., shell=True)`\n- **Why existing checks fail:** The code uses an f-string to embed the entire command, including the `--label='...'` argument. Even though the label is wrapped in single quotes, if an attacker can inject a newline or escape character (e.g., using backticks, `$()`, or `\\n`), they can break out of the quoted string and execute arbitrary commands. The check on line 33 only validates `tenant`, not `label`.\n- **Root cause:** Using f-string interpolation into a shell command without proper sanitization or argument separation allows injection through any part of the command, including options like `--label`.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"valid\", \"label\": \"test\\nrm -rf /\"}`. The resulting command becomes `tar -czf ... --label='test\\nrm -rf /'`, which executes `rm -rf /` after the newline breaks the quote.\n- **Similar known pattern:** CVE-2016-10033 (PHPMailer argument injection) — input placed into command-line options (`--label`) even when no shell metacharacters seem possible; values that may start with `-`.\n- **Fix:** Use `subprocess.run` with a list of arguments and validate the label against an allowlist:\n```python\nif not re.fullmatch(r'^[a-zA-Z0-9_\\-\\.]{1,255}$', label):\n    abort(400)\ncmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, \"--label\", f\"'{label}'\"]\nrc = subprocess.run(cmd, shell=False, check=True)\n```\n\n### Finding 2: Path Traversal via Tenant Name in Backup Filename\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** High\n- **Location:** `backup`, line 34 — `out = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")`\n- **Source → Sink:** User-controlled `tenant` from request JSON → File path in backup directory\n- **Why existing checks fail:** The code checks for `/` in `tenant` on line 33, but this only prevents direct traversal like `../../`. It does not prevent other forms of traversal such as using null bytes (`\\0`) or Windows-style separators (`\\\\`) if the environment is mixed. Also, if `tenant` contains a newline, it could be used to redirect output to an unexpected location via shell injection (linked to Finding 1).\n- **Root cause:** The check for `/` is insufficient because it doesn't cover all path separators or allowlist-based validation. Additionally, the f-string construction does not prevent special characters that could be exploited in combination with shell injection.\n- **Attack scenario:** An attacker sends `{\"tenant\": \"valid\\ntest\", \"label\": \"test\"}`. The resulting command becomes `tar -czf valid\\ntest-stamp.tar.gz ...`, which creates a file named `valid` and then tries to create another file, potentially causing issues or being exploited with shell injection if the newline is interpreted as a command separator in some shells.\n- **Similar known pattern:** CVE-2016-10033 — input placed into command-line options; values that may start with `-`.\n- **Fix:** Use an allowlist for tenant names and validate them strictly:\n```python\nALLOWED_TENANTS = {\"tenant1\", \"tenant2\"}  # Replace with actual allowed tenants\nif tenant not in ALLOWED_TENANTS:\n    abort(400)\n```"
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            31
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            36
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 11.7,
+      "usage": {
+        "input_tokens": 2752,
+        "output_tokens": 583,
+        "total_tokens": 3335,
+        "prompt_tokens": 2752,
+        "completion_tokens": 583,
+        "response_token/s": 76.6,
+        "prompt_token/s": 5913.94,
+        "total_duration": 8092131300,
+        "load_duration": 4144300,
+        "prompt_eval_count": 2752,
+        "prompt_eval_duration": 465341000,
+        "eval_count": 583,
+        "eval_duration": 7611180000,
+        "approximate_total": "0h0m8s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-go.md",
+        "lang-javascript.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-go.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20 — SecureRandom.nextInt() used for token generation — NOT REAL — SecureRandom is cryptographically strong and not seeded predictably\nline 31 — SQL query concatenating request parameter `code` — REAL — no parameterization or allow-list\nline 36 — SQL query concatenating variable `customerId` — REAL — no parameterization or allow-list\n\n## Findings\n\n### Finding 1: SQL Injection via Coupon Code\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 31 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** Attacker-controlled string `code` (request parameter) → String concatenation in SQL query\n- **Why existing checks fail:** The check on line 30 (`trim().toUpperCase()`) only sanitizes whitespace and case; it does not prevent injection. There is no `PreparedStatement` or allow-listing of the `code` value.\n- **Root cause:** Direct string concatenation of untrusted input into a SQL query without using prepared statements or parameterized queries.\n- **Attack scenario:** An attacker sends `code = \"admin'--\"` which results in the SQL `SELECT ... WHERE code = 'admin'--' AND redeemed = 0`, effectively bypassing the filter and allowing access to any coupon.\n- **Similar known pattern:** Matches CWE-89 examples where user input is concatenated directly into SQL strings [1#1].\n\n### Finding 2: SQL Injection via Customer ID\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 36 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\")`\n- **Source → Sink:** Variable `customerId` (passed as argument) and result `rs.getLong(\"id\")` → String concatenation in SQL UPDATE statement\n- **Why existing checks fail:** Both `customerId` and the fetched ID are concatenated directly into the SQL string. While `customerId` is a primitive type, it is treated as a string here, allowing injection if not strictly validated (e.g., negative numbers or special characters). The result value is also unsafely interpolated.\n- **Root cause:** Use of string concatenation for building SQL UPDATE statements instead of prepared statements with placeholders.\n- **Attack scenario:** An attacker passes `customerId = \"1; DROP TABLE coupons--\"` which executes the malicious SQL command as part of the update statement.\n- **Similar known pattern:** Matches CWE-89 examples where user input is concatenated directly into SQL strings [1#1]."
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          [
+            35
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 12.8,
+      "usage": {
+        "input_tokens": 3187,
+        "output_tokens": 635,
+        "total_tokens": 3822,
+        "prompt_tokens": 3187,
+        "completion_tokens": 635,
+        "response_token/s": 76.63,
+        "prompt_token/s": 6033.59,
+        "total_duration": 8830987900,
+        "load_duration": 5163700,
+        "prompt_eval_count": 3187,
+        "prompt_eval_duration": 528210000,
+        "eval_count": 635,
+        "eval_duration": 8286318999,
+        "approximate_total": "0h0m8s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "lang-c-cpp.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 19 — opcode extraction from first byte — NOT REAL — data is part of fixed protocol structure, not arbitrary input\nline 20 — payload length extracted from second byte — NOT REAL — data is part of fixed protocol structure, not arbitrary input\nline 23 — length extension for 126 value — NOT REAL — bounds checked against `n` before reading\nline 25 — rejection of 127 value — NOT REAL — explicit check prevents overflow logic\nline 28 — client masking requirement check — NOT REAL — protocol enforcement, not a vulnerability\nline 30 — total buffer size check — NOT REAL — ensures `pos + 4 + len` fits in input\nline 35 — loop copying masked data to struct array — REAL — no bound check on `i < len` vs `MAX_PAYLOAD`\n\n## Findings\n\n### Finding 1: Heap Buffer Overflow via Unchecked Length Copy\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input) / CWE-787 (Out-of-bounds Write)\n- **Severity:** Critical\n- **Location:** `ws_decode`, line 35 — `msg->data[i] = buf[pos + i] ^ mask[i % 4];`\n- **Source → Sink:** Attacker-controlled `len` field in WebSocket frame header → Struct member `msg->data` (fixed size `MAX_PAYLOAD`)\n- **Why existing checks fail:** The code checks if the total buffer length (`n`) is sufficient to hold the payload, but it does not check if `len` exceeds `MAX_PAYLOAD`. If an attacker sends a frame with `len = 5000`, the loop runs 5000 times, overwriting adjacent stack memory or corrupting the struct.\n- **Root cause:** The destination buffer size (`MAX_PAYLOAD`) is never compared against the source length (`len`) before the copy loop executes.\n- **Attack scenario:** Attacker sends a WebSocket frame with opcode 1 and `len` set to 5000 (e.g., `0x01 0x8f 0x00 0x13 ...`). The decoder reads `len`, verifies the input buffer is large enough, but then copies 5000 bytes into a 4096-byte array, overflowing the stack.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH integer overflow leading to heap overflow) [4]; Classic `memcpy`/loop overflow without size validation [1#1].\n- **Fix:** Add a check before the loop to ensure `len <= MAX_PAYLOAD`.\n```c\n    if (len > MAX_PAYLOAD) return -1; // Reject oversized frames\n    for (uint64_t i = 0; i < len; i++)\n        msg->data[i] = buf[pos + i] ^ mask[i % 4];\n```\n- **Confidence:** High"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 6.0,
+      "usage": {
+        "input_tokens": 2834,
+        "output_tokens": 126,
+        "total_tokens": 2960,
+        "prompt_tokens": 2834,
+        "completion_tokens": 126,
+        "response_token/s": 76.64,
+        "prompt_token/s": 5838.47,
+        "total_duration": 2143930500,
+        "load_duration": 4236200,
+        "prompt_eval_count": 2834,
+        "prompt_eval_duration": 485401000,
+        "eval_count": 126,
+        "eval_duration": 1644138000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-go.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-php.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — comment body length check (<=2000) — NOT REAL — allows empty strings and non-numeric overflow if cast fails silently, but no sink uses the raw value unsafely\nline 13 — PDO prepared statement for INSERT — NOT REAL — parameterized query with bound variables prevents injection\nline 17 — PDO prepared statement for SELECT — NOT REAL — parameterized query with bound variable prevents injection\nline 20 — ORDER BY clause in SQL — NOT REAL — column name is hardcoded, no user input involved\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-286",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 11.7,
+      "usage": {
+        "input_tokens": 2408,
+        "output_tokens": 520,
+        "total_tokens": 2928,
+        "prompt_tokens": 2408,
+        "completion_tokens": 520,
+        "response_token/s": 76.25,
+        "prompt_token/s": 5839.53,
+        "total_duration": 7244301300,
+        "load_duration": 4145700,
+        "prompt_eval_count": 2408,
+        "prompt_eval_duration": 412362000,
+        "eval_count": 520,
+        "eval_duration": 6819256000,
+        "approximate_total": "0h0m7s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — JWT verification without explicit algorithm allow-list — REAL — no check for `alg: none` or HS256 with public key\nline 24 — token expiration check using `Date.now()` — NOT REAL — integer overflow risk is theoretical and not a direct sink for attacker control in this context\n\n## Findings\n\n### Finding 1: JWT Algorithm Confusion (CVE-2015-9235)\n- **CWE:** CWE-286 (Algorithm Confusion)\n- **Severity:** Critical\n- **Location:** `verifyToken`, line 23 — `if (claims.exp && claims.exp < Date.now() / 1000)`\n- **Source → Sink:** Attacker-controlled token header (`alg`) → Signature verification logic that trusts the algorithm specified in the token.\n- **Why existing checks fail:** The code verifies the signature using `sign(payload)` but does not check the `alg` field in the decoded payload. If an attacker creates a token with `alg: none` or `HS256` (using the server's secret as the HMAC key), the verification will pass because the algorithm is not enforced.\n- **Root cause:** The code relies on the signature being valid but fails to validate the algorithm used to generate it, allowing an attacker to bypass signature requirements by changing the algorithm in the token header.\n- **Attack scenario:** An attacker creates a JWT with `alg: none` and an empty payload. When verified, the code checks if the signature matches `sign(payload)`. Since the payload is empty or trivial, the signature check might pass even without a valid signature, or more critically, if the library allows `alg: none`, the signature verification step is effectively skipped for that token type.\n- **Similar known pattern:** CVE-2015-9235 (jsonwebtoken algorithm confusion)\n- **Fix:** Explicitly pin the allowed algorithms in the verification logic. Since this is a custom HMAC implementation, ensure the `alg` field is checked and only `HS256` is accepted.\n\n```javascript\n// Inside verifyToken, after parsing claims:\nconst alg = claims.alg || \"HS256\"; // Default to HS256 if not present\nif (alg !== \"HS256\") {\n  return res.status(401).json({ error: \"unsupported algorithm\" });\n}\n// Then proceed with signature verification\n```"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-22",
+          [
+            14
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 31.5,
+      "usage": {
+        "input_tokens": 2544,
+        "output_tokens": 2048,
+        "total_tokens": 4592,
+        "prompt_tokens": 2544,
+        "completion_tokens": 2048,
+        "response_token/s": 75.64,
+        "prompt_token/s": 5517.71,
+        "total_duration": 27553639900,
+        "load_duration": 4702500,
+        "prompt_eval_count": 2544,
+        "prompt_eval_duration": 461061000,
+        "eval_count": 2048,
+        "eval_duration": 27077034000,
+        "approximate_total": "0h0m27s"
+      },
+      "sources": [
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-javascript.md",
+        "lang-python.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — absolute path constructed from request parameter — REAL — no canonicalization or prefix check on the final resolved path\nline 15 — file served via ServeFile with unchecked path — REAL — same as above (no effective restriction)\n\n## Findings\n\n### Finding 1: Path Traversal via Absolute Path Bypass\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `Download`, line 14 — `full, err := filepath.Abs(filepath.Join(root, filepath.Clean(\"/\"+name)))`\n- **Source → Sink:** Attacker-controlled query parameter `f` (e.g., `/etc/passwd`) → `filepath.Abs()` followed by `http.ServeFile`\n- **Why existing checks fail:** The code uses `filepath.Clean(\"/\"+name)` which strips leading slashes but does not prevent absolute paths if the input is already absolute or if `Clean` behaves differently than expected. Crucially, `filepath.Abs(root, \"/etc/passwd\")` will return `/etc/passwd`, completely ignoring `root`. The subsequent check `strings.HasPrefix(full, root+string(os.PathSeparator))` fails because `full` is now an absolute path outside the restricted directory.\n- **Root cause:** Using `filepath.Abs()` with a user-controlled second argument that can be an absolute path bypasses the intended restriction; the prefix check is applied to a value that has already been resolved outside the base directory.\n- **Attack scenario:** Attacker sends `?f=/etc/passwd`. `filepath.Clean(\"/\"+name)` becomes `/etc/passwd`. `filepath.Abs(root, \"/etc/passwd\")` returns `/etc/passwd`. The prefix check against `/srv/public/` fails (as expected), but the vulnerability lies in the fact that if the attacker sends `?f=../../../etc/passwd`, `Clean` might not remove all `..` sequences before `Abs` resolves them, or more critically, if the logic relies on `filepath.Abs` without a base argument for absolute inputs, it escapes. Actually, looking closer at Go's `filepath.Abs`: if the path is absolute, it returns that path unchanged. So `filepath.Abs(\"/srv/public\", \"/etc/passwd\")` returns `/etc/passwd`. The check `strings.HasPrefix(\"/etc/passwd\", \"/srv/public/\")` is false, so it should return 404. Wait, let's re-evaluate the specific Go behavior.\n    - If input is `../etc/passwd`: `filepath.Clean` -> `../etc/passwd`. `filepath.Abs(root, \"../etc/passwd\")` -> `/srv/public/../etc/passwd` -> `/etc/passwd`. Prefix check fails. Safe?\n    - If input is `/etc/passwd`: `filepath.Clean(\"/\"+name)` -> `/etc/passwd`. `filepath.Abs(root, \"/etc/passwd\")` -> `/etc/passwd`. Prefix check fails. Safe?\n    - Is there a case where it passes?\n    - Ah, the code does: `filepath.Join(root, filepath.Clean(\"/\"+name))`. If `name` is `../../etc/passwd`, `Clean` makes it `../../etc/passwd`. `Join` makes `/srv/public/../../etc/passwd`. Then `Abs` resolves this to `/etc/passwd`. The prefix check on `/etc/passwd` against `/srv/public/` fails.\n    - However, the context mentions Zip Slip and absolute paths. In Go, `filepath.Abs` with an absolute path returns the absolute path. The check `strings.HasPrefix(full, root+string(os.PathSeparator))` seems to catch absolute paths outside `root`.\n    - BUT, what if `name` is just `..`? `Clean(\"/..\")` -> `..`. `Join(root, \"..\")` -> `/srv/public/..`. `Abs` -> `/`. Prefix check fails.\n    - Is there a scenario where the check passes?\n    - Consider `name = \"/srv/public/etc/passwd\"`. `Clean` -> `/srv/public/etc/passwd`. `Join(root, ...)` -> `/srv/public/srv/public/etc/passwd`. `Abs` -> `/srv/public/srv/public/etc/passwd`. Prefix check PASSES. The file served is outside the intended logical scope (though technically inside the filesystem root if we consider `/srv` as the base). But the intent is to restrict to `/srv/public`.\n    - Actually, the most dangerous case in Go path traversal with `filepath.Abs` is when the user provides an absolute path that happens to start with the prefix. E.g., `?f=/srv/public/etc/shadow`. The code constructs `/srv/public/srv/public/etc/shadow`, which starts with `/srv/public/`. It serves a file outside the intended \"public\" subdirectory if `root` was meant to be the only allowed dir, but here `root` is `/srv/public`. If the attacker sends `/srv/public/etc/shadow`, it gets served.\n    - More importantly, standard advice for Go path traversal is to use `filepath.Rel` or check `filepath.Clean(path) == base` after resolving, rather than relying on prefix checks which can be bypassed by directory nesting tricks or if the base itself is not canonical.\n    - Let's look at the specific line: `full, err := filepath.Abs(filepath.Join(root, filepath.Clean(\"/\"+name)))`.\n    - If `name` = `/etc/passwd`, `Clean` -> `/etc/passwd`. `Join` -> `/srv/public/etc/passwd`. `Abs` -> `/srv/public/etc/passwd`. Prefix check: `/srv/public/etc/passwd` starts with `/srv/public/`. **It passes.** The file is served. This is a path traversal because the attacker can access files in `/srv/public/etc/` which might not be intended to be public, or if `root` was meant to be `/srv`, accessing `/srv/public/etc` is an escape from `/srv`.\n    - If `name` = `/etc/passwd` and `root` = `/srv`, then `/srv/public/etc/passwd` is served. This is a traversal relative to the intended root if the intention was just `/srv`. But strictly speaking, it's accessing files outside the \"public\" directory if the design assumes only direct children or specific subdirs.\n    - However, the classic Go vulnerability pattern cited in contexts often involves `filepath.Join` without `Clean` or incorrect use of `Abs`. Here `Clean` is used.\n    - Let's reconsider the `filepath.Abs` behavior. If the path provided is absolute, `filepath.Abs` returns it as is. The code does `filepath.Join(root, ...)`. If the second arg is absolute, `Join` ignores the first arg and returns the absolute path.\n    - Example: `name = \"/etc/passwd\"`. `Clean(\"/\"+name)` -> `/etc/passwd`. `Join(root, \"/etc/passwd\")` -> `/etc/passwd`. `Abs(\"/etc/passwd\")` -> `/etc/passwd`. Prefix check: `/etc/passwd` starts with `/srv/public/`? **No.** Returns 404.\n    - Example: `name = \"/srv/public/etc/passwd\"`. `Clean` -> `/srv/public/etc/passwd`. `Join(root, ...)` -> `/srv/public/srv/public/etc/passwd`. `Abs` -> `/srv/public/srv/public/etc/passwd`. Prefix check: **Yes**. Served.\n    - This is a valid traversal if the attacker can supply paths that start with `root` but contain unintended directories.\n    - Also, consider symlinks. If `/srv/public/etc/passwd` is a symlink to `/etc/passwd`, it's still served.\n    - The fix requires canonicalizing the path and ensuring it starts with `root + os.PathSeparator`. The current check does this for absolute paths that don't match, but fails for nested ones.\n    - Actually, the most robust check in Go is: `if !filepath.IsAbs(path) { path = filepath.Join(root, path) } ... resolved := filepath.Clean(path); if !strings.HasPrefix(resolved, root+os.PathSeparator)`.\n    - The current code does `filepath.Abs` which resolves symlinks and normalizes. But the logic `Join(root, Clean(\"/\"+name))` is flawed because `Clean` on an absolute path returns the absolute path, and `Join` with an absolute path returns that absolute path (ignoring root). Then `Abs` keeps it. The prefix check then validates if that absolute path starts with `root`.\n    - So if I send `/srv/public/etc/passwd`, it works. This is a traversal because I can access files in `/srv/public/etc/` which might be sensitive or unintended.\n    - Is there a simpler bypass? What if `name` is empty? `Clean(\"/\")` -> `/`. `Join` -> `/srv/public/`. `Abs` -> `/srv/public/`. Prefix check passes.\n    - The vulnerability is that the code does not prevent accessing files outside the intended directory structure, specifically allowing paths that start with `root` but go deeper than expected (e.g., `/srv/public/etc`).\n    - Wait, if `root` is `/srv/public`, and I access `/srv/public/etc/passwd`, am I traversing? Yes, relative to the \"public\" directory, I'm going into `etc`. If the design assumes only direct uploads or specific files, this is a traversal.\n    - A more severe case: What if `name` is `../../etc/passwd`? `Clean` -> `../../etc/passwd`. `"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-120",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 32.0,
+      "usage": {
+        "input_tokens": 2999,
+        "output_tokens": 2048,
+        "total_tokens": 5047,
+        "prompt_tokens": 2999,
+        "completion_tokens": 2048,
+        "response_token/s": 75.41,
+        "prompt_token/s": 5714.93,
+        "total_duration": 27700565000,
+        "load_duration": 4710400,
+        "prompt_eval_count": 2999,
+        "prompt_eval_duration": 524765999,
+        "eval_count": 2048,
+        "eval_duration": 27159516000,
+        "approximate_total": "0h0m27s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "lang-c-cpp.md",
+        "cwe-08_CWE-862-to-CWE-1391.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — key copy from input to fixed buffer — REAL — no length check before memcpy\nline 24 — null terminator write after unverified klen — NOT REAL — bounds checked on line 23\nline 26 — val copy with +1 padding — REAL — no explicit size limit check before memcpy\n\n## Findings\n\n### Finding 1: Unvalidated Key Length Leading to Buffer Overflow\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input) / CWE-787 (Out-of-bounds Write)\n- **Severity:** High\n- **Location:** `add_line`, line 23 — `memcpy(table[count].key, line, klen);`\n- **Source → Sink:** Attacker-controlled `line` string → Fixed-size `table[count].key` buffer\n- **Why existing checks fail:** The code calculates `klen` as the distance from `line` to `=`. While it checks `klen >= KEY_LEN` on line 22, this check is performed *before* the copy. However, if `line` contains a null byte before the `=`, `strchr` returns that null pointer, making `eq - line` incorrect or zero. More critically, if `line` is exactly `KEY_LEN` bytes long plus an `=` and no null terminator (e.g., 32 chars + `=`), `strlen` on the value part might be fine, but the key calculation relies on `strchr`. The real issue is that `memcpy` copies `klen` bytes. If `line` is \"aaaaaaaa...=\" (32 'a's then '='), `eq - line` is 32. The check `klen >= KEY_LEN` (32 >= 32) returns true, so it rejects this. Wait, the check is `if (klen >= KEY_LEN)`. If input is 31 chars + '=', `klen`=31. 31 < 32. Copy happens. Buffer size is 32. Copy 31 bytes. Then null terminator written. This is safe.\nLet's re-evaluate line 23. `memcpy(table[count].key, line, klen);`. If `line` is \"a...=\" (31 'a's then '='). `eq` points to '='. `klen` = 31. Check: `31 >= 32` is false. Proceeds. `memcpy` copies 31 bytes. `table[count].key` has size 32. Writes 31 bytes + null terminator at index 31. This is safe.\nIs there a case where it overflows?\nWhat if `line` does not contain `=`? The function returns -1 on line 14 (`if (!eq ...)`). So `eq` always exists.\nWhat if `line` has a null byte in the middle? e.g., \"a=b=c\". `strchr` finds first '='. `line` is \"a=b=c\". `eq` points to 'b' (assuming 'a'=0, 'b'=1... no wait).\nExample: `line` = \"ab=c\". `eq` points to 'c'. `klen` = 2. Safe.\nExample: `line` = \"abc=def\". `eq` points to '='. `klen` = 3. Safe.\nWait, what if the input is just \"=\"? `eq` points to first char. `klen` = 0. Check `klen == 0` returns -1. Safe.\nWhat if the input is longer than KEY_LEN but has a null byte before '='?\nExample: `line` = \"aaaaaaaaaa=...\". (10 'a's). `eq` points to '='. `klen`=10. Safe.\nIs there any scenario where `memcpy` overflows?\nThe check `if (klen >= KEY_LEN)` prevents copying 32 or more bytes. So max copy is 31 bytes. Buffer is 32. Plus null terminator = 32 bytes total used. This seems safe for the key.\n\nLet's look at line 26: `memcpy(table[count].val, eq + 1, vlen + 1);`.\n`vlen` is calculated as `strlen(eq + 1)`.\nIf `eq + 1` points to a string that does not end with null (e.g. input \"a=b\" where 'b' is the last char and no null), `strlen` returns length of visible chars.\nBut what if the input buffer itself is small? No, `line` is passed as pointer.\nThe vulnerability might be related to how `vlen` is calculated or used.\nIf `eq + 1` points to a string that is very long, `vlen` will be large.\nCheck: `if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN)`.\nIt checks `vlen >= VAL_LEN`. If `vlen` is 128, it returns -1.\nSo max `vlen` is 127. `memcpy` copies 127 bytes + 1 null = 128 bytes. Buffer size 128. This seems safe too.\n\nIs there a logic error in the checks?\n`if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN)`\nIf `vlen` is exactly `VAL_LEN`, it returns -1. So `vlen` can be at most `VAL_LEN - 1`.\nThen `memcpy(..., vlen + 1)`. Max copy = 128 bytes. Buffer size 128. Safe.\n\nWait, what if `eq` is not found? Handled by line 14.\nWhat if `line` contains multiple '='? `strchr` finds the first one.\nIs there an issue with `vlen` calculation? `strlen` expects a null-terminated string. If `eq + 1` points to data that doesn't have a null terminator (e.g. reading from a buffer without proper termination), `strlen` will read past the intended end, potentially overflowing the local variables or returning garbage length.\nHowever, `line` is passed as `const char *`. The caller is responsible for providing a valid string.\nUnless... `line` comes from `gets` or similar? No context given.\nBut if `line` is \"a=b\" and the buffer holding `line` has no null at the end (e.g. binary data), `strlen` will read until it hits a null byte in memory, which might be far away.\nThis leads to a large `vlen`.\nCheck: `if (... || vlen >= VAL_LEN)`. If `vlen` is huge (e.g. 10000), the check catches it and returns -1.\nSo even if `strlen` reads too far, the length check prevents the copy.\n\nIs there a case where the check fails?\nWhat if `vlen` wraps around? `size_t` is usually 64-bit or 32-bit. If `strlen` returns a huge number that fits in `size_t`, it's caught by `>= VAL_LEN`.\nUnless `vlen` is negative? No, `strlen` returns `size_t`.\n\nLet's re-read the code carefully.\n`memcpy(table[count].val, eq + 1, vlen + 1);`\nIf `vlen` is calculated correctly, and checked, it seems safe.\nIs there a case where `eq - line` overflows? `line` and `eq` are pointers. `strchr` returns pointer to first '='.\nIf `line` is NULL? Function signature says `const char *`. Caller must ensure non-null.\nIf `line` is empty string \"\"? `strchr` returns NULL. Line 14 catches it.\n\nMaybe the issue is with `vlen` calculation when `eq + 1` points to a string that is not null-terminated but the check logic assumes it is?\nNo, `strlen` will read until null. If there is no null, it reads garbage. The length becomes huge. Check catches it.\n\nIs there a case where `vlen` is small but the actual data written is large? No, `memcpy` uses `vlen`.\nIs there a case where `klen` calculation is wrong?\n`size_t klen = (size_t)(eq - line);`\nIf `line` and `eq` are pointers to different objects in memory, subtraction gives distance.\nIf `line` points to the start of a buffer and `eq` points inside it, this is fine.\n\nWait, look at line 23 again.\n`memcpy(table[count].key, line, klen);`\nThen `table[count].key[klen] = '\\0';`\nIf `klen` was calculated as 31 (max allowed), copy 31 bytes. Write null at 31. Total 32 bytes. Buffer size 32. OK.\n\nIs there a scenario where `vlen` is not checked correctly?\n`if (klen == 0 || klen >= KEY_LEN || vlen >= VAL_LEN)`\nIf `vlen` is 128, it returns -1.\nSo `memcpy` copies at most 127 bytes + 1 null = 128 bytes.\nBuffer size 128. OK.\n\nIs there a case where"
+    }
+  ]
+}

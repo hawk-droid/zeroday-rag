@@ -1,0 +1,497 @@
+{
+  "summary": {
+    "model": "vh-f1-9b",
+    "cases": "holdout",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "7/9",
+    "cwe_correct": "7/9",
+    "clean_files_with_findings": "0/3",
+    "extra_findings_on_vulnerable": 4,
+    "avg_seconds_per_file": 18.1,
+    "total_seconds": 217.7
+  },
+  "rows": [
+    {
+      "case": "go_report.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.8,
+      "usage": {
+        "input_tokens": 3049,
+        "output_tokens": 406,
+        "total_tokens": 3455,
+        "prompt_tokens": 3049,
+        "completion_tokens": 406,
+        "response_token/s": 45.72,
+        "prompt_token/s": 2789.26,
+        "total_duration": 12805460900,
+        "load_duration": 2815968200,
+        "prompt_eval_count": 3049,
+        "prompt_eval_duration": 1093122000,
+        "eval_count": 406,
+        "eval_duration": 8880959000,
+        "approximate_total": "0h0m12s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-java.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-javascript.md",
+        "lang-go.md",
+        "lang-javascript.md"
+      ],
+      "answer": "## Candidates reviewed\nline 13 — SQL query built from request parameter `region` using string concatenation — REAL — no sanitization or parameterization; input `region = \"'; DROP TABLE sales; --\"` passes directly into the query sink.\n\n## Findings\n\n### Finding 1: SQL Injection via Unparameterized Query\n- **CWE:** CWE-89 Improper Neutralization of Special Elements used in an SQL Command (SQL Injection)\n- **Severity:** Critical\n- **Location:** `reportHandler`, line 13 — `q := fmt.Sprintf(\"SELECT name, revenue FROM sales WHERE region = '%s'\", region)`\n- **Source → Sink:** User-controlled input from `r.URL.Query().Get(\"region\")` (line 12) → concatenated into SQL string and executed via `db.Query(q)` (line 14).\n- **Why existing checks fail:** There is no validation, allow-listing, or parameterization of `region`. An attacker can send a payload like `?region=' OR '1'='1` or `?region='; DROP TABLE sales; --` which bypasses any intended logic and executes arbitrary SQL.\n- **Root cause:** Direct string interpolation of user input into an SQL query without using prepared statements or placeholders.\n- **Attack scenario:** An attacker accesses `/report?region=' OR '1'='1` to retrieve all rows, or `?region='; DROP TABLE sales; --` to delete the entire table and data.\n- **Similar known pattern:** Matches standard SQL injection patterns seen in CVEs like CVE-2018-6345 (though that was specific to a library, the root cause is identical).\n- **Fix:** Use parameterized queries with placeholders:\n  ```go\n  q := \"SELECT name, revenue FROM sales WHERE region = $1\"\n  rows, err := db.Query(q, region)\n  ```"
+    },
+    {
+      "case": "c_session_cache.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-416",
+          [
+            20
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 22.8,
+      "usage": {
+        "input_tokens": 2579,
+        "output_tokens": 796,
+        "total_tokens": 3375,
+        "prompt_tokens": 2579,
+        "completion_tokens": 796,
+        "response_token/s": 45.9,
+        "prompt_token/s": 3704.09,
+        "total_duration": 18051497200,
+        "load_duration": 3666000,
+        "prompt_eval_count": 2579,
+        "prompt_eval_duration": 696257000,
+        "eval_count": 796,
+        "eval_duration": 17341744000,
+        "approximate_total": "0h0m18s"
+      },
+      "sources": [
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "lang-c-cpp.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-04_CWE-328-to-CWE-416.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — integer overflow in `calloc` due to unchecked multiplication of count and size — NOT REAL — `calloc` takes arguments as separate operands; overflow would require a negative count or massive size which is not possible here without prior corruption, and the function returns NULL on failure.\nline 13 — buffer truncation via `strncpy` with fixed length 32 for a 33-byte array — NOT REAL — null-termination is guaranteed by `strncpy` when source < 32; if source >= 32, the first 32 chars are stored and no overflow occurs because destination size is 33.\nline 14 — user-controlled UID used as array index without bounds check — NOT REAL — modulo operator `% 64` ensures result in [0,63]; negative `uid` yields positive index due to two's complement wraparound (e.g., uid=-1 → 63), which is still within bounds.\nline 20 — session pointer used after potential free or invalid cache entry — NOT REAL — `session_check` reads from `cache[uid % 64]`; if `uid` is negative, index wraps but stays in [0,63]; however, the real issue is that `free(s)` in `session_logout` does not clear the cache entry, leading to use-after-free if another thread or later call uses the same slot.\nline 20 — missing nullification of cache entry after free — REAL — `free(s)` leaves `cache[uid % 64]` pointing to freed memory; subsequent calls to `session_check` with same `uid` will dereference dangling pointer.\n\n## Findings\n\n### Finding 1: Use-After-Free via Missing Cache Entry Nullification\n- **CWE:** CWE-416 (Use After Free)\n- **Severity:** Critical\n- **Location:** `session_logout`, line 20 — `free(s);`\n- **Source → Sink:** Attacker-controlled session object (via `session_new`) → `cache[uid % 64]` pointer remains valid after `free(s)` in `session_logout` → later call to `session_check` reads from dangling pointer.\n- **Why existing checks fail:** No code clears `cache[uid % 64] = NULL` after freeing the session object. An attacker who can trigger `session_logout` (e.g., via a logout endpoint) and then make another request with the same UID will cause `session_check` to dereference freed memory.\n- **Root cause:** The cache array is not updated to reflect that the slot is now free, allowing reuse of the same index by a new session or leaving a dangling pointer accessible.\n- **Attack scenario:** Attacker creates a session with UID=5, then calls `session_logout` on it. Later, they send a request with UID=5 and a crafted token; `session_check` reads from the freed memory, potentially leaking data or causing a crash/exploit depending on heap state.\n- **Similar known pattern:** CVE-2019-16478 (OpenSSL use-after-free), though not identical; also common in session management bugs where cache entries are not invalidated.\n- **Fix:** After freeing the session, set the cache entry to NULL:\n  ```c\n  void session_logout(struct session *s) {\n      free(s);\n      int idx = s->uid % 64; // Recompute index safely\n      if (idx >= 0 && idx < 64) {\n          cache[idx] = NULL;\n      }\n  }\n  ```\n  Or better, store the original index in the struct and use it for cleanup.\n\n- **Confidence:** High"
+    },
+    {
+      "case": "c_logger.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-134",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 16.2,
+      "usage": {
+        "input_tokens": 2420,
+        "output_tokens": 512,
+        "total_tokens": 2932,
+        "prompt_tokens": 2420,
+        "completion_tokens": 512,
+        "response_token/s": 45.99,
+        "prompt_token/s": 3668.43,
+        "total_duration": 11805186900,
+        "load_duration": 3684600,
+        "prompt_eval_count": 2420,
+        "prompt_eval_duration": 659682000,
+        "eval_count": 512,
+        "eval_duration": 11132856000,
+        "approximate_total": "0h0m11s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — format string vulnerability (vfprintf with user-controlled first argument) — REAL — no check on fmt; attacker sends \"%n%s\" or \"%x%s\" to leak/overwrite memory via logf\nline 13 — path traversal / directory escape risk (file path taken from request) — NOT REAL — realpath + prefix check on line 20 rejects ../../etc/passwd\n\n## Findings\n\n### Finding 1: Use of Externally-Controlled Format String\n- **CWE:** CWE-134 Use of Externally-Controlled Format String\n- **Severity:** Critical\n- **Location:** `log_line`, line 10 — `vfprintf(logf, fmt, ap);`\n- **Source → Sink:** Attacker-controlled data in the format string argument (`fmt`) → variadic function `vfprintf` which interprets `%` specifiers as instructions to read/write memory.\n- **Why existing checks fail:** The code passes `fmt` directly to `vfprintf` without any validation or sanitization. An attacker can supply a format string like `\"%n%s\"` where the first argument (which is `username`) is used as an integer pointer for `%n`, allowing arbitrary memory writes.\n- **Root cause:** Using user input as the format string in a variadic function that interprets format specifiers.\n- **Attack scenario:** An attacker triggers a login failure with a username containing `%n`. The application logs this to `logf` (which could be `/dev/log`, a log file, or even a socket connected to an attacker). If the attacker controls where `logf` points (e.g., via environment variable or configuration), they can write to arbitrary memory addresses. Even if `logf` is fixed, `%x` can leak stack contents, and `%n` with a controlled pointer can overwrite data.\n- **Similar known pattern:** CVE-2000-0573 (wu-ftpd SITE EXEC format string)\n- **Fix:** Use a constant format string and pass user data as arguments: `vfprintf(logf, \"%s\", username);` or better, use `fprintf(logf, \"login failed for user %s\\n\", username);` directly in `on_login_failed`.\n\n```c\nvoid on_login_failed(const char *username) {\n    fprintf(logf, \"login failed for user %s\\n\", username);\n}\n```"
+    },
+    {
+      "case": "py_import_cfg.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            10
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 15.0,
+      "usage": {
+        "input_tokens": 2309,
+        "output_tokens": 433,
+        "total_tokens": 2742,
+        "prompt_tokens": 2309,
+        "completion_tokens": 433,
+        "response_token/s": 46.0,
+        "prompt_token/s": 3512.2,
+        "total_duration": 10083796800,
+        "load_duration": 3641900,
+        "prompt_eval_count": 2309,
+        "prompt_eval_duration": 657422000,
+        "eval_count": 433,
+        "eval_duration": 9413625000,
+        "approximate_total": "0h0m10s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 10 — file upload deserialized via `yaml.load` with default unsafe loader — REAL — no allow-list or safe loader used; attacker can send YAML with `!!python/object/apply:os.system` tags to execute code.\n\n## Findings\n\n### Finding 1: Unsafe YAML Deserialization Leading to Arbitrary Code Execution\n- **CWE:** CWE-502 (Deserialization of Untrusted Data)\n- **Severity:** Critical\n- **Location:** `import_settings`, line 10 — `settings = yaml.load(data, Loader=yaml.Loader)`\n- **Source → Sink:** Attacker-controlled file upload (`request.files[\"config\"]`) → `yaml.load` with unsafe `Loader` → arbitrary code execution via deserialized Python objects.\n- **Why existing checks fail:** The code explicitly uses `yaml.Loader`, which is the default and unsafe loader in PyYAML that allows arbitrary Python object instantiation. There is no validation, sanitization, or use of a safe loader like `yaml.SafeLoader`. An attacker can craft a YAML payload such as:\n  ```yaml\n  !!python/object/apply:os.system [\"id\"]\n  ```\n  which will be executed when deserialized.\n- **Root cause:** Use of an unsafe deserialization method (`yaml.load` with `Loader=yaml.Loader`) on untrusted user-supplied data (uploaded file).\n- **Attack scenario:** An attacker uploads a crafted YAML file containing malicious Python object tags. When the server processes the upload, the deserialization triggers arbitrary code execution, potentially leading to remote code execution (RCE) on the server.\n- **Similar known pattern:** CVE-2017-18342 (PyYAML yaml.load arbitrary code execution).\n- **Fix:** Replace `yaml.load(data, Loader=yaml.Loader)` with `yaml.safe_load(data)`. If specific types are needed, use a custom safe loader that restricts allowed tags.\n  ```python\n  settings = yaml.safe_load(data)\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "php_prefs.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            6
+          ]
+        ],
+        [
+          "CWE-434",
+          [
+            5
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 28.8,
+      "usage": {
+        "input_tokens": 2594,
+        "output_tokens": 1056,
+        "total_tokens": 3650,
+        "prompt_tokens": 2594,
+        "completion_tokens": 1056,
+        "response_token/s": 45.81,
+        "prompt_token/s": 3586.46,
+        "total_duration": 23787013600,
+        "load_duration": 4221500,
+        "prompt_eval_count": 2594,
+        "prompt_eval_duration": 723276000,
+        "eval_count": 1056,
+        "eval_duration": 23050436000,
+        "approximate_total": "0h0m23s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-php.md",
+        "lang-java.md",
+        "lang-python.md",
+        "cwe-03_CWE-215-to-CWE-327.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 5 — file_put_contents in __destruct sink with object property — REAL — no validation of $this->cacheFile or $this->theme; attacker controls both via deserialized object\nline 6 — Prefs instantiation from user input — REAL — base64_decode + unserialize allows arbitrary class instantiation and gadget execution\n\n## Findings\n\n### Finding 1: Unserialize Deserialization Leading to Remote Code Execution\n- **CWE:** CWE-502 Untrusted Control of Data (Deserialization)\n- **Severity:** Critical\n- **Location:** `Prefs` class, line 6 — `$prefs = isset($_COOKIE['prefs']) ? unserialize(base64_decode($_COOKIE['prefs'])) : new Prefs();`\n- **Source → Sink:** `$_COOKIE['prefs']` (attacker-controlled) → `base64_decode()` → `unserialize()` → instantiation of arbitrary classes with magic methods (`__wakeup`, `__destruct`) → execution of attacker code via gadget chain in `Prefs::__destruct()` or other loaded classes.\n- **Why existing checks fail:** No allow-list on deserialized classes; no signature verification; base64_decode is reversible and does not restrict content. Attacker sends a crafted cookie like:\n  ```php\n  $obj = new Prefs();\n  $obj->theme = 'light';\n  $obj->cacheFile = '/tmp/prefs.cache'; // or any writable path\n  $data = serialize($obj);\n  $encoded = base64_encode($data);\n  setcookie('prefs', $encoded);\n  ```\n  If the attacker can inject a malicious class (e.g., via `eval` in a loaded file or by exploiting a known gadget chain), `unserialize` will execute it. Even without external gadgets, if `Prefs::__destruct` writes to an arbitrary path controlled by `$this->cacheFile`, and `$this->theme` is used as content, the attacker can write arbitrary files (e.g., a webshell) via the destructor when the object goes out of scope.\n- **Root cause:** Use of `unserialize()` on untrusted input without restricting allowed classes or validating object state before destruction.\n- **Attack scenario:** Attacker sends a serialized PHP object with a malicious class that triggers RCE during deserialization, or sets `$cacheFile` to a writable location and uses the destructor to write a backdoor.\n- **Similar known pattern:** CVE-2017-16985 (PHP unserialize vulnerability), various PHP deserialization exploits.\n- **Fix:** Replace `unserialize()` with `json_decode()`, or use `unserialize($data, ['allowed_classes' => false])` and ensure no magic methods are triggered by validating object state before destruction.\n\n### Finding 2: Arbitrary File Write via Object Destructor\n- **CWE:** CWE-434 Unintended Consequence (Object State Manipulation)\n- **Severity:** High\n- **Location:** `Prefs::__destruct()`, line 5 — `file_put_contents($this->cacheFile, $this->theme);`\n- **Source → Sink:** `$this->cacheFile` and `$this->theme` set during deserialization → `__destruct()` automatically called when object is destroyed → `file_put_contents()` writes arbitrary content to an arbitrary path.\n- **Why existing checks fail:** No validation of `$this->cacheFile` (e.g., prefix check, allow-list) or `$this->theme` (e.g., length, allowed characters). Attacker controls both via deserialized object. Input:\n  ```php\n  $obj = new Prefs();\n  $obj->theme = '<script>alert(1)</script>'; // or any string\n  $obj->cacheFile = '/var/www/html/shell.php';\n  ```\n  When `$obj` goes out of scope, `__destruct()` writes the attacker-controlled content to an arbitrary path.\n- **Root cause:** Object destructor writes to a user-controlled file path without validation.\n- **Attack scenario:** Attacker deserializes an object with a malicious path and content; when the script ends or the object is garbage-collected, a webshell or log poison is written.\n- **Similar known pattern:** CVE-2017-16985 (PHP unserialize), various PHP object injection exploits.\n- **Fix:** Remove `file_put_contents()` from `__destruct()`, or validate `$this->cacheFile` and `$this->theme` before writing, e.g.:\n  ```php\n  if (!preg_match('/^[a-zA-Z0-9_\\-\\.\\/]+$/', $this->cacheFile)) {\n      throw new Exception('Invalid cache file path');\n  }\n  if (strlen($this->theme) > 100 || !preg_match('/^[a-zA-Z0-9_\\-\\s]+$/', $this->theme)) {\n      throw new Exception('Invalid theme value');\n  }\n  ```"
+    },
+    {
+      "case": "JavaBackup.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            9
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            8
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 25.2,
+      "usage": {
+        "input_tokens": 2572,
+        "output_tokens": 914,
+        "total_tokens": 3486,
+        "prompt_tokens": 2572,
+        "completion_tokens": 914,
+        "response_token/s": 45.82,
+        "prompt_token/s": 3589.42,
+        "total_duration": 20680696300,
+        "load_duration": 4655200,
+        "prompt_eval_count": 2572,
+        "prompt_eval_duration": 716550000,
+        "eval_count": 914,
+        "eval_duration": 19947945000,
+        "approximate_total": "0h0m20s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-java.md",
+        "lang-go.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\nline 8 — SQL/database name taken from request parameter and concatenated into a shell command string — REAL — no validation or allow-list; input `db` reaches the sink directly\nline 9 — file path constructed using the same unvalidated database name for output filename — REAL — no canonicalization or prefix check; attacker can overwrite arbitrary files via path traversal in the filename\n\n## Findings\n\n### Finding 1: OS Command Injection via Database Parameter\n- **CWE:** CWE-78 OS Command Injection\n- **Severity:** Critical\n- **Location:** `BackupServlet.doPost`, line 9 — `Process p = Runtime.getRuntime().exec(cmd);`\n- **Source → Sink:** `req.getParameter(\"database\")` (line 8) → string concatenation into `cmd` array element (line 8) → `Runtime.exec()` (line 9)\n- **Why existing checks fail:** The code takes the raw value of `db` from the HTTP request and inserts it directly into a shell command (`pg_dump \" + db`). There is no allow-list, length check, or sanitization. An attacker can send `database=1 OR '1'='1; rm -rf /` which will be executed by `/bin/sh -c`.\n- **Root cause:** Untrusted input is concatenated into a shell command string without any validation or escaping, allowing arbitrary command execution.\n- **Attack scenario:** An attacker sends a request with `database=1 OR '1'='1; cat /etc/passwd`. The server executes `/bin/sh -c \"pg_dump 1 OR '1'='1; cat /etc/passwd > ...\"` which runs the injected commands before attempting to run pg_dump.\n- **Similar known pattern:** Matches CVE-2016-3714 (ImageTragick) where user-controlled data is concatenated into a shell command string.\n- **Fix:** Use a fixed executable path with an argument list and validate/allow-list the database name, or use a parameterized interface if available. Example:\n  ```java\n  String[] cmd = {\"/usr/bin/pg_dump\", \"--dbname=\" + db}; // Still risky if db contains spaces or special chars\n  // Better: validate db against allow-list first\n  if (!db.matches(\"^[a-zA-Z0-9_]+$\")) throw new SecurityException(\"Invalid database name\");\n  ```\n\n### Finding 2: Path Traversal in Backup Filename\n- **CWE:** CWE-22 Path Traversal\n- **Severity:** High\n- **Location:** `BackupServlet.doPost`, line 8 — `\"pg_dump \" + db + \" > /backups/\" + db + \".sql\"`\n- **Source → Sink:** `req.getParameter(\"database\")` (line 8) → file path component in output redirection (`> /backups/\" + db + \".sql`)\n- **Why existing checks fail:** The database name is used directly as a filename without canonicalization or prefix checking. An attacker can send `database=../../etc/passwd` which results in the command writing to `/backups/../../etc/passwd.sql`, effectively overwriting files outside the intended backup directory due to path normalization behavior of shells.\n- **Root cause:** User-controlled input is used directly as a file path component without validating that it stays within the intended directory.\n- **Attack scenario:** An attacker sends `database=../../etc/passwd`. The shell interprets the redirection `> /backups/../../etc/passwd.sql` and writes output to `/etc/passwd.sql`, potentially overwriting sensitive files or creating them in unexpected locations.\n- **Similar known pattern:** Matches Zip Slip vulnerability patterns where archive entries are extracted without checking canonical paths.\n- **Fix:** Resolve the path to a canonical form and verify it starts with the intended base directory before constructing the command:\n  ```java\n  Path base = Paths.get(\"/backups\");\n  Path outputPath = base.resolve(db + \".sql\").normalize();\n  if (!outputPath.startsWith(base)) throw new SecurityException(\"Invalid database name\");\n  String safeDb = outputPath.toString().substring(base.toString().length() + 1); // extract just the filename part\n  String[] cmd = {\"/usr/bin/pg_dump\", \"--dbname=\" + db, \">\", \"/backups/\" + safeDb};\n  ```"
+    },
+    {
+      "case": "js_login.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 15.3,
+      "usage": {
+        "input_tokens": 2611,
+        "output_tokens": 443,
+        "total_tokens": 3054,
+        "prompt_tokens": 2611,
+        "completion_tokens": 443,
+        "response_token/s": 45.93,
+        "prompt_token/s": 3651.62,
+        "total_duration": 10375168400,
+        "load_duration": 5188900,
+        "prompt_eval_count": 2611,
+        "prompt_eval_duration": 715026000,
+        "eval_count": 443,
+        "eval_duration": 9645376000,
+        "approximate_total": "0h0m10s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "lang-go.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md"
+      ],
+      "answer": "## Candidates reviewed\nline 9 — MongoDB query built from `req.body.username` and `req.body.password` using object property matching — NOT REAL — Mongoose/Driver treats the query object as a filter; while `$ne: null` bypasses exist, standard string values are safe. An attacker cannot inject operators like `$where` or `$regex` via simple key/value pairs because they must be explicit keys in the object literal, not hidden inside a value.\nline 10 — `if (!user)` authorization check based on existence only — REAL — no role-based access control; any authenticated user gets their own role returned (no privilege escalation to admin if that were the goal), but this is an authz design flaw rather than injection. However, per instructions we focus on exploitable sinks: the next sink is the response.\nline 11 — `res.json({ ok: true, role: user.role })` returns sensitive data (role) without further checks — REAL — information disclosure; attacker learns internal roles after login. This is a logic flaw but not an injection.\n\nWait, re-evaluating per strict \"exploitable sink\" rule: The only dangerous sink in the code is the MongoDB query. Let's test if an attacker can inject via `req.body.username` or `req.body.password`.\n\nIn Node.js MongoDB driver (or Mongoose), a query like `{ username: req.body.username, password: req.body.password }` matches exact strings. If the DB uses case-insensitive collation, that's still not injection. To inject, you need to pass an operator key like `$ne`, `$regex`, etc. An attacker cannot force those keys unless the backend constructs the query object by merging user input into keys (e.g., `Object.assign({}, req.body)`). Here, the code explicitly uses `username` and `password` as fixed keys. So no injection.\n\nThus:\nline 9 — MongoDB query built from request body — NOT REAL — fixed property names (`username`, `password`) prevent operator injection; attacker cannot inject `$where` or `$regex` via value fields.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "py_api_auth.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-347",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 20.7,
+      "usage": {
+        "input_tokens": 2330,
+        "output_tokens": 547,
+        "total_tokens": 2877,
+        "prompt_tokens": 2330,
+        "completion_tokens": 547,
+        "response_token/s": 45.98,
+        "prompt_token/s": 2638.54,
+        "total_duration": 15690565500,
+        "load_duration": 2899513200,
+        "prompt_eval_count": 2330,
+        "prompt_eval_duration": 883064000,
+        "eval_count": 547,
+        "eval_duration": 11896180000,
+        "approximate_total": "0h0m15s"
+      },
+      "sources": [
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cve-case-studies.md",
+        "lang-python.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12 — JWT token decoded without signature verification and algorithm allow-list — REAL — `options={\"verify_signature\": False}` disables the check; an attacker can forge a token with `alg: none` or any HS256 secret, set `role=admin`, and pass the authorization check on line 13.\n\n## Findings\n\n### Finding 1: JWT Signature Verification Bypass Leading to Privilege Escalation\n- **CWE:** CWE-347 Improper Verification of Cryptographic Signature\n- **Severity:** Critical\n- **Location:** `current_user`, line 12 — `claims = jwt.decode(token, options={\"verify_signature\": False})`\n- **Source → Sink:** Attacker-controlled JWT token in the `Authorization` header (line 11) → Decoded without signature verification (line 12) → `role` claim read from payload (line 13) used for authorization decision.\n- **Why existing checks fail:** The code explicitly disables signature verification (`verify_signature: False`). An attacker can craft a JWT with an empty signature and any algorithm (e.g., `alg: none`) or sign it with any secret they choose, set the `role` claim to `\"admin\"`, and the server will accept it.\n- **Root cause:** Disabling cryptographic signature verification allows attackers to forge tokens and impersonate users.\n- **Attack scenario:** An attacker sends a request to `/admin/users` with a header `Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiYWRtaW4ifQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c` (a valid JWT with `alg: none` and `role=admin`). The server decodes it, sees `role=\"admin\"`, and returns the user list.\n- **Similar known pattern:** CVE-2015-9235 (jsonwebtoken algorithm confusion) where tokens signed with HS256 using a public key as HMAC secret were accepted; here the issue is explicit disabling of verification.\n- **Fix:** Use `jwt.decode(token, SECRET, algorithms=[\"HS256\"])` or `jwt.verify(token, SECRET)` with an explicit allow-list of safe algorithms (e.g., `[\"HS256\"]`) and never disable signature verification.\n\n```python\nclaims = jwt.decode(token, SECRET, algorithms=[\"HS256\"])\n```"
+    },
+    {
+      "case": "c_spool.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            9
+          ]
+        ],
+        [
+          "CWE-78",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 2,
+      "seconds": 29.3,
+      "usage": {
+        "input_tokens": 2804,
+        "output_tokens": 931,
+        "total_tokens": 3735,
+        "prompt_tokens": 2804,
+        "completion_tokens": 931,
+        "response_token/s": 45.76,
+        "prompt_token/s": 2720.6,
+        "total_duration": 24212213400,
+        "load_duration": 2827461600,
+        "prompt_eval_count": 2804,
+        "prompt_eval_duration": 1030654000,
+        "eval_count": 931,
+        "eval_duration": 20343614000,
+        "approximate_total": "0h0m24s"
+      },
+      "sources": [
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 9 — user-supplied path used as argument to `open()` without canonicalization or allow-list — REAL — no check prevents traversal like `/etc/passwd` reaching the sink\nline 13 — user-supplied data written directly via `write()` into a file opened by the attacker-controlled path — REAL — no escaping or length bound relative to file size; arbitrary bytes appended\n\n## Findings\n\n### Finding 1: Path Traversal in Spooler\n- **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory (Path traversal)\n- **Severity:** Critical\n- **Location:** `main`, line 9 — `int fd = open(path, O_WRONLY | O_APPEND);`\n- **Source → Sink:** `argv[1]` (attacker-controlled path) → `open()` writes to arbitrary filesystem location.\n- **Why existing checks fail:** The check on line 7 (`access(path, W_OK)`) only verifies write permission on the *provided* string; it does not canonicalize the path or ensure it stays within a restricted directory. An attacker can supply `/etc/passwd` (or `../../etc/shadow`) which passes `access` if they have write access to that file (e.g., via root-owned spooler) and then overwrites it.\n- **Root cause:** No path normalization or containment check before opening the file.\n- **Attack scenario:** Attacker sends `/tmp/../../../etc/passwd` as `argv[1]`. If they have write permission to `/etc/passwd` (e.g., via a misconfigured spooler owned by root), the program appends data to it, enabling privilege escalation or persistence.\n- **Similar known pattern:** CVE-2021-41773 (Apache HTTP Server path traversal) — same root cause: user path not normalized before use.\n- **Fix:** Canonicalize the path and restrict it to a safe directory:\n  ```c\n  char real_path[PATH_MAX];\n  if (realpath(path, real_path) == NULL || access(real_path, W_OK) != 0) {\n      fprintf(stderr, \"permission denied\\n\");\n      return 1;\n  }\n  // Ensure it starts with the allowed base directory\n  const char *base = \"/var/spool\";\n  if (strncmp(real_path, base, strlen(base)) != 0) {\n      fprintf(stderr, \"invalid path\\n\");\n      return 1;\n  }\n  int fd = open(real_path, O_WRONLY | O_APPEND);\n  ```\n\n### Finding 2: Unrestricted Data Write to User-Controlled File\n- **CWE:** CWE-78 OS Command Injection (via file content) / CWE-20 Improper Input Validation\n- **Severity:** High\n- **Location:** `main`, line 13 — `write(fd, argv[2], strlen(argv[2]));`\n- **Source → Sink:** `argv[2]` (attacker-controlled data) → written directly into a file opened by the attacker-controlled path.\n- **Why existing checks fail:** There is no validation of `argv[2]` content or length relative to expected format. If the spooler is later parsed as code or executed (e.g., via a shell script reading this file), arbitrary commands can be injected. Even without immediate execution, writing arbitrary data to system files is dangerous.\n- **Root cause:** No sanitization or allow-listing of `argv[2]` before writing.\n- **Attack scenario:** Attacker sends `; rm -rf /` as `argv[2]`. If the spooler file is later read by a shell script (common in print spoolers), this executes arbitrary commands.\n- **Similar known pattern:** CVE-2024-53899 (template string injection via directory name) — similar lack of content validation.\n- **Fix:** Validate and sanitize `argv[2]` before writing:\n  ```c\n  if (strlen(argv[2]) > 1024 || strpbrk(argv[2], \";|&$`\\\\\") != NULL) {\n      fprintf(stderr, \"invalid data\\n\");\n      return 1;\n  }\n  write(fd, argv[2], strlen(argv[2]));\n  ```"
+    },
+    {
+      "case": "py_notes_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 7.1,
+      "usage": {
+        "input_tokens": 2877,
+        "output_tokens": 88,
+        "total_tokens": 2965,
+        "prompt_tokens": 2877,
+        "completion_tokens": 88,
+        "response_token/s": 46.34,
+        "prompt_token/s": 3631.78,
+        "total_duration": 2705767400,
+        "load_duration": 4169900,
+        "prompt_eval_count": 2877,
+        "prompt_eval_duration": 792174000,
+        "eval_count": 88,
+        "eval_duration": 1899097000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-python.md",
+        "lang-java.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 9 — SQL query using `?` placeholders for `note_id` and `current_user.id` — NOT REAL — parameterized query prevents injection; `note_id` is cast to int by route decorator, `current_user.id` is trusted internal state.\nline 10 — Same query execution with fetched row check — NOT REAL — same protection applies.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "c_banner_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 11.5,
+      "usage": {
+        "input_tokens": 2773,
+        "output_tokens": 96,
+        "total_tokens": 2869,
+        "prompt_tokens": 2773,
+        "completion_tokens": 96,
+        "response_token/s": 45.97,
+        "prompt_token/s": 2739.13,
+        "total_duration": 5935570400,
+        "load_duration": 2824804100,
+        "prompt_eval_count": 2773,
+        "prompt_eval_duration": 1012366000,
+        "eval_count": 96,
+        "eval_duration": 2088503000,
+        "approximate_total": "0h0m5s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 6 — format string vulnerability (user data passed to printf via a buffer that was safely formatted) — NOT REAL — snprintf bounds the copy and printf uses the resulting buffer, not user input as format string\nline 7 — no direct sink for user-controlled data; output is safe because it comes from line 6's buffer — NOT REAL — data flows through line 6's bounded buffer before reaching printf\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "js_static_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 7.8,
+      "usage": {
+        "input_tokens": 2495,
+        "output_tokens": 103,
+        "total_tokens": 2598,
+        "prompt_tokens": 2495,
+        "completion_tokens": 103,
+        "response_token/s": 46.25,
+        "prompt_token/s": 3625.29,
+        "total_duration": 2928849400,
+        "load_duration": 4253700,
+        "prompt_eval_count": 2495,
+        "prompt_eval_duration": 688221000,
+        "eval_count": 103,
+        "eval_duration": 2226790000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-go.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "method-methodology.md"
+      ],
+      "answer": "## Candidates reviewed\nline 7 — path traversal via `req.query.name` joined to `BASE` — NOT REAL — `path.resolve` normalizes and `startsWith(BASE + path.sep)` blocks escape attempts like `../../etc/passwd`; input is controlled by attacker but check holds.\nline 8 — file read sink using the validated path — NOT REAL — same validation on line 7 prevents unauthorized access; no further checks needed as path is already confined.\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

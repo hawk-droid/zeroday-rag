@@ -2,8 +2,9 @@
 # Ollama (Docker) + Open WebUI (Docker, reaching Ollama through host.docker.internal like on Windows)
 # + the setup script run from rag.zip in a python:3.12-slim container (the tutorial's command).
 # After the downloads of Part 1 the containers are cut off from the internet, so the knowledge-base embedding
-# and the chat run offline. Started by hand (Actions tab -> openwebui-docker -> Run workflow) because it
-# downloads ~12 GB and runs the 9B model on the runner's CPU (about an hour). The answers are kept as an artifact.
+# and the chat run offline; so does the optional agent of TUTORIAL.md Appendix H at the end. Started by hand
+# (Actions tab -> openwebui-docker -> Run workflow) because it downloads ~12 GB and runs the 9B model on the
+# runner's CPU (about 1.5 hours). The answers and the agent's report are kept as an artifact.
 name: openwebui-docker
 
 on:
@@ -148,18 +149,37 @@ jobs:
           grep '^open-webui ' mem.log | sort -k2 -h | tail -1 || true
           grep '^host-used-MB' mem.log | sort -k2 -n | tail -1 || true
 
+      - name: "Optional agent of TUTORIAL.md Appendix H, offline on the CPU (the appendix's command on one example)"
+        working-directory: /tmp/pkg/rag
+        run: |
+          set -o pipefail
+          start=$(date +%s)
+          docker run --rm --add-host=host.docker.internal:host-gateway -v "$PWD:/rag" -w /rag/agent python:3.12-slim \
+            python -m vulnhunter --host http://host.docker.internal:11434 --cpu scan /rag/examples/sensor_gateway.c \
+            --model qwen3.5:9b --index /rag/agent/index --out /rag/report 2>&1 | tee agent.txt
+          echo "--- agent: $(( $(date +%s) - start )) s"
+          test -s report/report.md || { echo "FAILED: the agent wrote no report"; exit 1; }
+          if grep -q '^\*\*Error:\*\*' report/report.md; then echo "FAILED: the agent could not analyse the file"; exit 1; fi
+          grep -m1 -E "finding\(s\)" agent.txt
+
       - name: Keep the answers
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: answers
-          path: answers.md
+          path: |
+            answers.md
+            /tmp/pkg/rag/report/report.md
           if-no-files-found: ignore
 
       - name: Outgoing connection attempts of the containers while offline
         if: always()
         run: |
           sudo iptables -L DOCKER-USER -v -n -x | head -5
-          sudo dmesg | grep EGRESS-BLOCKED | tail -20 || true
+          sudo dmesg | grep EGRESS-BLOCKED > blocked.txt || true
+          echo "--- blocked packets logged: $(wc -l < blocked.txt); new connections (SYN): $(grep -c ' SYN ' blocked.txt || true)"
+          echo "--- by destination port:"; grep -o 'DPT=[0-9]*' blocked.txt | sort | uniq -c || true
+          echo "--- by TCP flags:"; grep -o 'RES=0x00 [A-Z ]*URGP' blocked.txt | sort | uniq -c || true
+          tail -20 blocked.txt
           echo "--- Open WebUI log: errors and warnings"
           docker logs open-webui 2>&1 | grep -i -E "error|warn|timed out|huggingface" | tail -30 || true

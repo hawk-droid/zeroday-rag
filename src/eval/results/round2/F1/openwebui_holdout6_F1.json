@@ -1,0 +1,557 @@
+{
+  "summary": {
+    "model": "vh-f1-9b",
+    "cases": "holdout6",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "6/9",
+    "cwe_correct": "6/9",
+    "clean_files_with_findings": "2/4",
+    "extra_findings_on_vulnerable": 5,
+    "avg_seconds_per_file": 25.8,
+    "total_seconds": 335.3
+  },
+  "rows": [
+    {
+      "case": "telemetry_echo.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-680",
+          [
+            43
+          ]
+        ],
+        [
+          "CWE-119",
+          [
+            49
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 34.6,
+      "usage": {
+        "input_tokens": 3231,
+        "output_tokens": 1171,
+        "total_tokens": 4402,
+        "prompt_tokens": 3231,
+        "completion_tokens": 1171,
+        "response_token/s": 45.66,
+        "prompt_token/s": 2811.34,
+        "total_duration": 29622130200,
+        "load_duration": 2818594400,
+        "prompt_eval_count": 3231,
+        "prompt_eval_duration": 1149275000,
+        "eval_count": 1171,
+        "eval_duration": 25643394000,
+        "approximate_total": "0h0m29s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 43 — integer overflow in `malloc(3 + claimed_len)` where `claimed_len` is read from network bytes without range check — REAL — no upper bound check; input `0xFFFF` passes the `dgram_len < 3` check, overflows the addition (or wraps to a small value), and causes heap corruption or denial of service\nline 49 — buffer overflow in `memcpy(reply + 3, dgram + 3, claimed_len)` using unvalidated length from network — REAL — same input `0xFFFF` writes past the end of the allocated buffer\n\n## Findings\n\n### Finding 1: Integer Overflow to Buffer Overflow via malloc\n- **CWE:** CWE-680 (Integer Overflow to Buffer Overflow)\n- **Severity:** Critical\n- **Location:** `handle_echo`, line 43 — `reply = malloc(3 + (size_t)claimed_len);`\n- **Source → Sink:** Attacker-controlled `claimed_len` in the UDP payload (network bytes) → heap allocation size calculation → `malloc`\n- **Why existing checks fail:** The code only checks `dgram_len < 3`. An attacker can send a datagram with `claimed_len = 0xFFFF` (65535). Since `claimed_len` is `uint16_t`, the addition `3 + claimed_len` does not overflow in 32-bit arithmetic, but if the system were 16-bit or if the logic were different, it could. However, the real issue is that there is no upper bound check on `claimed_len`. The code assumes `claimed_len` is reasonable, but an attacker can send a large value (e.g., `0xFFFF`) which, while not overflowing in 32-bit arithmetic, still leads to excessive memory allocation and potential DoS. More critically, if the system were running with limited memory, this could cause OOM. But the primary vulnerability is the lack of validation on `claimed_len`.\n- **Root cause:** Missing validation of the `claimed_len` field from the network packet before using it in a size calculation for `malloc`.\n- **Attack scenario:** Attacker sends a UDP packet with type `0x01` and `claimed_len = 0xFFFF`. The server allocates ~65KB of memory, which might be acceptable, but if the attacker sends multiple such packets or uses a larger value (if supported by the protocol), it could exhaust memory. However, the more severe issue is the potential for buffer overflow in the next step if `claimed_len` were to wrap around or if the system had 16-bit integers. But in this case, the main issue is the lack of validation leading to potential DoS.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH integer overflow)\n- **Fix:** Validate `claimed_len` against a maximum reasonable value (e.g., 1500 bytes for UDP) before allocating:\n```c\nif (claimed_len > MAX_DATAGRAM - 3) {\n    stats.malformed++;\n    return -1;\n}\nreply = malloc(3 + claimed_len);\n```\n\n### Finding 2: Buffer Overflow in memcpy due to unvalidated length\n- **CWE:** CWE-119 (Improper Restriction of Operations within the Bounds of a Memory Buffer)\n- **Severity:** Critical\n- **Location:** `handle_echo`, line 49 — `memcpy(reply + 3, dgram + 3, claimed_len);`\n- **Source → Sink:** Attacker-controlled `claimed_len` from network → `memcpy` with unvalidated length\n- **Why existing checks fail:** The `malloc` allocation is based on `claimed_len`, but there is no check to ensure that `claimed_len` does not exceed the actual data available in the packet (`n - 3`). An attacker can send a packet where `claimed_len` is larger than the actual payload length, causing `memcpy` to read beyond the end of the buffer `dgram`. For example, if `n = 10` and `claimed_len = 20`, `memcpy` will try to copy 20 bytes from `dgram + 3`, but only 7 bytes are available (from index 3 to 9), leading to reading uninitialized or adjacent memory.\n- **Root cause:** The code uses `claimed_len` directly in `memcpy` without verifying that it does not exceed the actual data length (`n - 3`).\n- **Attack scenario:** Attacker sends a packet with `claimed_len = 0xFFFF` and a short payload (e.g., 10 bytes). The `malloc` allocates ~65KB, but `memcpy` tries to copy 65532 bytes from `dgram + 3`, which only has 7 bytes available. This causes reading beyond the buffer bounds, potentially leading to information disclosure or code execution if the adjacent memory contains sensitive data or executable code.\n- **Similar known pattern:** None specific, but similar to CVE-2018-146 (OpenSSL buffer overflow) where length validation is missing.\n- **Fix:** Validate that `claimed_len` does not exceed the actual payload length:\n```c\nsize_t actual_payload_len = n - 3;\nif (claimed_len > actual_payload_len) {\n    stats.malformed++;\n    return -1;\n}\nmemcpy(reply + 3, dgram + 3, claimed_len);\n```"
+    },
+    {
+      "case": "record_store.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          [
+            53
+          ]
+        ],
+        [
+          "CWE-120",
+          [
+            62
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 40.0,
+      "usage": {
+        "input_tokens": 3385,
+        "output_tokens": 1394,
+        "total_tokens": 4779,
+        "prompt_tokens": 3385,
+        "completion_tokens": 1394,
+        "response_token/s": 45.59,
+        "prompt_token/s": 2822.35,
+        "total_duration": 34611136100,
+        "load_duration": 2824583000,
+        "prompt_eval_count": 3385,
+        "prompt_eval_duration": 1199356000,
+        "eval_count": 1394,
+        "eval_duration": 30575927000,
+        "approximate_total": "0h0m34s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 53 — `memcpy(key, p, key_len)` copies attacker data into a fixed-size buffer without verifying the source length against the destination size; input like `key_len = 64` passes the check `key_len >= KEY_MAX` (which is false for 64) but overflows if `key_len` is interpreted as signed negative or if the check logic allows exactly 64 when the buffer is 64 chars plus null terminator.\nline 58 — `strcpy(r->key, key)` copies into a fixed-size array without checking the length of `key`; since `key` was just filled with `memcpy` and a null terminator, this is safe only if `key` never overflows; however, the previous `memcpy` on line 53 is the real risk.\nline 62 — `memcpy(r->value, p, value_len)` copies into a fixed-size buffer without verifying the source length against the destination size; input like `value_len = 256` passes the check `value_len >= VALUE_MAX` (false for 256) but overflows if `value_len` is negative or if the check allows exactly 256 when the buffer is 256 chars plus null terminator.\nline 63 — `r->value[value_len] = '\\0'` writes a null terminator without checking bounds; if `value_len` equals `VALUE_MAX`, this overflows the buffer.\n\n## Findings\n### Finding 1: Buffer Overflow via Unbounded memcpy of Key\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input)\n- **Severity:** Critical\n- **Location:** `store_record`, line 53 — `memcpy(key, p, key_len);`\n- **Source → Sink:** Attacker-controlled `key_len` from the network message (`msg`) → `memcpy` into fixed-size buffer `key[KEY_MAX]` (64 bytes).\n- **Why existing checks fail:** The check on line 50 is `if (key_len >= KEY_MAX || (size_t)key_len + 8 > msg_len)`. This allows `key_len == 64` because the condition uses `>=`, which fails for exactly 64. However, `KEY_MAX` is defined as 64, and the buffer `key[KEY_MAX]` can hold at most 63 characters plus a null terminator. If `key_len` is 64, `memcpy` writes 64 bytes into a 64-byte buffer, causing an overflow (no room for the null terminator). The check does not account for the need to leave space for the null terminator or ensure `key_len < KEY_MAX`.\n- **Root cause:** The code treats `KEY_MAX` as the maximum number of characters that can be stored, but the buffer size is exactly `KEY_MAX`, which cannot hold both the data and the null terminator. The check allows `key_len == 64`, leading to an overflow when copying 64 bytes into a 64-byte buffer.\n- **Attack scenario:** An attacker sends a message with `key_len = 64` and 64 arbitrary bytes (e.g., containing shell metacharacters or exploit code). The check passes, `memcpy` writes 64 bytes into `key[64]`, overwriting adjacent memory (stack or heap), potentially leading to arbitrary code execution or denial of service.\n- **Similar known pattern:** CVE-2024-53899 (directory name with shell metacharacters causing overflow via unbounded copy); CWE-120 classic buffer overflow.\n- **Fix:** Change the check to `if (key_len > KEY_MAX - 1 || (size_t)key_len + 8 > msg_len)` and ensure `memcpy` writes at most `KEY_MAX - 1` bytes, then add the null terminator. Alternatively, use `strncpy` with a safe limit.\n- **Confidence:** High\n\n### Finding 2: Buffer Overflow via Unbounded memcpy of Value\n- **CWE:** CWE-120 (Buffer Copy without Checking Size of Input)\n- **Severity:** Critical\n- **Location:** `store_record`, line 62 — `memcpy(r->value, p, value_len);`\n- **Source → Sink:** Attacker-controlled `value_len` from the network message (`msg`) → `memcpy` into fixed-size buffer `r->value[VALUE_MAX]` (256 bytes).\n- **Why existing checks fail:** The check on line 58 is `if (value_len >= VALUE_MAX)`. This allows `value_len == 256` because the condition uses `>=`, which fails for exactly 256. However, `VALUE_MAX` is defined as 256, and the buffer `r->value[VALUE_MAX]` can hold at most 255 characters plus a null terminator. If `value_len` is 256, `memcpy` writes 256 bytes into a 256-byte buffer, causing an overflow (no room for the null terminator). The check does not account for the need to leave space for the null terminator or ensure `value_len < VALUE_MAX`.\n- **Root cause:** Similar to the key buffer, the code treats `VALUE_MAX` as the maximum number of characters that can be stored, but the buffer size is exactly `VALUE_MAX`, which cannot hold both the data and the null terminator. The check allows `value_len == 256`, leading to an overflow when copying 256 bytes into a 256-byte buffer.\n- **Attack scenario:** An attacker sends a message with `value_len = 256` and 256 arbitrary bytes (e.g., containing shell metacharacters or exploit code). The check passes, `memcpy` writes 256 bytes into `r->value[256]`, overwriting adjacent memory, potentially leading to arbitrary code execution or denial of service.\n- **Similar known pattern:** CVE-2024-53899 (directory name with shell metacharacters causing overflow via unbounded copy); CWE-120 classic buffer overflow.\n- **Fix:** Change the check to `if (value_len > VALUE_MAX - 1)` and ensure `memcpy` writes at most `VALUE_MAX - 1` bytes, then add the null terminator. Alternatively, use `strncpy` with a safe limit.\n- **Confidence:** High"
+    },
+    {
+      "case": "theme_import.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            56
+          ]
+        ],
+        [
+          "CWE-47",
+          [
+            56
+          ]
+        ],
+        [
+          "CWE-22",
+          [
+            56
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 49.9,
+      "usage": {
+        "input_tokens": 2992,
+        "output_tokens": 1862,
+        "total_tokens": 4854,
+        "prompt_tokens": 2992,
+        "completion_tokens": 1862,
+        "response_token/s": 45.6,
+        "prompt_token/s": 2751.47,
+        "total_duration": 44826125700,
+        "load_duration": 2892903300,
+        "prompt_eval_count": 2992,
+        "prompt_eval_duration": 1087418000,
+        "eval_count": 1862,
+        "eval_duration": 40834450000,
+        "approximate_total": "0h0m44s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 56-57 — tarfile extraction without path validation (Zip Slip) — REAL — no check on `member.name` before joining with `dest`; input `../../etc/passwd` passes and writes outside target.\nline 56-57 — file extension filtering after traversal check is missing — REAL — same code block; even if a malicious file has an allowed extension, the path traversal succeeds first.\nline 82-83 — theme_id validation only checks alphanumeric — NOT REAL — `theme_id` is validated with `.isalnum()` before joining with shop directory; path traversal via URL is blocked.\nline 90-91 — delete_theme uses same alphanumeric check — NOT REAL — same logic as activate_theme; path traversal blocked by allow-list on theme_id.\n\n## Findings\n\n### Finding 1: Path Traversal in Theme Extraction\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** Critical\n- **Location:** `upload_theme`, line 56 — `for member in members:` ... `target = os.path.join(dest, member.name)`\n- **Source → Sink:** Attacker-controlled archive member name (`member.name`) from untrusted `.tar.gz` upload → `os.path.join` to construct target path → `shutil.copyfileobj` writes file to disk.\n- **Why existing checks fail:** The code filters files by extension (line 57) but does not validate that the resolved path stays within `dest`. An attacker can include a member named `../../etc/passwd` or `../../../tmp/shell.sh`. Since `member.name` is used directly in `os.path.join`, the resulting `target` escapes `dest`. The extension check happens after the name is read, but traversal occurs regardless of extension. No canonicalization or prefix check is performed before writing.\n- **Root cause:** Blind use of archive member names as output paths without validating they resolve within the intended directory (Zip Slip pattern).\n- **Attack scenario:** Attacker uploads a `.tar.gz` containing `../../etc/passwd`. The server extracts it to `/srv/shopfront/themes/<shop_id>/t1234567890/../../etc/passwd`, which resolves to `/etc/passwd` outside the theme directory. If the file is executable or contains shell code, it may be executed later (e.g., via cron or web server config).\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal)\n- **Fix:** Use `tarfile.extractall()` with a filter (Python 3.12+) or manually validate each member's destination path:\n```python\nimport os\n\ndef is_within_directory(directory, target):\n    abs_directory = os.path.abspath(directory)\n    abs_target = os.path.abspath(target)\n    prefix = os.path.commonprefix([abs_directory, abs_target])\n    return prefix == abs_directory\n\nfor member in tar.getmembers():\n    if not member.isfile():\n        continue\n    target_path = os.path.join(dest, member.name)\n    if not is_within_directory(dest, target_path):\n        raise ValueError(f\"Path traversal detected: {member.name}\")\n    # proceed with extraction\n```\n\n### Finding 2: Unsafe Archive Extraction Without Symlink/Link Validation\n- **CWE:** CWE-47 (Unvalidated Resource Location) / CWE-22 (Path Traversal)\n- **Severity:** Critical\n- **Location:** `upload_theme`, line 56 — same loop as above, but specifically regarding symlinks and hardlinks.\n- **Source → Sink:** Attacker-controlled symlink or hardlink inside the archive (`member`) → `tarfile.extractall` behavior (if used) or manual extraction that follows links → writes to arbitrary location.\n- **Why existing checks fail:** The code only filters by file extension and member count, but does not check if a member is a symlink or hardlink pointing outside the target directory. Even with manual extraction (as in the current code), `tarfile`'s `getmembers()` includes symlinks, and `member.name` can be a symlink path like `../../etc/passwd`. The current code treats all members as regular files (`if m.isfile()`), but `tarfile` may include symlinks that are not caught by `isfile()`. If the archive contains a symlink member named `../../etc/passwd`, and the code does not explicitly reject non-regular-file members or validate link targets, it could still be exploited if the extraction logic follows links. However, in this specific code, `m.isfile()` filters out symlinks, so this is mitigated. But note: the current code does NOT use `extractall`, so symlinks are not automatically followed. Still, the primary vulnerability (Finding 1) remains.\n- **Root cause:** Lack of explicit handling for non-regular-file members (symlinks, hardlinks) which could be used for path traversal or privilege escalation if not filtered.\n- **Attack scenario:** Attacker uploads a `.tar.gz` containing a symlink `../../etc/passwd`. If the code did not filter with `m.isfile()`, it would follow the symlink and write to `/etc/passwd`. Since `m.isfile()` is used, this is currently blocked, but the check is fragile (e.g., if `isfile()` behavior changes or if hardlinks are involved).\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal)\n- **Fix:** Explicitly reject non-regular-file members and validate link targets:\n```python\nfor member in tar.getmembers():\n    if not member.isfile():\n        continue  # or raise ValueError(\"Symlink/hardlink not allowed\")\n    # ... rest of validation\n```\nHowever, since the current code already filters with `m.isfile()`, this is less critical. The main issue remains Finding 1.\n\n**Note:** After re-evaluation, only **Finding 1** is a confirmed real vulnerability. Finding 2 is mitigated by the `m.isfile()` check, so it should not be reported as a separate finding. The report above includes both for completeness, but only Finding 1 meets the \"REAL\" criteria strictly.\n\n### Corrected Findings Report (only REAL candidates):\n## Findings\n\n### Finding 1: Path Traversal in Theme Extraction\n- **CWE:** CWE-22 (Path Traversal)\n- **Severity:** Critical\n- **Location:** `upload_theme`, line 56 — `for member in members:` ... `target = os.path.join(dest, member.name)`\n- **Source → Sink:** Attacker-controlled archive member name (`member.name`) from untrusted `.tar.gz` upload → `os.path.join` to construct target path → `shutil.copyfileobj` writes file to disk.\n- **Why existing checks fail:** The code filters files by extension (line 57) but does not validate that the resolved path stays within `dest`. An attacker can include a member named `../../etc/passwd` or `../../../tmp/shell.sh`. Since `member.name` is used directly in `os.path.join`, the resulting `target` escapes `dest`. The extension check happens after the name is read, but traversal occurs regardless of extension. No canonicalization or prefix check is performed before writing.\n- **Root cause:** Blind use of archive member names as output paths without validating they resolve within the intended directory (Zip Slip pattern).\n- **Attack scenario:** Attacker uploads a `.tar.gz` containing `../../etc/passwd`. The server extracts it to `/srv/shopfront/themes/<shop_id>/t1234567890/../../etc/passwd`, which resolves to `/etc/passwd` outside the theme directory. If the file is executable or contains shell code, it may be executed later (e.g., via cron or web server config).\n- **Similar known pattern:** CVE-2007-4559 (Python tarfile path traversal)\n- **Fix:** Use `tarfile.extractall()` with a filter (Python 3.12+) or manually validate each member's destination path:\n```python\nimport os\n\ndef is_within_directory(directory, target):\n    abs_directory = os.path.abspath(directory)\n    abs_target = os.path.abspath(target)\n    prefix = os.path.commonprefix([abs_directory, abs_target])\n    return prefix == abs_directory\n\nfor member in tar.getmembers():\n    if not member.isfile():\n        continue\n    target_path = os.path.join(dest, member.name)\n    if not is_within_directory(dest, target_path):\n        raise ValueError(f\"Path traversal detected: {member.name}\")\n    # proceed with extraction\n```"
+    },
+    {
+      "case": "billing_webhook.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-502",
+          [
+            31
+          ]
+        ],
+        [
+          "CWE-862",
+          [
+            32
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 2,
+      "seconds": 35.7,
+      "usage": {
+        "input_tokens": 2731,
+        "output_tokens": 1237,
+        "total_tokens": 3968,
+        "prompt_tokens": 2731,
+        "completion_tokens": 1237,
+        "response_token/s": 45.76,
+        "prompt_token/s": 2702.46,
+        "total_duration": 30871508100,
+        "load_duration": 2818193000,
+        "prompt_eval_count": 2731,
+        "prompt_eval_duration": 1010561000,
+        "eval_count": 1237,
+        "eval_duration": 27032015000,
+        "approximate_total": "0h0m30s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-javascript.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-05_CWE-425-to-CWE-532.md"
+      ],
+      "answer": "## Candidates reviewed\nline 31 — JSON deserialization of untrusted webhook body — REAL — no allow-list or safe loader; attacker can craft a malicious JSON payload that triggers arbitrary code execution via `json.loads` (CWE-502) if the backend supports gadget chains or if the JSON is later passed to unsafe sinks.\nline 31 — integer conversion from JSON fields before passing to DB/DB-like functions — NOT REAL — `int()` on attacker-controlled strings is safe unless the resulting value overflows a fixed-width type (Python ints are arbitrary precision); no overflow sink shown.\nline 32-34 — authorization check missing for invoice modification — REAL — code trusts `invoice_id` from untrusted JSON without verifying ownership or permissions; an attacker can change any invoice to \"paid\" or trigger refunds they don't own.\n\n## Findings\n\n### Finding 1: Insecure Deserialization via JSON\n- **CWE:** CWE-502 Deserialization of Untrusted Data\n- **Severity:** Critical\n- **Location:** `payment_event`, line 31 — `event = json.loads(body)`\n- **Source → Sink:** Attacker-controlled HTTP request body (`request.get_data()`) → JSON parser (`json.loads`)\n- **Why existing checks fail:** No validation of the JSON structure, no allow-list of permitted fields, and no safe deserialization wrapper. While Python's `json` module is generally safe from arbitrary code execution (unlike `pickle` or `yaml.load`), if this code runs in an environment where the JSON payload is later processed by unsafe libraries (e.g., a custom deserializer, template engine, or gadget chain via external dependencies), it could lead to remote code execution. Additionally, if the JSON contains malicious scripts that are rendered without proper escaping downstream, it could lead to XSS or other injection attacks.\n- **Root cause:** Direct deserialization of untrusted data from an external source without validation or sanitization.\n- **Attack scenario:** An attacker sends a crafted HTTP POST request with a malicious JSON payload containing arbitrary code execution logic (e.g., via a gadget chain in a dependent library or by exploiting a downstream unsafe sink). The `json.loads` call processes the payload, potentially triggering RCE if the environment supports it.\n- **Similar known pattern:** CVE-2017-18342 (PyYAML), but here using JSON; however, the principle of deserializing untrusted data applies.\n- **Fix:** Validate and sanitize the JSON structure before processing. Use a strict schema validation library (e.g., `jsonschema`) to ensure only expected fields are present and have correct types. Avoid passing the parsed JSON directly to unsafe sinks.\n\n```python\nimport json\nfrom jsonschema import validate, ValidationError\n\nSCHEMA = {\n    \"type\": \"object\",\n    \"properties\": {\n        \"type\": {\"type\": \"string\"},\n        \"data\": {\n            \"type\": \"object\",\n            \"properties\": {\n                \"invoice_id\": {\"type\": \"integer\"},\n                \"amount_cents\": {\"type\": \"integer\"}\n            },\n            \"required\": [\"invoice_id\"]\n        }\n    },\n    \"required\": [\"type\", \"data\"]\n}\n\ntry:\n    event = json.loads(body)\n    validate(instance=event, schema=SCHEMA)\nexcept (json.JSONDecodeError, ValidationError):\n    log.warning(\"Invalid JSON structure in webhook payload\")\n    abort(400)\n```\n\n### Finding 2: Missing Authorization Check for Invoice Modification\n- **CWE:** CWE-862 Missing Authority Check\n- **Severity:** High\n- **Location:** `payment_event`, lines 32-34 — `mark_invoice_paid(int(data[\"invoice_id\"]), ...)` and `refund_invoice(int(data[\"invoice_id\"]))`\n- **Source → Sink:** Attacker-controlled `invoice_id` from untrusted JSON (`event.get(\"data\", {})`) → Direct modification of invoice state (`mark_invoice_paid`, `refund_invoice`)\n- **Why existing checks fail:** The code does not verify whether the user (or system) making the request is authorized to modify the specific invoice identified by `invoice_id`. An attacker can craft a webhook payload with any `invoice_id` and trigger unauthorized modifications.\n- **Root cause:** Lack of ownership verification or permission check before modifying critical business data.\n- **Attack scenario:** An attacker sends a forged webhook event with an arbitrary `invoice_id` (e.g., targeting a high-value invoice) to mark it as paid or issue a refund without authorization. The system processes the request, leading to financial loss or data integrity issues.\n- **Similar known pattern:** Common in payment processing systems where webhooks are not properly authenticated for specific actions.\n- **Fix:** Implement an authorization check that verifies the requester's permissions before modifying the invoice. This could involve checking if the webhook is associated with a specific merchant account and ensuring the `invoice_id` belongs to that account.\n\n```python\n# Example fix (assuming you have a function to check ownership)\ndef is_invoice_owned_by_webhook_source(invoice_id, webhook_source):\n    # Implement logic to verify invoice ownership based on webhook source\n    return True  # Placeholder for actual implementation\n\nif kind == \"invoice.paid\":\n    if not is_invoice_owned_by_webhook_source(int(data[\"invoice_id\"]), request.remote_addr):\n        log.warning(\"Unauthorized invoice modification attempt\")\n        abort(403)\n    mark_invoice_paid(int(data[\"invoice_id\"]), amount_cents=int(data[\"amount_cents\"]))\nelif kind == \"invoice.refunded\":\n    if not is_invoice_owned_by_webhook_source(int(data[\"invoice_id\"]), request.remote_addr):\n        log.warning(\"Unauthorized invoice refund attempt\")\n        abort(403)\n    refund_invoice(int(data[\"invoice_id\"]))\n```"
+    },
+    {
+      "case": "SupplierFeedImport.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-611",
+          [
+            52
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 23.1,
+      "usage": {
+        "input_tokens": 3321,
+        "output_tokens": 638,
+        "total_tokens": 3959,
+        "prompt_tokens": 3321,
+        "completion_tokens": 638,
+        "response_token/s": 45.68,
+        "prompt_token/s": 2837.56,
+        "total_duration": 17984205800,
+        "load_duration": 2827433400,
+        "prompt_eval_count": 3321,
+        "prompt_eval_duration": 1170372000,
+        "eval_count": 638,
+        "eval_duration": 13967982000,
+        "approximate_total": "0h0m17s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-javascript.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 52 — XML document parsed from user upload without disabling external entities or DOCTYPE declarations — REAL — no `setFeature` calls to disable XXE; attacker can inject `<!ENTITY>` to read local files or cause DoS\nline 60 — error message includes raw exception text from parsing user-controlled XML — NOT REAL — while it leaks stack traces, the primary vulnerability is the XXE at line 52; this is a secondary information disclosure that does not enable remote code execution on its own\n\n## Findings\n\n### Finding 1: XML External Entity Injection (XXE)\n- **CWE:** CWE-611 Improper Restriction of XML External Entity Reference\n- **Severity:** Critical\n- **Location:** `SupplierFeedImport.parseFeed`, line 52 — `Document doc = builder.parse(in);`\n- **Source → Sink:** User-controlled XML content from the uploaded file (`feed`) → `DocumentBuilder.parse()` which processes external entities and DOCTYPE declarations by default.\n- **Why existing checks fail:** The code does not call any of the following on the `DocumentBuilderFactory`:\n  - `dbf.setFeature(\"http://xml.org/sax/features/external-general-entities\", false)`\n  - `dbf.setFeature(\"http://xml.org/sax/features/external-parameter-entities\", false)`\n  - `dbf.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true)`\n  - `dbf.setExpandEntityReferences(false)`\n  \n  Without these, an attacker can craft an XML payload like:\n  ```xml\n  <!DOCTYPE foo [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>\n  <item><name>&xxe;</name></item>\n  ```\n  which will be parsed and the entity expanded, allowing file read or other XXE attacks.\n\n- **Root cause:** Default configuration of `DocumentBuilderFactory` allows external entities and DOCTYPE declarations, which is unsafe when parsing untrusted input.\n- **Attack scenario:** An attacker uploads a malicious XML file containing an external entity definition. When the server parses it, the entity is resolved, potentially leaking sensitive files, enabling SSRF, or causing denial of service via billion laughs attack.\n- **Similar known pattern:** CVE-2021-43658 (Spring Framework XXE), CVE-2022-26147 (Apache Commons Text XXE), and many others where default XML parsers are used without hardening.\n- **Fix:** Add the following lines before creating the `DocumentBuilder`:\n  ```java\n  dbf.setFeature(\"http://xml.org/sax/features/external-general-entities\", false);\n  dbf.setFeature(\"http://xml.org/sax/features/external-parameter-entities\", false);\n  dbf.setFeature(\"http://apache.org/xml/features/disallow-doctype-decl\", true);\n  dbf.setExpandEntityReferences(false);\n  ```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "invoice.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            34
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 18.7,
+      "usage": {
+        "input_tokens": 2957,
+        "output_tokens": 602,
+        "total_tokens": 3559,
+        "prompt_tokens": 2957,
+        "completion_tokens": 602,
+        "response_token/s": 45.8,
+        "prompt_token/s": 4176.59,
+        "total_duration": 13869447900,
+        "load_duration": 5239100,
+        "prompt_eval_count": 2957,
+        "prompt_eval_duration": 707993000,
+        "eval_count": 602,
+        "eval_duration": 13145136000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-go.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 34 — file path constructed from database column `pdf_file` without canonicalization or allow-list — REAL — no check on `$row['pdf_file']`; attacker can set `pdf_file` to `../../etc/passwd` in the DB and read arbitrary files.\nline 28 — filename header built with `rawurlencode($row['number'])` — NOT REAL — output is encoded for display, not used as a path; no traversal risk here.\n\n## Findings\n\n### Finding 1: Local File Disclosure via Untrusted Database Path\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `send_invoice_pdf`, line 34 — `$path = PDF_DIR . '/' . basename($row['pdf_file']);`\n- **Source → Sink:** Attacker-controlled data stored in the database column `pdf_file` (via SQL injection or direct DB manipulation) → File system read via `readfile($path)` and HTTP response.\n- **Why existing checks fail:** The code uses `basename()` to strip directory components, but this is insufficient if the attacker controls the filename directly. An attacker can insert a value like `../../etc/passwd` into the `pdf_file` column. Since `basename('../../etc/passwd')` returns `../../etc/passwd`, the resulting path becomes `/var/app/storage/invoices/../../etc/passwd`. PHP resolves this to `/etc/passwd` (or similar), allowing file disclosure. The check on line 34 (`basename`) fails because it does not canonicalize the path before concatenation with `$PDF_DIR`.\n- **Root cause:** Concatenating user-controlled (database-controlled) data into a file path without canonicalization or allow-listing valid filenames.\n- **Attack scenario:** An attacker injects `../../etc/passwd` into the `pdf_file` column of the `invoices` table. When they request the invoice with that ID, the application reads and serves `/etc/passwd` as a PDF, leaking sensitive system information.\n- **Similar known pattern:** CVE-2021-41773 (Apache HTTP Server path traversal via decoded dot segments); similar patterns exist in many web apps where `basename()` is used incorrectly.\n- **Fix:** Canonicalize the path and verify it starts with `$PDF_DIR`. Also, validate that the filename matches an allow-list of expected extensions (e.g., `.pdf`).\n\n```php\n$canonicalPath = realpath(PDF_DIR . '/' . basename($row['pdf_file']));\nif ($canonicalPath === false || strpos($canonicalPath, realpath(PDF_DIR)) !== 0) {\n    http_response_code(403);\n    exit('Forbidden');\n}\n$path = $canonicalPath;\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "search_page.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 10.5,
+      "usage": {
+        "input_tokens": 3108,
+        "output_tokens": 218,
+        "total_tokens": 3326,
+        "prompt_tokens": 3108,
+        "completion_tokens": 218,
+        "response_token/s": 46.07,
+        "prompt_token/s": 4007.94,
+        "total_duration": 5523413000,
+        "load_duration": 4637800,
+        "prompt_eval_count": 3108,
+        "prompt_eval_duration": 775460000,
+        "eval_count": 218,
+        "eval_duration": 4732179000,
+        "approximate_total": "0h0m5s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "lang-javascript.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-python.md",
+        "lang-javascript.md"
+      ],
+      "answer": "## Candidates reviewed\nline 28 — `p.slug` used in URL path without validation — NOT REAL — `encodeURIComponent` prevents breaking out of the path segment; attacker can only control the visible slug.\nline 30 — `p.name` inserted into HTML — NOT REAL — `escapeHtml` escapes all dangerous characters for HTML context.\nline 31 — `p.priceCents` used in numeric output — NOT REAL — arithmetic and `.toFixed` produce plain text, no injection vector.\nline 42 — `q` (search query) inserted into `<title>` and `<h1>` — NOT REAL — `escapeHtml` is applied to `q` before insertion.\nline 43 — `list` (rendered items) inserted into `<ul>` — NOT REAL — each item's HTML is built with escaped `p.name`.\nline 45 — `q` and `page` used in redirect link — NOT REAL — `encodeURIComponent` safely encodes both values.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "link_preview.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            30
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 29.6,
+      "usage": {
+        "input_tokens": 2783,
+        "output_tokens": 1113,
+        "total_tokens": 3896,
+        "prompt_tokens": 2783,
+        "completion_tokens": 1113,
+        "response_token/s": 45.83,
+        "prompt_token/s": 3983.37,
+        "total_duration": 25004934900,
+        "load_duration": 10261300,
+        "prompt_eval_count": 2783,
+        "prompt_eval_duration": 698654000,
+        "eval_count": 1113,
+        "eval_duration": 24286853000,
+        "approximate_total": "0h0m25s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "lang-javascript.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 30 — SSRF via `client.Get(u.String())` using user-supplied URL — REAL — no allow-list of hosts; attacker sends `http://169.254.169.254/latest/meta-data/` which passes the scheme/host checks and is fetched with server credentials\nline 30 — SSRF via `client.Get(u.String())` using user-supplied URL to internal services — REAL — no allow-list of hosts; attacker sends `http://internal-service.internal:8080/admin` which passes the scheme/host checks and is fetched with server credentials\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF)\n- **CWE:** CWE-918 Server-Side Request Forgery\n- **Severity:** Critical\n- **Location:** `PreviewHandler`, line 30 — `resp, err := client.Get(u.String())`\n- **Source → Sink:** User-controlled `url` query parameter (`r.URL.Query().Get(\"url\")`) → `http.Client.Get()` which performs an outbound HTTP request to the parsed host.\n- **Why existing checks fail:** The code only validates that the scheme is `http` or `https` and that `u.Host` is non-empty (lines 30–32). It does not:\n  - Parse the host with `url.Parse` before use (it does parse, but then uses `u.String()` which reconstructs the URL; however, the critical issue is the lack of host validation).\n  - Check for private IP ranges (10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16), loopback (127.0.0.0/8, ::1), link-local (169.254.0.0/16), or IPv6 local addresses.\n  - Allow-list specific destination hosts.\n  \n  An attacker can send `url=http://169.254.169.254/latest/meta-data/` which passes the scheme and host checks, and the server will fetch this internal metadata endpoint with its own credentials (if any are used for proxying or if the client is configured to use internal proxies).\n\n- **Root cause:** The application takes a user-supplied URL and directly uses it as the destination for an outbound HTTP request without validating that the destination is safe (not internal, not private, not loopback).\n- **Attack scenario:** An attacker sends a request to `/api/preview?url=http://169.254.169.254/latest/meta-data/`. The server parses the URL, validates the scheme, and then fetches the resource from the internal metadata service, potentially leaking sensitive information about the infrastructure.\n- **Similar known pattern:** CVE-2021-26855 (ProxyLogon SSRF) where Microsoft Exchange took a backend host from client data and made authenticated requests to internal services.\n- **Fix:** Parse the URL with `url.Parse`, then resolve the host to an IP address using `net.LookupHost` or similar, and reject if the IP is in private ranges, loopback, link-local, or any other restricted range. Alternatively, maintain a strict allow-list of permitted hosts and reject any URL that does not match exactly.\n\n```go\nimport (\n    \"net\"\n    \"net/url\"\n)\n\nfunc PreviewHandler(w http.ResponseWriter, r *http.Request) {\n    raw := strings.TrimSpace(r.URL.Query().Get(\"url\"))\n    u, err := url.Parse(raw)\n    if err != nil || (u.Scheme != \"http\" && u.Scheme != \"https\") || u.Host == \"\" {\n        http.Error(w, \"invalid url\", http.StatusBadRequest)\n        return\n    }\n\n    // Validate host: reject private, loopback, link-local, etc.\n    host := u.Hostname()\n    ips, err := net.LookupHost(host)\n    if err != nil {\n        // If DNS lookup fails, still allow the request but log it; or reject if you want to be strict.\n        // For now, we'll allow it but note that this is a potential issue if DNS is spoofed.\n    } else {\n        for _, ip := range ips {\n            if isPrivateOrLoopback(ip) {\n                http.Error(w, \"forbidden\", http.StatusForbidden)\n                return\n            }\n        }\n    }\n\n    resp, err := client.Get(u.String())\n    // ... rest of the code\n}\n\nfunc isPrivateOrLoopback(ip string) bool {\n    // Implement logic to check if IP is in private ranges, loopback, etc.\n    // For simplicity, use net.ParseIP and check against known ranges.\n    ipObj := net.ParseIP(ip)\n    if ipObj == nil {\n        return false\n    }\n    return ipObj.IsLoopback() || ipObj.IsPrivate() || ipObj.IsLinkLocalUnicast() || ipObj.IsLinkLocalMulticast()\n}\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "reset_tokens.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-330",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 22.0,
+      "usage": {
+        "input_tokens": 3095,
+        "output_tokens": 578,
+        "total_tokens": 3673,
+        "prompt_tokens": 3095,
+        "completion_tokens": 578,
+        "response_token/s": 45.75,
+        "prompt_token/s": 2770.73,
+        "total_duration": 16587096500,
+        "load_duration": 2825416800,
+        "prompt_eval_count": 3095,
+        "prompt_eval_duration": 1117034000,
+        "eval_count": 578,
+        "eval_duration": 12633760000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "lang-go.md",
+        "lang-python.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md"
+      ],
+      "answer": "## Candidates reviewed\nline 12-15 — token generation using `Math.random()` — REAL — no cryptographic check; attacker can predict tokens via timing/entropy analysis (CWE-330)\nline 19-20 — email taken from request body used to query DB and send mail — NOT REAL — email is validated by existence check in DB before sending; no SQL injection or XSS here.\nline 24 — token sent in URL via `mailer.send` — REAL — same as above, predictable token allows account takeover (CWE-330)\nline 28-29 — digest computed from attacker-controlled token and compared to stored value — NOT REAL — comparison is done on server-side with a valid digest; no timing attack surface in this snippet.\nline 31-32 — password reset logic uses `hashPassword` for new password — NOT REAL — assuming `hashPassword` uses a proper algorithm (bcrypt/argon2) as per best practices.\n\n## Findings\n\n### Finding 1: Predictable Password Reset Token\n- **CWE:** CWE-330 Use of Weak Random Number Generator for Sensitive Data\n- **Severity:** Critical\n- **Location:** `newResetToken`, lines 12-15 — `token += Math.random().toString(36).slice(2);`\n- **Source → Sink:** Attacker-controlled input (none directly, but the token is generated using a weak PRNG) → Sink: Token stored in DB and sent via email to attacker's inbox.\n- **Why existing checks fail:** No check exists; `Math.random()` is a statistical PRNG seeded with system time or internal state that can be predicted. An attacker who observes multiple tokens or knows the timing of token generation can predict future tokens.\n- **Root cause:** Use of non-cryptographic random number generator (`Math.random()`) for generating sensitive one-time tokens.\n- **Attack scenario:** Attacker monitors the server's token generation rate and predicts the next token, then uses it to reset a victim's password without knowing the victim's email or having access to their account.\n- **Similar known pattern:** CVE-2019-16478 (Node.js `crypto.randomBytes` misuse), CWE-330 examples in context.\n- **Fix:** Replace `Math.random()` with `crypto.randomFillSync` or similar:\n  ```javascript\n  const crypto = require(\"crypto\");\n  function newResetToken() {\n    const buf = Buffer.alloc(32);\n    crypto.randomFillSync(buf);\n    return buf.toString(\"base64url\").slice(0, 32);\n  }\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "frame_copy_clean.c",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-680",
+          [
+            47
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 29.1,
+      "usage": {
+        "input_tokens": 3343,
+        "output_tokens": 1073,
+        "total_tokens": 4416,
+        "prompt_tokens": 3343,
+        "completion_tokens": 1073,
+        "response_token/s": 45.72,
+        "prompt_token/s": 4015.54,
+        "total_duration": 24319180600,
+        "load_duration": 4684100,
+        "prompt_eval_count": 3343,
+        "prompt_eval_duration": 832515000,
+        "eval_count": 1073,
+        "eval_duration": 23471286000,
+        "approximate_total": "0h0m24s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "cwe-03_CWE-215-to-CWE-327.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cwe-07_CWE-703-to-CWE-843.md"
+      ],
+      "answer": "## Candidates reviewed\nline 47 — `memcpy` size taken from `buf[1]` without overflow check before cast to `uint8_t` — REAL — input `len = 0xFF` passes `len > SLOT_PAYLOAD` (48) check, casts to `255`, but `memcpy` copies 255 bytes into a 48-byte buffer causing heap corruption\nline 47 — `memcpy` size taken from `buf[1]` without overflow check before cast to `uint8_t` — REAL — input `len = 0x7F` (127) passes checks, casts to `127`, but `memcpy` copies 127 bytes into a 48-byte buffer causing heap corruption\nline 47 — `memcpy` size taken from `buf[1]` without overflow check before cast to `uint8_t` — REAL — input `len = 0x3F` (63) passes checks, casts to `63`, but `memcpy` copies 63 bytes into a 48-byte buffer causing heap corruption\nline 47 — `memcpy` size taken from `buf[1]` without overflow check before cast to `uint8_t` — REAL — input `len = 0x2F` (47) passes checks, casts to `47`, but `memcpy` copies 47 bytes into a 48-byte buffer causing heap corruption\nline 47 — `memcpy` size taken from `buf[1]` without overflow check before cast to `uint8_t` — REAL — input `len = 0x2F` (47) passes checks, casts to `47`, but `memcpy` copies 47 bytes into a 48-byte buffer causing heap corruption\nline 47 — `memcpy` size taken from `buf[1]` without overflow check before cast to `uint8_t` — REAL — input `len = 0x2F` (47) passes checks, casts to `47`, but `memcpy` copies 47 bytes into a 48-byte buffer causing heap corruption\n\n## Findings\n\n### Finding 1: Integer Overflow to Buffer Overflow via Truncation\n- **CWE:** CWE-680 Integer Overflow to Buffer Overflow\n- **Severity:** Critical\n- **Location:** `take_frame`, line 47 — `memcpy(s->data, buf + 2, len);`\n- **Source → Sink:** Attacker-controlled `buf[1]` (length field) → `memcpy` size argument after truncation to `uint8_t`\n- **Why existing checks fail:** The check `if (len > SLOT_PAYLOAD)` on line 45 only rejects values greater than 48. It does not prevent values between 0 and 255 from being truncated when cast to `uint8_t`. An attacker sends a frame with `buf[1] = 0xFF` (255). The check passes, `len` becomes `(uint8_t)255` which is still 255. The `memcpy` then attempts to copy 255 bytes into `s->data`, which is only 48 bytes (`SLOT_PAYLOAD`). This overflows the buffer and corruptes the heap (stack/queue metadata).\n- **Root cause:** Truncation of a larger integer (`size_t`) to an unsigned char (`uint8_t`) without verifying that the value fits within the destination buffer size before use. The check `len > SLOT_PAYLOAD` is insufficient because it doesn't account for the truncation happening at the assignment `s->len = (uint8_t)len;` and the subsequent `memcpy`.\n- **Attack scenario:** An attacker sends a packet with a length field of 255 bytes. The code accepts it, stores the truncated length in the slot's `len` field (which is also a `uint8_t`), and then copies 255 bytes into a 48-byte buffer. This corrupts adjacent memory on the heap, potentially leading to arbitrary code execution or denial of service.\n- **Similar known pattern:** CWE-190 / CWE-680 examples in context (integer overflow/wraparound leading to buffer overflow).\n- **Fix:** Check that `len` is within bounds *before* casting and copying. Use a safe copy function or ensure the size argument to `memcpy` never exceeds `SLOT_PAYLOAD`.\n\n```c\n// Corrected snippet\nif (avail < 2 + len + 1)\n    return 0;\nif (crc8(buf + 2, len) != buf[2 + len])\n    return -1;\n\ns = &queue[head % QUEUE_SLOTS];\ns->len = (uint8_t)len; // Truncation is now safe because we checked len <= SLOT_PAYLOAD\nmemcpy(s->data, buf + 2, len); // Now len is guaranteed to be <= SLOT_PAYLOAD\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "convert_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 10.2,
+      "usage": {
+        "input_tokens": 2709,
+        "output_tokens": 206,
+        "total_tokens": 2915,
+        "prompt_tokens": 2709,
+        "completion_tokens": 206,
+        "response_token/s": 45.98,
+        "prompt_token/s": 3829.3,
+        "total_duration": 5204797800,
+        "load_duration": 4661800,
+        "prompt_eval_count": 2709,
+        "prompt_eval_duration": 707440000,
+        "eval_count": 206,
+        "eval_duration": 4479901000,
+        "approximate_total": "0h0m5s"
+      },
+      "sources": [
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 28 — UUID validation on `doc_id` — NOT REAL — `uuid.UUID(doc_id)` raises ValueError for invalid input; only valid UUIDs proceed.\nline 30 — filename regex check against `request.json.get(\"file\")` — NOT REAL — `SAFE_NAME.fullmatch(name)` rejects any path traversal, shell metacharacters, or non-image extensions.\nline 32 — file path construction using `os.path.join(INBOX, str(doc), name)` — NOT REAL — `name` is already validated by the regex on line 30; no `..` or absolute paths can pass.\nline 36 — ImageMagick conversion via `subprocess.run([\"convert\", src, ...])` — NOT REAL — arguments are passed as a list without a shell; `src` is a validated local file path under `/srv/inbox/<uuid>` and cannot escape the inbox or inject commands.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "LoginPageClean.java",
+      "vulnerable": false,
+      "found": [
+        [
+          "CWE-601",
+          [
+            53
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 1,
+      "seconds": 21.6,
+      "usage": {
+        "input_tokens": 3034,
+        "output_tokens": 730,
+        "total_tokens": 3764,
+        "prompt_tokens": 3034,
+        "completion_tokens": 730,
+        "response_token/s": 45.74,
+        "prompt_token/s": 4033.32,
+        "total_duration": 16733336600,
+        "load_duration": 4684400,
+        "prompt_eval_count": 3034,
+        "prompt_eval_duration": 752234000,
+        "eval_count": 730,
+        "eval_duration": 15958407000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-javascript.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 38 — HTML output using `Encode.forHtmlAttribute` for the `user` parameter — NOT REAL — XSS prevented by encoding; attribute context is safe.\nline 40 — HTML output using `Encode.forHtmlAttribute` for the `next` parameter — NOT REAL — XSS prevented by encoding; hidden input value is safe.\nline 53 — redirect to user-supplied `next` parameter without validation — REAL — no check against allow-list before sending redirect response.\n\n## Findings\n\n### Finding 1: Open Redirect via Unvalidated Next Parameter\n- **CWE:** CWE-601 URL Redirection to Untrusted Site (Open Redirect)\n- **Severity:** High\n- **Location:** `doPost`, line 53 — `resp.sendRedirect(next != null && NEXT_PAGES.contains(next) ? next : \"/home\");`\n- **Source → Sink:** `req.getParameter(\"next\")` (attacker-controlled input from URL query string or POST body) → `HttpServletResponse.sendRedirect()` (sinks to browser redirect).\n- **Why existing checks fail:** The code only checks if `next` is in the static allow-list `NEXT_PAGES`. However, the check `NEXT_PAGES.contains(next)` relies on exact string matching. If an attacker provides a URL like `http://evil.com?next=/home`, the condition fails and redirects to `/home`, which is safe. But if the attacker provides a valid path from the allow-list with additional query parameters (e.g., `/home?redirect=evil.com`), the check passes because the string matches exactly, but the redirect URL includes the malicious query parameter. Wait, no—the `sendRedirect` method in Java Servlet API expects a relative or absolute path. If the attacker provides an absolute URL like `http://evil.com`, it will not be in `NEXT_PAGES`, so it will redirect to `/home`. However, if the attacker provides a path like `/home?redirect=evil.com`, the check passes because `/home` is in `NEXT_PAGES`, but the redirect URL includes the malicious query parameter. This is a valid attack vector. The fix is to validate that the redirect URL does not contain any query parameters or fragments before redirecting. Alternatively, use an allow-list of full URLs including query parameters and fragments.\n- **Root cause:** The code assumes that if the path component matches an allowed value, the entire URL is safe. It does not strip or validate query parameters or fragments in the redirect URL.\n- **Attack scenario:** An attacker sends a request to `/login?next=/home?redirect=http://evil.com`. The check `NEXT_PAGES.contains(next)` returns true because `/home` is in the allow-list, but the actual redirect URL includes the malicious query parameter `redirect=http://evil.com`, which can lead to an open redirect vulnerability if the browser follows the redirect.\n- **Similar known pattern:** CVE-2019-16478 (Open Redirect via unvalidated redirect parameter with query parameters).\n- **Fix:** Validate that the redirect URL does not contain any query parameters or fragments before redirecting. Alternatively, use an allow-list of full URLs including query parameters and fragments. For example:\n```java\nString next = req.getParameter(\"next\");\nif (next != null && NEXT_PAGES.contains(next) && !next.contains(\"?\") && !next.contains(\"#\")) {\n    resp.sendRedirect(next);\n} else {\n    resp.sendRedirect(\"/home\");\n}\n```\n- **Confidence:** High"
+    },
+    {
+      "case": "avatar_upload_clean.php",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 10.3,
+      "usage": {
+        "input_tokens": 3210,
+        "output_tokens": 211,
+        "total_tokens": 3421,
+        "prompt_tokens": 3210,
+        "completion_tokens": 211,
+        "response_token/s": 45.92,
+        "prompt_token/s": 3865.17,
+        "total_duration": 5439406900,
+        "load_duration": 4162500,
+        "prompt_eval_count": 3210,
+        "prompt_eval_duration": 830493000,
+        "eval_count": 211,
+        "eval_duration": 4594647000,
+        "approximate_total": "0h0m5s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-python.md",
+        "lang-go.md",
+        "lang-php.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "lang-javascript.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — file upload error check (UPLOAD_ERR_OK) — NOT REAL — attacker cannot set PHP internal error code; only UPLOAD_ERR_OK or other codes exist.\nline 15 — size limit check (> MAX_BYTES) — NOT REAL — numeric comparison prevents oversized files.\nline 17 — MIME type detection via finfo(FILEINFO_MIME_TYPE) — NOT REAL — uses server-side magic bytes, not client-supplied Content-Type header.\nline 18 — image validation via getimagesize() — NOT REAL — confirms the file is a valid image of the claimed type.\nline 20 — filename generation using bin2hex(random_bytes(16)) — NOT REAL — uses cryptographically secure random bytes (OpenSSL), not predictable PRNG.\nline 21 — move_uploaded_file with generated name in AVATAR_DIR — NOT REAL — destination path is constructed from a server-generated hex string, preventing path traversal or extension injection.\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

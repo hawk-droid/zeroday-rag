@@ -48,8 +48,8 @@ def find_root() -> Path:
 
 ROOT = find_root()
 KB_NAME = "VulnHunter KB"
-MAIN_MODEL = "qwen3.5:9b"           # finds the most; needs about 8 GB of RAM for itself (a PC with 16 GB)
-SMALL_MODEL = "qwen3.5:4b-q4_K_M"   # 2-3x faster on a CPU, fits a PC with 8 GB of RAM, finds fewer vulnerabilities
+MAIN_MODEL = "qwen3.5:9b"           # fewer false alarms; needs about 8 GB of RAM for itself (a PC with 16 GB)
+SMALL_MODEL = "qwen3.5:4b-q4_K_M"   # 1.5-3x faster on a CPU, fits a PC with 8 GB of RAM, more false alarms
 # (Ollama model, preset id, preset name, CPU only). The presets of every model that is in Ollama are created; ids are
 # stable (an existing preset is updated by id). "CPU only" = Ollama option num_gpu 0: no layer on the GPU.
 PRESETS = [
@@ -364,7 +364,7 @@ def ensure_knowledge(api: Api, kb_dir: Path) -> dict:
         })
         todo = files
     if todo:
-        print(f"      uploading {len(todo)} files; Ollama embeds every chunk (about 5 min with a GPU, 10 min on a CPU)",
+        print(f"      uploading {len(todo)} files; Ollama embeds every chunk (0.5-5 min with a GPU, about 10 min on a CPU)",
               flush=True)
     t0 = time.time()
     for i, path in enumerate(todo, 1):
@@ -393,8 +393,8 @@ def ensure_knowledge(api: Api, kb_dir: Path) -> dict:
 def ensure_model(api: Api, base_model: str, knowledge: dict, model_id: str, model_name: str, cpu_only: bool,
                  step: str) -> None:
     system = (HERE / "system_prompt.md").read_text(encoding="utf-8").strip()
-    size = "Main model: finds the most vulnerabilities." if base_model == MAIN_MODEL else \
-        "Smaller model: 2-3x faster on a CPU, finds fewer vulnerabilities."
+    size = "Main model: fewer false alarms than the 4B model in our tests." if base_model == MAIN_MODEL else \
+        "Smaller model: 1.5-3x faster on a CPU, but more false alarms in our tests."
     where = "Always runs on the CPU (Ollama num_gpu 0)." if cpu_only else \
         "Uses the NVIDIA GPU when Ollama finds one (much faster), otherwise the CPU."
     params = {

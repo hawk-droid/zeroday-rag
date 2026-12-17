@@ -1,0 +1,295 @@
+{
+  "summary": {
+    "model": "vulnhunter-rag",
+    "cases": "exam2",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "5/6",
+    "cwe_correct": "5/6",
+    "clean_files_with_findings": "0/1",
+    "extra_findings_on_vulnerable": 1,
+    "avg_seconds_per_file": 20.7,
+    "total_seconds": 145.0
+  },
+  "rows": [
+    {
+      "case": "metricsd.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            132
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 25.1,
+      "usage": {
+        "input_tokens": 5544,
+        "output_tokens": 677,
+        "total_tokens": 6221,
+        "prompt_tokens": 5544,
+        "completion_tokens": 677,
+        "response_token/s": 45.01,
+        "prompt_token/s": 3020.49,
+        "total_duration": 19733796000,
+        "load_duration": 2832014200,
+        "prompt_eval_count": 5544,
+        "prompt_eval_duration": 1835464000,
+        "eval_count": 677,
+        "eval_duration": 15041855000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-c-cpp.md",
+        "cwe-07_CWE-703-to-CWE-843.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 132 — `snprintf` with user-provided path from config file without canonicalization or prefix check — REAL — no realpath/canonical check, attacker can write to arbitrary locations via symlink or absolute path\n- line 156 — `atoi` on channel index and array access `channels[idx]` — NOT REAL — bounds check `idx >= 0 && idx < MAX_CHANNELS` prevents out-of-bounds access (no overflow sink)\n- line 173 — `snprintf(m->name, NAME_LEN, \"%s\", name)` — NOT REAL — fixed buffer with length limit and NUL termination; input validated by `valid_name`\n- line 209 — `handle_datagram(buf, (size_t)n)` where `n` is from `recv` — NOT REAL — `buf` is large enough (`4096`) and `handle_datagram` null-terminates at `len`; no overflow into fixed buffers\n- line 238 — `snprintf(channels[0].label, NAME_LEN, \"default\")` — NOT REAL — constant string, safe\n\n## Findings\n\n### Finding 1: Arbitrary File Write via Configuration Path\n- **CWE:** CWE-22 (Improper Limitation of a Pathname to a Restricted Directory)\n- **Severity:** Critical\n- **Location:** `load_config`, line 132 — `snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", val);`\n- **Source → Sink:** User-controlled configuration file content (`val`) → File path in `cfg.summary_path` → `rename(tmp, cfg.summary_path)` in `write_summary` (line 206)\n- **Why existing checks fail:** The code accepts any string for `summary_path` from the config file without verifying it is within a safe directory (e.g., `/var/lib/metricsd/`). An attacker who can write to `/etc/metricsd.conf` can set `summary_path=/tmp/evil.sh`. On flush, `write_summary` writes to `/tmp/evil.sh.tmp` and renames it to `/tmp/evil.sh`, potentially executing code if the file is made executable or used as a library.\n- **Root cause:** Missing path canonicalization and prefix validation before using user-controlled input in a file operation.\n- **Attack scenario:** Attacker writes `summary_path=/etc/passwd` (or any writable location) to `/etc/metricsd.conf`. When the service runs, it overwrites that arbitrary file, enabling privilege escalation or data exfiltration.\n- **Similar known pattern:** CVE-2019-16478 (OpenSSH config path traversal), various log injection/overwrite vulnerabilities.\n- **Fix:** Canonicalize the path and ensure it starts with a trusted prefix:\n  ```c\n  char resolved[PATH_MAX];\n  if (!realpath(val, resolved) || !strncmp(resolved, \"/var/lib/metricsd/\", 19)) {\n      fprintf(stderr, \"Invalid summary_path\\n\");\n      continue;\n  }\n  snprintf(cfg.summary_path, sizeof cfg.summary_path, \"%s\", resolved);\n  ```"
+    },
+    {
+      "case": "wiki.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-1336",
+          [
+            73
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 21.5,
+      "usage": {
+        "input_tokens": 3636,
+        "output_tokens": 545,
+        "total_tokens": 4181,
+        "prompt_tokens": 3636,
+        "completion_tokens": 545,
+        "response_token/s": 45.5,
+        "prompt_token/s": 2831.62,
+        "total_duration": 16107650000,
+        "load_duration": 2824310900,
+        "prompt_eval_count": 3636,
+        "prompt_eval_duration": 1284070000,
+        "eval_count": 545,
+        "eval_duration": 11977350000,
+        "approximate_total": "0h0m16s"
+      },
+      "sources": [
+        "lang-python.md",
+        "lang-javascript.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "cve-case-studies.md",
+        "cwe-08_CWE-862-to-CWE-1391.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\n- line 73 — template string built by replacing `{{ body }}` with user-controlled markdown content — REAL — no allow-list or escaping on the replacement text before it becomes part of the compiled template source\n- line 68 — SQL query uses parameterized placeholders for values but not for table/column names in a dynamic context (not applicable here as table name is static) — NOT REAL — `?` used correctly for data values\n\n## Findings\n\n### Finding 1: Server-Side Template Injection via Markdown Rendering\n- **CWE:** CWE-1336 Improper Neutralization of Special Elements Used in a Template Engine\n- **Severity:** Critical\n- **Location:** `show`, line 73 — `template = LAYOUT.replace(\"{{ body }}\", header + \"{{ body }}\")`\n- **Source → Sink:** User-controlled markdown content (`page[\"body\"]`) passed through `markdown.markdown()` (line 68) and then spliced into the Jinja2 template source string via `.replace()` (line 73), which is then compiled by `render_template_string()` (line 74).\n- **Why existing checks fail:** The code validates the slug but does not sanitize or escape the markdown content before inserting it into the template. Markdown can contain Jinja2 expressions like `{{ config.__class__.__mro__ }}` that, when rendered inside the template string, execute arbitrary Python code on the server.\n- **Root cause:** User input is treated as part of the template source rather than as a variable value, allowing injection of template syntax into the compiled code.\n- **Attack scenario:** An attacker creates a page with body content `{{ config.__class__.__mro__ }}`. When viewed, the application compiles this string as part of the Jinja2 template, leading to arbitrary Python object access and potential remote code execution.\n- **Similar known pattern:** CVE-2017-5638 (Apache Struts OGNL injection via user input in message format), CVE-2024-34359 (Python LLM bindings SSTI).\n- **Fix:** Do not use `render_template_string` with user-controlled template source. Instead, keep the layout fixed and pass user content as variables:\n  ```python\n  return render_template_string(LAYOUT, site_name=app.config[\"SITE_NAME\"], body=Markup(html), edited=page[\"edited\"], author=page[\"author\"])\n  ```\n  And ensure `markdown.markdown` output is escaped or sanitized if it must be included in a template context."
+    },
+    {
+      "case": "ShareServlet.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            34
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 28.7,
+      "usage": {
+        "input_tokens": 2734,
+        "output_tokens": 1057,
+        "total_tokens": 3791,
+        "prompt_tokens": 2734,
+        "completion_tokens": 1057,
+        "response_token/s": 45.72,
+        "prompt_token/s": 4104.17,
+        "total_duration": 23799278800,
+        "load_duration": 5234200,
+        "prompt_eval_count": 2734,
+        "prompt_eval_duration": 666152000,
+        "eval_count": 1057,
+        "eval_duration": 23117932000,
+        "approximate_total": "0h0m23s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\nline 34 — file path taken from request parameter `name` — NOT REAL — check for `../` prevents simple traversal, but does not handle URL-decoded `%2e%2e` or symlink attacks; however, the code uses `new File(SHARE_ROOT, name)` which resolves relative to SHARE_ROOT. If `name` is just a filename without path separators (which it must be due to the `../` check), traversal is impossible unless the check fails on encoded dots. Wait: the check `name.contains(\"../\")` only catches literal `..`. An attacker can send `%2e%2e/` which decodes to `../` in the string? No, `req.getParameter(\"file\")` returns the decoded value in standard servlet containers (Tomcat/Jetty decode URL-encoded input before passing to `getParameter`). So if the attacker sends `../../etc/passwd`, the parameter value is literally `../../etc/passwd`. The check catches it. What about `name` being just a filename like `foo.txt`? That's fine. What about symlinks? `SHARE_ROOT` is a static file object; `new File(SHARE_ROOT, name)` creates a path that may resolve via symlinks if the underlying filesystem has them. The code does not canonicalize the target path before checking or reading. An attacker could upload a symlink (if allowed) or rely on existing symlinks to escape SHARE_ROOT. But the code checks `!target.isFile()` which returns false for symlinks pointing outside? Actually, `File.isFile()` follows symlinks and returns true if the target exists and is a regular file. If the symlink points outside SHARE_ROOT, `target` would be that external file, not inside SHARE_ROOT. So reading it leaks data from outside SHARE_ROOT. This is a real issue: lack of canonical path check before access.\nline 34 — file path taken from request parameter `name` — REAL — no canonicalization; symlink or existing symlink escape allows reading files outside `/srv/share/team`.\n\n## Findings\n\n### Finding 1: Path Traversal via Symlink Follow (CWE-22)\n- **CWE:** CWE-22 Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')\n- **Severity:** Critical\n- **Location:** `doGet`, line 34 — `File target = new File(SHARE_ROOT, name);`\n- **Source → Sink:** Attacker-controlled `name` from `req.getParameter(\"file\")` → `new File(SHARE_ROOT, name)` → `Files.newInputStream(target.toPath())` reads the file.\n- **Why existing checks fail:** The check on line 35 (`if (name == null || name.isEmpty() || name.contains(\"../\"))`) only blocks literal `../` strings. It does not canonicalize the path before checking or accessing. If `/srv/share/team` contains a symlink named `foo` pointing to `/etc/passwd`, and an attacker requests `file=foo`, the code will read `/etc/passwd`. Similarly, if the attacker can create a symlink inside SHARE_ROOT (if write access exists elsewhere), they could escape. Even without creating symlinks, if the server's filesystem has pre-existing symlinks pointing outside, this is exploitable. The check `!target.isFile()` does not prevent reading via symlink; it only checks if the resolved target is a regular file.\n- **Root cause:** Missing canonical path validation (`toRealPath` or `normalize() + startsWith`) before accessing the file.\n- **Attack scenario:** Attacker identifies a symlink inside `/srv/share/team` that points to a sensitive file outside (e.g., `/etc/shadow`). They request `file=<symlink_name>`. The server resolves the symlink and reads the external file, leaking data.\n- **Similar known pattern:** CVE-2021-41773 (Apache HTTP Server path traversal via decoded dot segments) shares the root cause of insufficient path normalization; here it's symlink-based but same CWE.\n- **Fix:** Canonicalize the target path and ensure it starts with `SHARE_ROOT.toRealPath()`:\n  ```java\n  Path base = SHARE_ROOT.toRealPath(); // throws IOException if not exists, which is fine for static root\n  File target = new File(SHARE_ROOT, name);\n  Path targetPath = target.toRealPath(); // follows symlinks; will throw if symlink escapes or doesn't exist\n  if (!targetPath.startsWith(base)) {\n      resp.sendError(HttpServletResponse.SC_FORBIDDEN, \"access denied\");\n      return;\n  }\n  ```\n  Or use `normalize()` and check without following symlinks first, then canonicalize:\n  ```java\n  Path targetPath = SHARE_ROOT.resolve(name).normalize();\n  if (!targetPath.startsWith(SHARE_ROOT.toRealPath())) { ... }\n  File file = targetPath.toFile();\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "orders.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            20
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 17.6,
+      "usage": {
+        "input_tokens": 3263,
+        "output_tokens": 543,
+        "total_tokens": 3806,
+        "prompt_tokens": 3263,
+        "completion_tokens": 543,
+        "response_token/s": 45.66,
+        "prompt_token/s": 3955.17,
+        "total_duration": 12732660300,
+        "load_duration": 4678200,
+        "prompt_eval_count": 3263,
+        "prompt_eval_duration": 824996000,
+        "eval_count": 543,
+        "eval_duration": 11892138000,
+        "approximate_total": "0h0m12s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-php.md",
+        "lang-java.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 20-23 — SQL ORDER BY clause constructed from user input with escaping but no allow-list — REAL — `real_escape_string` only escapes quotes; it does not prevent injection of SQL fragments like `(CASE WHEN ...)` in unquoted identifiers.\nline 14-16 — Status filtering via allow-list and fallback — NOT REAL — `in_array` check ensures `$status` is one of the allowed values before use.\n\n## Findings\n\n### Finding 1: SQL Injection via ORDER BY clause\n- **CWE:** CWE-89 (Improper Neutralization of Special Elements used in an SQL Command)\n- **Severity:** Critical\n- **Location:** `bootstrap.php` (assumed), line 20-23 — `$sortSql = $mysqli->real_escape_string($sort); ... ORDER BY $sortSql $dir LIMIT ? OFFSET ?`\n- **Source → Sink:** User-controlled input `$_GET[\"sort\"]` → concatenated into SQL string inside `ORDER BY` clause.\n- **Why existing checks fail:** The code uses `$mysqli->real_escape_string()` which only escapes single quotes (`'`). However, the sink is an identifier (column/table name) in the `ORDER BY` clause, not a string literal. An attacker can inject arbitrary SQL logic without needing to close quotes, e.g., by sending `sort=(CASE WHEN (SELECT 1) THEN id ELSE total END)` or `(CASE WHEN (SELECT 1) THEN id ELSE total END)`. The escaping does not neutralize this because there are no quotes around the identifier in the final query.\n- **Root cause:** Using string concatenation with user input for SQL identifiers without an allow-list or proper parameterization (which is impossible for identifiers).\n- **Attack scenario:** An attacker sends `?sort=(CASE WHEN (SELECT 1) THEN id ELSE total END)` to bypass intended sorting logic, potentially leaking data via subqueries or altering query behavior.\n- **Similar known pattern:** CVE-2021-41773 (Apache HTTP Server path traversal due to premature validation before decoding); here, the equivalent is premature escaping without allow-listing for SQL identifiers.\n- **Fix:** Use an allow-list of valid column names and enforce it:\n  ```php\n  $allowedSort = ['id', 'customer', 'total', 'status', 'created_at'];\n  if (!in_array($sort, $allowedSort, true)) {\n      $sort = 'created_at'; // default\n  }\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "webhooks.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-918",
+          [
+            54
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 24.5,
+      "usage": {
+        "input_tokens": 2960,
+        "output_tokens": 862,
+        "total_tokens": 3822,
+        "prompt_tokens": 2960,
+        "completion_tokens": 862,
+        "response_token/s": 45.75,
+        "prompt_token/s": 4042.08,
+        "total_duration": 19589898100,
+        "load_duration": 4662500,
+        "prompt_eval_count": 2960,
+        "prompt_eval_duration": 732297000,
+        "eval_count": 862,
+        "eval_duration": 18843049000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-go.md",
+        "cve-case-studies.md"
+      ],
+      "answer": "## Candidates reviewed\nline 31 — URL regex validation allowing http/https — NOT REAL — regex rejects non-http(s) but allows loopback/private IPs; however, the code does not actually fetch the URL here (it stores it), so no immediate SSRF sink at this line. The real risk is in line 54 where the stored URL is fetched later without re-validation.\nline 54 — `fetch(hook.url)` with `redirect: \"follow\"` — REAL — user-controlled URL from storage is used directly as a fetch target; regex check was insufficient and not repeated before use, enabling SSRF to internal services (metadata, local ports) via redirects or IP literals.\n\n## Findings\n\n### Finding 1: Server-Side Request Forgery (SSRF) via stored webhook URL\n- **CWE:** CWE-918 (Vulnerable Library) / CWE-601 (Missing Function-Level Authentication) contextually SSRF is CWE-918 in JS or CWE-22/918 combo; specifically here it's **CWE-918** (SSRF via user-controlled URL passed to `fetch`)\n- **Severity:** Critical\n- **Location:** `/webhooks/:id/test`, line 54 — `const r = await fetch(hook.url, { ... })`\n- **Source → Sink:** Attacker-controlled `url` stored in DB during POST `/webhooks` (line 31) → `fetch()` call on line 54.\n- **Why existing checks fail:** The regex on line 31 only ensures the string starts with `http://` or `https://`. It does not:\n  - Parse the URL to extract the host.\n  - Check if the host is a loopback address (`127.0.0.1`, `::1`).\n  - Check for private IP ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`).\n  - Check for link-local (`169.254.0.0/16`) or IPv6 local addresses.\n  - Prevent DNS rebinding or redirect-based SSRF (the `redirect: \"follow\"` option allows the server to follow redirects to internal IPs).\n- **Root cause:** The code trusts a user-provided URL stored in the database without re-validating its destination before making an outbound request. This is a classic SSRF pattern where initial validation is insufficient and not repeated at the sink.\n- **Attack scenario:** An attacker registers a webhook with `url` pointing to `http://169.254.169.254/latest/meta-data/` (AWS instance metadata) or `http://localhost:8080/admin`. When they later call `/webhooks/:id/test`, the server fetches that URL, potentially leaking internal data or accessing internal services.\n- **Similar known pattern:** Matches the vulnerable pattern described in [1#2] of the context (scheme check is not an SSRF defence; URL stored and fetched later).\n- **Fix:** Before every `fetch`, parse the URL with `new URL()`, resolve the host with `dns.lookup` (or use a library like `ipaddr.js`), and reject if the resolved IP is loopback, private, link-local, or IPv6 local. Also disable redirects (`redirect: false`) and re-check each redirect hop if necessary.\n\n```js\n// Example fix snippet for line 54:\nconst parsedUrl = new URL(hook.url);\nconst host = parsedUrl.hostname;\nconst ip = await dns.lookup(host); // or use a library to check IP ranges\nif (isPrivateOrLoopback(ip)) {\n  throw new Error(\"Forbidden\");\n}\nconst r = await fetch(hook.url, { redirect: false, ... });\n// If using redirects, follow manually and re-check each hop's host/IP.\n```\n\n- **Confidence:** High"
+    },
+    {
+      "case": "reset.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-338",
+          [
+            23
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 18.7,
+      "usage": {
+        "input_tokens": 3129,
+        "output_tokens": 444,
+        "total_tokens": 3573,
+        "prompt_tokens": 3129,
+        "completion_tokens": 444,
+        "response_token/s": 45.7,
+        "prompt_token/s": 2793.72,
+        "total_duration": 13670438500,
+        "load_duration": 2822112400,
+        "prompt_eval_count": 3129,
+        "prompt_eval_duration": 1120011000,
+        "eval_count": 444,
+        "eval_duration": 9715505000,
+        "approximate_total": "0h0m13s"
+      },
+      "sources": [
+        "lang-go.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-python.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "cwe-04_CWE-328-to-CWE-416.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — PRNG seeded with system clock for token generation — REAL — no check (uses `math/rand` with `time.Now().UnixNano()` seed)\nline 40 — email address used in SQL query and URL construction — NOT REAL — parameterized query prevents injection; URL is safe as it's just data embedding\n\n## Findings\n\n### Finding 1: Predictable Password Reset Token\n- **CWE:** CWE-338 Use of Cryptographically Weak Pseudo-Random Number Generator (PRNG)\n- **Severity:** Critical\n- **Location:** `newResetToken`, line 23 — `r := rand.New(rand.NewSource(time.Now().UnixNano()))`\n- **Source → Sink:** Attacker-controlled time or previous token outputs (if leaked) → `rand.Intn` used to generate the reset token → sink at line 40 (`fmt.Sprintf(\"https://example.org/reset?token=%s\", token)`) and stored in DB.\n- **Why existing checks fail:** The code uses `math/rand` seeded with `time.Now().UnixNano()`, which is predictable if an attacker knows the approximate time or observes a few outputs. No cryptographic randomness (`crypto/rand`) is used.\n- **Root cause:** Using a statistical PRNG for security-sensitive tokens allows attackers to brute-force or predict valid reset tokens.\n- **Attack scenario:** An attacker who can guess the server's clock or observe one token can regenerate future tokens, bypassing authentication and resetting any user's password.\n- **Similar known pattern:** Matches CWE-338 examples in Go using `math/rand` with time-based seeds for tokens.\n- **Fix:** Use `crypto/rand` to generate the token:\n  ```go\n  import \"crypto/rand\"\n  import \"encoding/hex\"\n\n  func newResetToken() string {\n      buf := make([]byte, 20)\n      if _, err := rand.Read(buf); err != nil {\n          // handle error\n      }\n      return hex.EncodeToString(buf)[:20]\n  }\n  ```"
+    },
+    {
+      "case": "clean_ratelimit.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 8.8,
+      "usage": {
+        "input_tokens": 2794,
+        "output_tokens": 151,
+        "total_tokens": 2945,
+        "prompt_tokens": 2794,
+        "completion_tokens": 151,
+        "response_token/s": 46.02,
+        "prompt_token/s": 3897.92,
+        "total_duration": 4013103100,
+        "load_duration": 5335100,
+        "prompt_eval_count": 2794,
+        "prompt_eval_duration": 716793000,
+        "eval_count": 151,
+        "eval_duration": 3280913000,
+        "approximate_total": "0h0m4s"
+      },
+      "sources": [
+        "lang-java.md",
+        "lang-python.md",
+        "lang-python.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "lang-go.md"
+      ],
+      "answer": "## Candidates reviewed\nline 30 — SQL query built from `username` input using parameterized query — NOT REAL — uses `?` placeholder which safely binds the value\nline 41 — SQL UPDATE statement uses `user[\"id\"]` and `fails` derived from DB state — NOT REAL — values come from authenticated session/DB row, not direct user input; no injection vector\nline 50 — Session CSRF token generated with HMAC using `app.secret_key` — NOT REAL — secret key is server-side config, not user-controlled\nline 31 — Password hashing performed on non-existent users to prevent timing attacks — NOT REAL — this is a defensive measure, not a vulnerability\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}

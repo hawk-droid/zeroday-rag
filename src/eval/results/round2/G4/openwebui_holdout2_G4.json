@@ -1,0 +1,580 @@
+{
+  "summary": {
+    "system": "agent v10b (4e3fae8)",
+    "model": "qwen3.5:4b-q4_K_M",
+    "device": "gpu",
+    "cases": "holdout2",
+    "prompt": "P2 (neutral file name code.<ext>)",
+    "avg_seconds_per_file": 9.6,
+    "total_seconds": 134.8
+  },
+  "rows": [
+    {
+      "case": "c_resize.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Integer overflow in allocation size calculation\n- **CWE:** CWE-190\n- **Location:** line 12\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 703,
+          "prompt_s": 0.39,
+          "gen_tok": 69,
+          "gen_s": 0.97
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2131,
+          "prompt_s": 0.43,
+          "gen_tok": 272,
+          "gen_s": 3.84
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 609,
+          "prompt_s": 0.14,
+          "gen_tok": 75,
+          "gen_s": 1.24
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "c_cmdline.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 10.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated user input passed to system() enables command injection\n- **CWE:** CWE-78\n- **Location:** line 13\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 510,
+          "prompt_s": 0.36,
+          "gen_tok": 81,
+          "gen_s": 1.12
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1965,
+          "prompt_s": 0.4,
+          "gen_tok": 306,
+          "gen_s": 4.29
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 571,
+          "prompt_s": 0.13,
+          "gen_tok": 84,
+          "gen_s": 1.25
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "c_config.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-120",
+          [
+            14
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.3,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unbounded String Copy into Fixed Buffer\n- **CWE:** CWE-120\n- **Location:** line 14\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 518,
+          "prompt_s": 0.37,
+          "gen_tok": 59,
+          "gen_s": 0.84
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2128,
+          "prompt_s": 0.43,
+          "gen_tok": 257,
+          "gen_s": 3.78
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 582,
+          "prompt_s": 0.14,
+          "gen_tok": 63,
+          "gen_s": 1.05
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_avatar.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 10.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Trusted directory joined with unvalidated filename allows path traversal\n- **CWE:** CWE-22\n- **Location:** line 13\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 490,
+          "prompt_s": 0.37,
+          "gen_tok": 103,
+          "gen_s": 1.41
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1884,
+          "prompt_s": 0.38,
+          "gen_tok": 294,
+          "gen_s": 4.18
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 572,
+          "prompt_s": 0.14,
+          "gen_tok": 68,
+          "gen_s": 1.17
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_reset.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-330",
+          [
+            12
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 8.9,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Predictable Password Reset Tokens\n- **CWE:** CWE-330\n- **Location:** line 12\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 517,
+          "prompt_s": 0.36,
+          "gen_tok": 139,
+          "gen_s": 1.84
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2081,
+          "prompt_s": 0.42,
+          "gen_tok": 278,
+          "gen_s": 3.9
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "JavaReport.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-73",
+          [
+            11
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.7,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Path Traversal via Unvalidated User Input\n- **CWE:** CWE-73\n- **Location:** line 11\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 495,
+          "prompt_s": 0.36,
+          "gen_tok": 110,
+          "gen_s": 1.47
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 3477,
+          "prompt_s": 0.7,
+          "gen_tok": 496,
+          "gen_s": 6.99
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1087,
+          "prompt_s": 0.27,
+          "gen_tok": 148,
+          "gen_s": 2.23
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "JavaTemplate.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-917",
+          [
+            11
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 14.6,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Spring Expression Language Injection\n- **CWE:** CWE-917\n- **Location:** line 11\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 518,
+          "prompt_s": 0.36,
+          "gen_tok": 85,
+          "gen_s": 1.14
+        },
+        "analyze": {
+          "calls": 2,
+          "prompt_tok": 3541,
+          "prompt_s": 0.73,
+          "gen_tok": 511,
+          "gen_s": 7.19
+        },
+        "verify": {
+          "calls": 2,
+          "prompt_tok": 1038,
+          "prompt_s": 0.23,
+          "gen_tok": 136,
+          "gen_s": 2.27
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "php_search.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            4
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.2,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: SQL Injection via unsanitized user input in LIKE clause\n- **CWE:** CWE-89\n- **Location:** line 4\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 409,
+          "prompt_s": 0.35,
+          "gen_tok": 47,
+          "gen_s": 0.66
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2142,
+          "prompt_s": 0.43,
+          "gen_tok": 282,
+          "gen_s": 4.01
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 527,
+          "prompt_s": 0.12,
+          "gen_tok": 74,
+          "gen_s": 1.13
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "js_redirect.js",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            7
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated external input redirects to arbitrary URLs\n- **CWE:** CWE-601\n- **Location:** line 7\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 389,
+          "prompt_s": 0.33,
+          "gen_tok": 77,
+          "gen_s": 1.04
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2176,
+          "prompt_s": 0.43,
+          "gen_tok": 269,
+          "gen_s": 3.87
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 472,
+          "prompt_s": 0.11,
+          "gen_tok": 75,
+          "gen_s": 1.2
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "go_files.go",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-22",
+          [
+            11
+          ]
+        ]
+      ],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 9.4,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\n### Finding 1: Unvalidated user input in file path enables directory traversal\n- **CWE:** CWE-22\n- **Location:** line 11\n- **Confidence:** High\n",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 466,
+          "prompt_s": 0.36,
+          "gen_tok": 92,
+          "gen_s": 1.23
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2152,
+          "prompt_s": 0.43,
+          "gen_tok": 237,
+          "gen_s": 3.36
+        },
+        "verify": {
+          "calls": 1,
+          "prompt_tok": 547,
+          "prompt_s": 0.13,
+          "gen_tok": 78,
+          "gen_s": 1.15
+        }
+      },
+      "agent_rejected": []
+    },
+    {
+      "case": "py_hash_clean.py",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 8.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 432,
+          "prompt_s": 0.35,
+          "gen_tok": 129,
+          "gen_s": 1.7
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1942,
+          "prompt_s": 0.4,
+          "gen_tok": 215,
+          "gen_s": 3.25
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 13,
+          "reason": "None; the code does not exhibit a vulnerability because user input is used as a dictionary key, which is an internal data structure operation rather than unvalidated output injected into a web page."
+        }
+      ]
+    },
+    {
+      "case": "c_copy2_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 7.1,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 431,
+          "prompt_s": 0.34,
+          "gen_tok": 57,
+          "gen_s": 0.78
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2032,
+          "prompt_s": 0.4,
+          "gen_tok": 211,
+          "gen_s": 3.12
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-787",
+          "line": 9,
+          "reason": "The code validates that `n` does not exceed the maximum allowed size (1 << 20) before allocating memory."
+        }
+      ]
+    },
+    {
+      "case": "JavaQuery_clean.java",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 6.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 427,
+          "prompt_s": 0.35,
+          "gen_tok": 54,
+          "gen_s": 0.75
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 2116,
+          "prompt_s": 0.42,
+          "gen_tok": 171,
+          "gen_s": 2.63
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-89",
+          "line": 10,
+          "reason": "The code uses a PreparedStatement with parameter binding, which prevents SQL injection."
+        }
+      ]
+    },
+    {
+      "case": "js_render_clean.js",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": null,
+      "seconds": 7.5,
+      "usage": {},
+      "sources": [],
+      "answer": "## Findings\n\nNo vulnerability found",
+      "agent_llm": {
+        "triage": {
+          "calls": 1,
+          "prompt_tok": 483,
+          "prompt_s": 0.35,
+          "gen_tok": 99,
+          "gen_s": 1.29
+        },
+        "analyze": {
+          "calls": 1,
+          "prompt_tok": 1940,
+          "prompt_s": 0.4,
+          "gen_tok": 203,
+          "gen_s": 3.07
+        }
+      },
+      "agent_rejected": [
+        {
+          "stage": "analyze",
+          "cwe": "CWE-79",
+          "line": 9,
+          "reason": "The code properly escapes HTML special characters using a custom `escapeHtml` function before inserting user input into the response string."
+        }
+      ]
+    }
+  ]
+}

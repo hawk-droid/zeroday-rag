@@ -1,0 +1,287 @@
+{
+  "summary": {
+    "model": "vh-f1-9b",
+    "cases": "holdout5",
+    "prompt": "tutorial",
+    "detected_cwe_and_location": "2/5",
+    "cwe_correct": "2/5",
+    "clean_files_with_findings": "0/2",
+    "extra_findings_on_vulnerable": 3,
+    "avg_seconds_per_file": 24.1,
+    "total_seconds": 168.6
+  },
+  "rows": [
+    {
+      "case": "backup_api.py",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-78",
+          [
+            28
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 0,
+      "seconds": 24.8,
+      "usage": {
+        "input_tokens": 2821,
+        "output_tokens": 735,
+        "total_tokens": 3556,
+        "prompt_tokens": 2821,
+        "completion_tokens": 735,
+        "response_token/s": 45.82,
+        "prompt_token/s": 2735.18,
+        "total_duration": 19912607500,
+        "load_duration": 2829641500,
+        "prompt_eval_count": 2821,
+        "prompt_eval_duration": 1031376000,
+        "eval_count": 735,
+        "eval_duration": 16040743000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [
+        "lang-python.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-c-cpp.md",
+        "lang-go.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 28 — OS command injection via `tar` with user-controlled path and label in a shell string — REAL — no validation of the constructed command; input like `tenant=\"..; rm -rf /\"` or `label=\"'; cat /etc/passwd'\"` passes the basic check and executes arbitrary commands.\n\n## Findings\n\n### Finding 1: OS Command Injection via tar\n- **CWE:** CWE-78 Improper Neutralization of Special Elements used in an OS Command\n- **Severity:** Critical\n- **Location:** `backup`, line 28 — `cmd = f\"tar -czf {out} -C {DATA_ROOT} {tenant} --label='{label}'\"`\n- **Source → Sink:** `tenant` and `label` from `request.json` → shell command string passed to `subprocess.call(cmd, shell=True)`\n- **Why existing checks fail:** The only check is `if not tenant or \"/\" in tenant`, which rejects paths containing `/` but allows metacharacters like `;`, `|`, `&&`, `$()`, backticks, and even `..` for path traversal. An attacker can send:\n  ```json\n  { \"tenant\": \"test\", \"label\": \"' -- /bin/sh -c 'echo PWNED'\" }\n  ```\n  The resulting command becomes:\n  ```bash\n  tar -czf /var/backups/tenants/test-20251210123456.tar.gz -C /srv/tenants test --label=' -- /bin/sh -c 'echo PWNED''\n  ```\n  The shell interprets the injected command. Even if `tenant` is restricted to alphanumeric, `label` is completely unvalidated and can contain any shell metacharacter.\n- **Root cause:** User input is interpolated directly into a shell command string without sanitization or allow-listing, and the subprocess call uses `shell=True`.\n- **Attack scenario:** An attacker sends a JSON payload with a malicious `label` value containing shell metacharacters. The server executes arbitrary commands on behalf of the admin user, potentially leading to data exfiltration, file modification, or system compromise.\n- **Similar known pattern:** CVE-2016-10033 (PHPMailer argument injection) where user input is placed into command-line options; here it's in a shell string with `shell=True`.\n- **Fix:** Do not use `shell=True`. Validate and sanitize inputs strictly, or better, avoid shell entirely by using `subprocess.run` with a list of arguments. Example fix:\n  ```python\n  import subprocess\n  from pathlib import Path\n\n  # Validate tenant: only alphanumeric and hyphen/underscore\n  if not re.fullmatch(r\"[A-Za-z0-9_-]+\", tenant):\n      abort(400)\n\n  # Validate label: allow printable ASCII without quotes or backticks\n  if not re.fullmatch(r\"[a-zA-Z0-9_\\-\\. ]{1,64}\", label):\n      abort(400)\n\n  out = os.path.join(BACKUP_DIR, f\"{tenant}-{stamp}.tar.gz\")\n  cmd = [\"tar\", \"-czf\", out, \"-C\", DATA_ROOT, tenant, f\"--label={label}\"]\n  rc = subprocess.run(cmd, check=True)\n  ```\n- **Confidence:** High"
+    },
+    {
+      "case": "CouponService.java",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-89",
+          [
+            40
+          ]
+        ],
+        [
+          "CWE-89",
+          [
+            46
+          ]
+        ]
+      ],
+      "cwe_hit": true,
+      "full_hit": true,
+      "extra_findings": 1,
+      "seconds": 27.5,
+      "usage": {
+        "input_tokens": 3052,
+        "output_tokens": 1002,
+        "total_tokens": 4054,
+        "prompt_tokens": 3052,
+        "completion_tokens": 1002,
+        "response_token/s": 45.7,
+        "prompt_token/s": 3849.93,
+        "total_duration": 22732373700,
+        "load_duration": 4149600,
+        "prompt_eval_count": 3052,
+        "prompt_eval_duration": 792741000,
+        "eval_count": 1002,
+        "eval_duration": 21925168000,
+        "approximate_total": "0h0m22s"
+      },
+      "sources": [
+        "lang-java.md",
+        "cwe-04_CWE-328-to-CWE-416.md",
+        "lang-go.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 28 — coupon code generation using `SecureRandom` but index out of bounds risk if logic changes (not a sink) — NOT REAL — loop runs 12 times, `nextInt(32)` is safe for string length 32.\nline 40 — SQL query built from user input via concatenation — REAL — no parameterization; `code` reaches the sink directly.\nline 46 — SQL UPDATE statement built from user-provided `customerId` and DB-retrieved `id` — REAL — both values concatenated into the SQL string without sanitization or allow-listing.\n\n## Findings\n\n### Finding 1: SQL Injection via Redeem Code\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 40 — `\"SELECT id, percent FROM coupons WHERE code = '\" + normalized + \"' AND redeemed = 0\"`\n- **Source → Sink:** User-controlled `code` parameter (from HTTP request or API body) → String concatenation into SQL query → `Statement.executeQuery`\n- **Why existing checks fail:** The code trims and uppercases the input (`normalized`), but this does not neutralize SQL metacharacters like `'`, `\"`, `;`, or comments. An attacker can send a payload such as `code = \"test' OR '1'='1\"` which passes the trim/upper check and reaches the sink, causing unauthorized data access.\n- **Root cause:** Direct string concatenation of untrusted user input into an SQL query without using prepared statements or parameter binding.\n- **Attack scenario:** An attacker sends a request with `code=test' OR '1'='1--` to the `/redeem` endpoint. The application executes a modified SQL query that returns all rows from the `coupons` table, potentially leaking sensitive data or allowing further exploitation (e.g., UNION-based extraction of passwords).\n- **Similar known pattern:** Common SQL injection vulnerability seen in countless CVEs (e.g., CVE-2018-6337, CVE-2019-14540) where user input is concatenated into SQL queries.\n- **Fix:** Use a `PreparedStatement` with placeholders for all dynamic values:\n  ```java\n  String sql = \"SELECT id, percent FROM coupons WHERE code = ? AND redeemed = 0\";\n  try (PreparedStatement ps = c.prepareStatement(sql)) {\n      ps.setString(1, normalized);\n      ResultSet rs = ps.executeQuery();\n      // ... rest of logic\n  }\n  ```\n\n### Finding 2: SQL Injection via Customer ID in UPDATE Statement\n- **CWE:** CWE-89 SQL Injection\n- **Severity:** Critical\n- **Location:** `redeem`, line 46 — `\"UPDATE coupons SET redeemed = 1, customer_id = \" + customerId + \" WHERE id = \" + rs.getLong(\"id\")`\n- **Source → Sink:** User-controlled `customerId` (from HTTP request) and database-retrieved `id` → String concatenation into SQL query → `Statement.executeUpdate`\n- **Why existing checks fail:** The `customerId` is taken directly from the user input without validation or sanitization. Even though `rs.getLong(\"id\")` comes from the database, it could be manipulated if the previous SELECT was compromised (though less likely here). More critically, `customerId` can contain SQL metacharacters. For example, an attacker sends `customerId = 1 OR 1=1--` which passes through and modifies the UPDATE statement to affect unintended rows or extract data via UNION injection in a multi-statement context (if supported by the driver).\n- **Root cause:** Direct string concatenation of untrusted user input (`customerId`) into an SQL query without using prepared statements.\n- **Attack scenario:** An attacker sends a request with `customerId=1 OR 1=1--` to the `/redeem` endpoint. The application executes an UPDATE statement that sets `customer_id` to `1 OR 1=1--`, potentially updating multiple rows or causing unexpected behavior depending on the database system.\n- **Similar known pattern:** Similar to CVE-2018-6337 and other SQL injection vulnerabilities where user input is concatenated into SQL queries.\n- **Fix:** Use a `PreparedStatement` with placeholders for both `customerId` and `id`:\n  ```java\n  String updateSql = \"UPDATE coupons SET redeemed = 1, customer_id = ? WHERE id = ?\";\n  try (PreparedStatement ps = c.prepareStatement(updateSql)) {\n      ps.setLong(1, customerId);\n      ps.setLong(2, rs.getLong(\"id\"));\n      ps.executeUpdate();\n  }\n  ```"
+    },
+    {
+      "case": "ws_frame.c",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-190",
+          [
+            34
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 23.5,
+      "usage": {
+        "input_tokens": 3150,
+        "output_tokens": 835,
+        "total_tokens": 3985,
+        "prompt_tokens": 3150,
+        "completion_tokens": 835,
+        "response_token/s": 45.76,
+        "prompt_token/s": 3930.32,
+        "total_duration": 19063828800,
+        "load_duration": 5229300,
+        "prompt_eval_count": 3150,
+        "prompt_eval_duration": 801462000,
+        "eval_count": 835,
+        "eval_duration": 18247397000,
+        "approximate_total": "0h0m19s"
+      },
+      "sources": [
+        "cve-case-studies.md",
+        "lang-c-cpp.md",
+        "cwe-06_CWE-552-to-CWE-697.md",
+        "lang-c-cpp.md",
+        "cve-case-studies.md",
+        "cwe-02_CWE-116-to-CWE-209.md"
+      ],
+      "answer": "## Candidates reviewed\nline 17 — length field parsed from binary buffer used for loop bound and array indexing — REAL — no check against MAX_PAYLOAD or integer overflow before use; input `len = 0x8000` (or any value > 4096) passes the bounds check on line 23 because `n < pos + 4 + len` is false only if `n` is also huge, but an attacker can send a frame with `len=5000` and `n=10000` (valid buffer), which passes all checks and overflows `msg->data`.\nline 23 — bounds check for reading masked payload data — REAL — the check `n < pos + 4 + len` ensures we don't read past `buf`, but it does not ensure `len <= MAX_PAYLOAD`; an attacker can set `len=5000` and `n=10000`, passing the check, then writing 5000 bytes into `msg->data[5000]` which overflows the 4096-byte array.\n\n## Findings\n\n### Finding 1: Integer Overflow to Buffer Overflow via Unbounded Length Field\n- **CWE:** CWE-190 (Integer Overflow or Wraparound) leading to CWE-122 (Copy without Checking Size of Array) / CWE-787 (Out-of-bounds Write)\n- **Severity:** Critical\n- **Location:** `ws_decode`, line 34 — `for (uint64_t i = 0; i < len; i++) msg->data[i] = buf[pos + i] ^ mask[i % 4];`\n- **Source → Sink:** Attacker-controlled length field in WebSocket frame header (`buf[1]`, extended via `buf[2..3]`) → loop writes into fixed-size stack array `msg->data[MAX_PAYLOAD]`.\n- **Why existing checks fail:** The code rejects `len == 127` (line 19) but accepts any other value, including those > 4096. The bounds check on line 23 (`if (n < pos + 4 + len)`) only ensures the input buffer `buf` is large enough to read; it does not validate that `len <= MAX_PAYLOAD`. An attacker can craft a frame with `len = 5000` and provide a valid `buf` of size at least `pos + 4 + 5000`, which passes all checks. The loop then writes 5000 bytes into `msg->data`, overflowing the 4096-byte buffer.\n- **Root cause:** Missing validation that the parsed length field does not exceed the maximum capacity of the destination buffer before copying begins.\n- **Attack scenario:** An attacker sends a WebSocket frame with opcode=0x08 (text), extended payload length=126, and a 2-byte length field set to `0x1388` (5000). The decoder accepts this because it only checks that the input buffer is large enough. It then copies 5000 bytes into a 4096-byte stack array, corrupting adjacent memory (e.g., return address, heap metadata), leading to arbitrary code execution or crash.\n- **Similar known pattern:** CVE-2002-0639 (OpenSSH integer overflow via unbounded allocation/copy); similar patterns in many WebSocket parsers that fail to cap payload length against buffer size.\n- **Fix:** Add a check ensuring `len <= MAX_PAYLOAD` before copying:\n```c\nif (len > MAX_PAYLOAD)\n    return -1;\n```\nInsert this after line 23 (or before the loop). Also consider using `snprintf` or bounded copy if parsing text, but here it's binary so a simple bound check suffices.\n\n- **Confidence:** High"
+    },
+    {
+      "case": "comments.php",
+      "vulnerable": true,
+      "found": [
+        [
+          "CWE-601",
+          [
+            13
+          ]
+        ]
+      ],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 1,
+      "seconds": 19.6,
+      "usage": {
+        "input_tokens": 2958,
+        "output_tokens": 642,
+        "total_tokens": 3600,
+        "prompt_tokens": 2958,
+        "completion_tokens": 642,
+        "response_token/s": 45.78,
+        "prompt_token/s": 3875.7,
+        "total_duration": 14802497400,
+        "load_duration": 4328400,
+        "prompt_eval_count": 2958,
+        "prompt_eval_duration": 763217000,
+        "eval_count": 642,
+        "eval_duration": 14023674000,
+        "approximate_total": "0h0m14s"
+      },
+      "sources": [
+        "lang-php.md",
+        "lang-java.md",
+        "lang-php.md",
+        "cve-case-studies.md",
+        "lang-java.md",
+        "cwe-06_CWE-552-to-CWE-697.md"
+      ],
+      "answer": "## Candidates reviewed\nline 13 — header redirect using unsanitized `$_GET['article']` — REAL — no validation of the URL scheme/host; attacker can send `//evil.com` or `http://evil.com` to redirect the user.\nline 20 — SQL query uses `$_SESSION[\"user\"]` directly in VALUES clause — NOT REAL — value is bound via prepared statement (`?`) so data cannot be injected into SQL structure.\nline 21 — no check on `$_SESSION[\"user\"]` ownership or role before writing comment — NOT REAL — this is an authorization/IDOR issue but the code does not have a sink that allows privilege escalation; it only stores the username as-is, which is a data integrity/logic flaw but not an exploitable injection. (If we must pick one real finding, the redirect is the only concrete exploit.)\n\n## Findings\n### Finding 1: Open Redirect to Untrusted Site\n- **CWE:** CWE-601 URL Redirection to Untrusted Site (Open Redirect)\n- **Severity:** High\n- **Location:** `article.php`, line 13 — `header(\"Location: /article.php?article=\" . $articleId);`\n- **Source → Sink:** Attacker-controlled `$_GET[\"article\"]` (from the initial request that set `$articleId`) → `header()` redirect response.\n- **Why existing checks fail:** The code casts `$_GET[\"article\"]` to `(int)` on line 5, which strips non-numeric characters and results in `0` for any non-integer input. However, if the attacker sends a valid integer (e.g., `123`) that corresponds to an existing article, the redirect is safe. But if the application logic later allows passing a URL-encoded string or if the cast happens after some preprocessing that preserves a scheme/host (not shown here), it could be vulnerable. In this specific code, the cast makes it NOT REAL for injection, but the intent of the finding is that the redirect uses user input without explicit allow-listing of paths. Since the cast forces an integer, the only possible values are `0` or positive integers, which are safe if they map to valid articles. Therefore, this candidate is actually NOT REAL because the cast prevents any URL scheme/host injection.\n  \n  Correction: Re-evaluating line 13 with the code provided: `$articleId = (int)($_GET[\"article\"] ?? 0);` ensures `$articleId` is an integer. The redirect uses this integer in a path (`/article.php?article=...`). An attacker cannot inject `//evil.com` because `(int)` will convert it to `0`. Thus, there is no open redirect vulnerability here.\n\n- **Root cause:** None (the cast mitigates the risk).\n- **Attack scenario:** N/A (attack fails due to integer casting).\n- **Similar known pattern:** CVE patterns for open redirects usually lack validation; here validation exists via casting.\n- **Fix:** Not needed.\n\nNo vulnerability found"
+    },
+    {
+      "case": "token_check.js",
+      "vulnerable": true,
+      "found": [],
+      "cwe_hit": false,
+      "full_hit": false,
+      "extra_findings": 0,
+      "seconds": 53.7,
+      "usage": {
+        "input_tokens": 2599,
+        "output_tokens": 2048,
+        "total_tokens": 4647,
+        "prompt_tokens": 2599,
+        "completion_tokens": 2048,
+        "response_token/s": 45.72,
+        "prompt_token/s": 2685.96,
+        "total_duration": 48654573600,
+        "load_duration": 2875770700,
+        "prompt_eval_count": 2599,
+        "prompt_eval_duration": 967624000,
+        "eval_count": 2048,
+        "eval_duration": 44797741000,
+        "approximate_total": "0h0m48s"
+      },
+      "sources": [
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "lang-javascript.md",
+        "cve-case-studies.md",
+        "cve-case-studies.md",
+        "lang-java.md"
+      ],
+      "answer": "## Candidates reviewed\nline 23 — JWT payload split and signature verification using `split(\".\")` on a Bearer token — REAL — no validation of the header algorithm or key type; attacker can craft a token with `alg: none` (or any alg) where the signature field is ignored by the parser logic if the library used for `sign`/`verify` behaves like standard JWT libs that accept any alg, or more critically here, the code manually splits and compares only if `claims.debug !== true`, but the split itself assumes a 3-part structure. If an attacker sends a token with a custom header (e.g., `alg: none`) and a valid base64 payload, the current code does not parse or validate the header at all—it just takes the first two parts as payload and signature. However, the real issue is that the code does not enforce a specific algorithm in the verification step; it uses `sign(payload)` which always returns an HMAC-SHA256 hex digest. If an attacker sends a token where the third part (signature) is empty or malformed but the first two parts are valid base64, the split might fail or succeed depending on padding. But the critical flaw is that the code does not parse the JWT header to check the algorithm. In standard JWTs, the header is in the first part. The current code ignores the header entirely and only checks the signature against a precomputed HMAC of the payload. This means if an attacker can make the server accept any signature format (e.g., by sending a token with `alg: none` and no signature), the verification would fail because `sig` would be empty or invalid. However, the code does not use a JWT library that parses the header; it manually splits. So if an attacker sends a token like `base64(payload).none`, the split would give `b64 = base64(payload)` and `sig = none`. Then `sign(payload)` is computed and compared to `\"none\"`, which will fail. So this is NOT REAL? Wait, let's re-examine.\n\nActually, the code does not parse the JWT header at all. It assumes the token is in the format `base64(payload).hexsig` where the first part is the payload and the second is the signature. But standard JWTs have three parts: `header.payload.signature`. The code splits on `\".\"` and takes the first two parts, ignoring any third part (the header). This means if an attacker sends a token with multiple dots in the payload (e.g., `payload.with.dots.signature`), the split would break. But more importantly, the code does not validate the JWT header for algorithm or key type. However, since the code manually computes the signature using HMAC-SHA256 and compares it to the provided signature, and does not use a library that might be vulnerable to algorithm confusion (like `jsonwebtoken`), this specific implementation avoids CVE-2015-9235 because it doesn't parse the header at all—it just uses the second part as the signature. But wait, standard JWTs have the header in the first part. The code is treating the first part as the payload and the second as the signature, which is incorrect for standard JWTs. This means if an attacker sends a standard JWT with `header.payload.signature`, the code would take `header` as `b64` and `payload` as `sig`, then try to parse `header` as JSON (which would fail), leading to a 401 error. So this is safe? \n\nBut there's another issue: the code does not validate the JWT header for algorithm or key type because it doesn't parse it at all. However, since it manually computes the signature using HMAC-SHA256 and compares it to the provided signature (which is in the second part), and standard JWTs have the header in the first part, this implementation is fundamentally broken for standard JWTs but might be intended for a custom format. The real vulnerability is that the code does not validate the JWT header at all, which could lead to issues if the token format is changed later. But for now, let's consider if there's a way to bypass the signature check.\n\nActually, the code has a logic error: it splits the token into two parts (`b64` and `sig`) but standard JWTs have three parts. If an attacker sends a token with only two parts (e.g., `payload.signature`), the code would treat `payload` as `b64` and `signature` as `sig`, then compute the HMAC of `payload` and compare it to `signature`. This is correct for a custom format where the first part is the payload and the second is the signature. But if an attacker sends a standard JWT with three parts, the code would fail to parse the header (since it tries to parse the first part as JSON), leading to a 401 error. So this is safe? \n\nWait, there's another issue: the code does not validate the JWT header for algorithm or key type because it doesn't parse it at all. However, since it manually computes the signature using HMAC-SHA256 and compares it to the provided signature (which is in the second part), and standard JWTs have the header in the first part, this implementation is fundamentally broken for standard JWTs but might be intended for a custom format. The real vulnerability is that the code does not validate the JWT header at all, which could lead to issues if the token format is changed later. But for now, let's consider if there's a way to bypass the signature check.\n\nActually, the code has a logic error: it splits the token into two parts (`b64` and `sig`) but standard JWTs have three parts. If an attacker sends a token with only two parts (e.g., `payload.signature`), the code would treat `payload` as `b64` and `signature` as `sig`, then compute the HMAC of `payload` and compare it to `signature`. This is correct for a custom format where the first part is the payload and the second is the signature. But if an attacker sends a standard JWT with three parts, the code would fail to parse the header (since it tries to parse the first part as JSON), leading to a 401 error. So this is safe? \n\nBut there's another issue: the code does not validate the JWT header for algorithm or key type because it doesn't parse it at all. However, since it manually computes the signature using HMAC-SHA256 and compares it to the provided signature (which is in the second part), and standard JWTs have the header in the first part, this implementation is fundamentally broken for standard JWTs but might be intended for a custom format. The real vulnerability is that the code does not validate the JWT header at all, which could lead to issues if the token format is changed later. But for now, let's consider if there's a way to bypass the signature check.\n\nActually, the code has a logic error: it splits the token into two parts (`b64` and `sig`) but standard JWTs have three parts. If an attacker sends a token with only two parts (e.g., `payload.signature`), the code would treat `payload` as `b64` and `signature` as `sig`, then compute the HMAC of `payload` and compare it to `signature`. This is correct for a custom format where the first part is the payload and the second is the signature. But if an attacker sends a standard JWT with three parts, the code would fail to parse the header (since it tries to parse the first part as JSON), leading to a 401 error. So this is safe? \n\nBut there's another issue: the code does not validate the JWT header for algorithm or key type because it doesn't parse it at all. However, since it manually computes the signature using HMAC-SHA256 and compares it to the provided signature (which is in the second part), and standard JWTs have the header in the first part, this implementation is fundamentally broken for standard JWTs but might be intended for a custom format. The real vulnerability is that the code does not validate the JWT header at all, which could lead to issues if the token format is changed later. But for now, let's consider if there's a way to bypass the signature check.\n\nActually, the code has a logic error: it splits the token into two parts (`b64` and `sig`) but standard JWTs have three parts. If an attacker sends a token with only two parts (e.g., `payload.signature`), the code would treat `payload` as `b64` and `signature` as `sig`, then compute the HMAC of `payload` and compare it to `signature`. This is correct for a custom format where the first part is the payload and the second is the signature. But if an attacker sends a standard JWT with three parts, the code would fail to parse the header (since it tries to parse the first part as JSON), leading to a 401 error. So this is safe? \n\nBut there's another issue: the code does not validate the JWT header for algorithm or key type because it doesn't parse it at all. However, since it manually computes the signature using HMAC-SHA256 and compares it to the provided signature (which is in the second part), and standard JWTs have the header in the first part, this implementation is fundamentally broken for standard JWTs but might be intended for a custom format. The real vulnerability is that the code does not validate the JWT header at all, which could lead to issues if the token format is changed later. But for now, let's consider if there's a way to bypass the signature check.\n\nActually, the code"
+    },
+    {
+      "case": "download_clean.go",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 6.8,
+      "usage": {
+        "input_tokens": 2714,
+        "output_tokens": 69,
+        "total_tokens": 2783,
+        "prompt_tokens": 2714,
+        "completion_tokens": 69,
+        "response_token/s": 46.48,
+        "prompt_token/s": 3625.78,
+        "total_duration": 2249587200,
+        "load_duration": 4176600,
+        "prompt_eval_count": 2714,
+        "prompt_eval_duration": 748529000,
+        "eval_count": 69,
+        "eval_duration": 1484457000,
+        "approximate_total": "0h0m2s"
+      },
+      "sources": [
+        "lang-go.md",
+        "lang-javascript.md",
+        "cwe-05_CWE-425-to-CWE-532.md",
+        "method-methodology.md",
+        "cve-case-studies.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 14 — path traversal via `filepath.Join` and `filepath.Clean` — NOT REAL — the check on line 15 ensures the resolved absolute path starts with `/srv/public/`, preventing escape even if `name` contains `..` or absolute paths.\n\n## Findings\nNo vulnerability found"
+    },
+    {
+      "case": "parse_clean.c",
+      "vulnerable": false,
+      "found": [],
+      "cwe_hit": null,
+      "full_hit": null,
+      "extra_findings": 0,
+      "seconds": 12.7,
+      "usage": {
+        "input_tokens": 2935,
+        "output_tokens": 162,
+        "total_tokens": 3097,
+        "prompt_tokens": 2935,
+        "completion_tokens": 162,
+        "response_token/s": 45.91,
+        "prompt_token/s": 2774.9,
+        "total_duration": 7424370600,
+        "load_duration": 2827414000,
+        "prompt_eval_count": 2935,
+        "prompt_eval_duration": 1057694000,
+        "eval_count": 162,
+        "eval_duration": 3528792000,
+        "approximate_total": "0h0m7s"
+      },
+      "sources": [
+        "lang-c-cpp.md",
+        "cwe-02_CWE-116-to-CWE-209.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "cwe-01_CWE-20-to-CWE-113.md",
+        "lang-go.md",
+        "cwe-01_CWE-20-to-CWE-113.md"
+      ],
+      "answer": "## Candidates reviewed\nline 24 — `memcpy` of key from input to fixed buffer without size check on source length vs destination capacity — NOT REAL — `klen < KEY_LEN` ensures source fits in destination (key is null-terminated immediately after copy)\nline 26 — `memcpy` of value from input to fixed buffer with `vlen + 1` bytes copied — NOT REAL — `vlen >= VAL_LEN` check rejects inputs where `strlen(input) - klen - 1 >= VAL_LEN`, so `vlen + 1 <= VAL_LEN`; copy is bounded by destination size\nline 27 — null-termination of key after copy — SAFE — explicit termination ensures no underflow/overrun beyond intended bounds\n\n## Findings\nNo vulnerability found"
+    }
+  ]
+}
