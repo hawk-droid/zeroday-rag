@@ -189,7 +189,7 @@ an extra (Appendix F).
    the code with Ctrl+V and press Enter.
 7. **Wait.** On the processor the first words appear after 1–3 minutes and the complete answer after about 2–10 minutes,
    depending on the PC and on the length of the answer (we measured 1.5–6 minutes on a 6-core desktop, 4.5–7 minutes on
-   a 6-core laptop and 3.5–9.5 minutes on 4 cloud cores). Until the first words appear, Open WebUI only shows a loading
+   a 6-core laptop and 3.5–10 minutes on 4 cloud cores). Until the first words appear, Open WebUI only shows a loading
    animation: do not press *Regenerate* or send the message again, as that only makes it slower. (The GPU version of
    Step 6 answers in under a minute.)
 
@@ -386,8 +386,8 @@ code:`, a new line and the code. All three answers, unedited, are in `examples/o
 
 The model counts the line numbers itself and is often a few lines off; the quoted code shows the real line. In the
 Docker test of the package (official Open WebUI and Ollama images, cut off from the internet, a 4-core cloud machine
-without a GPU, see Appendix E) the same bugs were found again in all four runs of this version: CWE-121 at the `memcpy`,
-CWE-22 with CWE-77 or CWE-78, and CWE-1336, in 3.5–9.5 minutes per answer. With the whole model on a 16 GB GPU
+without a GPU, see Appendix E) the same bugs were found again in all five runs of this version: CWE-121 at the `memcpy`,
+CWE-22 with CWE-77 or CWE-78, and CWE-1336, in 3.5–10 minutes per answer. With the whole model on a 16 GB GPU
 (**VulnHunter 9B (RAG, GPU)**) the same three answers took 18–25 seconds.
 
 The answer for `sensor_gateway.c` (the file of Step 5), unedited (its inner code fence is shown as `~~~`):
@@ -452,7 +452,7 @@ found fewer vulnerabilities on the blind files.
 |---|---|---|
 | VulnHunter 9B (RAG, CPU) | desktop, Intel i5-11400F (6 cores) | 1.5–6 minutes, 3.7 on average, for 27 files of 18–135 lines (first words after 1–2 minutes) |
 | VulnHunter 9B (RAG, CPU) | laptop, Intel i7-9750H (6 cores) | 4.6–6.8 minutes for files of 18–54 lines (first words after about 3 minutes) |
-| VulnHunter 9B (RAG, CPU) | cloud machine with 4 cores, cut off from the internet | 3.5–9.5 minutes for the three examples |
+| VulnHunter 9B (RAG, CPU) | cloud machine with 4 cores, cut off from the internet | 3.5–10 minutes for the three examples |
 | VulnHunter 9B (RAG, GPU) | desktop, NVIDIA RTX 4060 Ti (16 GB) | 24–28 seconds on average |
 
 What this means in practice:
@@ -482,12 +482,13 @@ What this means in practice:
 - **Offline by design.** While you use it, only Ollama and Open WebUI on your own computer are used: no telemetry, no
   web search, no reranker download (the reranker setting is left empty on purpose). This was checked with the
   official Docker images and the containers cut off from the internet (GitHub Actions workflow `openwebui-docker`):
-  setup, a restart of Open WebUI and the chat all worked. The firewall saw no new connection attempt; the only blocked
-  packets came from Open WebUI itself (the end of connections it had opened before the cut, and failed DNS lookups of
-  its built-in OpenAI connection).
+  setup, a restart of Open WebUI and the chat all worked. The firewall saw no attempt to open a new TCP connection;
+  the only blocked packets came from Open WebUI itself (the end of connections it had opened before the cut, and failed
+  DNS lookups of its built-in OpenAI connection).
 - **Tested with** Open WebUI 0.14.0 (Windows 11 with Docker Desktop; in round 1 also with the network switched off) and
-  0.14.1 (the Docker image in a GitHub Actions test, CPU only, cut off from the internet). The first version of
-  VulnHunter was also tested with fresh installs of Open WebUI 0.6.43, 0.9.6 and 0.13.5.
+  0.14.1 (Windows 11 with Docker Desktop, and the Docker image in a GitHub Actions test, CPU only, cut off from the
+  internet). The first version of VulnHunter was also tested with fresh installs of Open WebUI 0.6.43, 0.9.6 and
+  0.13.5.
 - **Memory.** With Ollama 0.40 and Qwen 3.5, Ollama's memory use grows while a model stays loaded. VulnHunter therefore
   unloads the model after each answer (Keep Alive 0; loading it again takes a few seconds).
 - **Scope.** The example programs in `examples/` are deliberately vulnerable and only meant to be *analyzed*; never
@@ -570,16 +571,18 @@ cd C:\rag
 docker run --rm --add-host=host.docker.internal:host-gateway -v "${PWD}:/rag" -w /rag/agent python:3.12-slim python -m vulnhunter --host http://host.docker.internal:11434 --cpu scan /rag/examples/sensor_gateway.c --model qwen3.5:9b --index /rag/agent/index
 ```
 
-**What you should see:** after about 5–12 minutes on the processor (6 minutes on our 6-core desktop, 6–11.5 on 4 cloud
-cores) a line that names the file, its findings and the time in seconds:
+**What you should see:** after about 5–20 minutes on the processor, depending on the PC (6 minutes on our 6-core
+desktop; 6, 11.5 and 20.5 minutes in three runs on 4 cloud cores), a line that names the file, its findings and the
+time in seconds:
 
 ```text
 /rag/examples/sensor_gateway.c: 1 finding(s) CWE-121@31  [360.1s]
 ```
 
-It is followed by the report: every finding with its CWE, line, explanation and fix. Like the chat, the agent can miss
-a bug: on our desktop's processor it once found nothing in this very file, in a test where the file had a neutral name
-(`code.c`) instead of its real one, while the chat found the overflow (EXPERIMENTS.md, section 8).
+It is followed by the report: every finding with its CWE, line, explanation and fix. The CWE number can differ between
+PCs: in one cloud run the agent named this overflow CWE-120, a close relative of CWE-121. Like the chat, the agent can
+miss a bug: on our desktop's processor it once found nothing in this very file, in a test where the file had a neutral
+name (`code.c`) instead of its real one, while the chat found the overflow (EXPERIMENTS.md, section 8).
 
 - **Your own code:** copy the file into `C:\rag` (for example `C:\rag\mycode\app.py`) and write `/rag/mycode/app.py`
   in the command instead of the example; the container only sees the `C:\rag` folder. A whole folder works too
