@@ -206,8 +206,10 @@ Good to know:
 - **Paste the code as text**, do not attach the file with the paperclip button (attached files are cut into pieces, so
   the model may not see all of the code).
 - **Line numbers can be off by a few lines.** The model counts them itself; the code line it quotes is exact.
-- **Answers can differ a little** between runs. Sometimes an answer stops without a Findings part, or repeats a
-  finding (about 1 answer in 10–15). Then start a New Chat and ask again; for a repeated finding, the first one counts.
+- **The same code always gets the same answer** on the same PC: VulnHunter fixes the model's random seed. Sometimes
+  an answer stops without a Findings part, or repeats a finding (about 1 answer in 10). Asking the same question again
+  then gives the same answer, so paste only the suspicious part of the code instead (for example one function and the
+  functions that call it). For a repeated finding, the first one counts.
 - **Long files:** paste one file at a time, or the suspicious function together with the functions that call it.
 
 When you are done, you can switch the internet on again.
@@ -295,8 +297,8 @@ start it again: it repairs itself. Then switch Auto-update off. Continue with St
 | Desktop app: an error appears instead of Open WebUI after the app was started without internet | The app tried to update Open WebUI. Connect to the internet, quit the app completely (arrow `^` near the clock → right-click the Open WebUI icon → **Quit Open WebUI Desktop**) and start it again; then switch **Auto-update** off ([desktop app section](#using-the-open-webui-desktop-app-instead-of-docker)). |
 | **VulnHunter 9B (RAG, CPU)** or **(RAG, GPU)** is not in the model list | Reload the page: F5 in the browser (desktop app: close its window and open the app again). Still missing? Run the Step 4 command again and check that it ends with `Done.` |
 | No answer after 10 minutes | On the CPU, answers take 4–7 minutes for a file of 20–50 lines, longer for long files. Close other heavy programs. With an NVIDIA graphics card use **VulnHunter 9B (RAG, GPU)** ([Step 6](#step-6--faster-with-an-nvidia-graphics-card-optional)). |
-| The answer stops in the middle, has no **Findings** part, or repeats a finding | The answer length limit was reached because the model kept thinking aloud ("Wait, ...") or repeated itself. Findings written before that are valid. Start a New Chat and paste the code again. |
-| The answer ends with an error such as `prediction aborted, token repeat limit reached` | Ollama stopped the model because it repeated itself (rare: 1 of 116 answers in our last full test). Start a New Chat and ask again. |
+| The answer stops in the middle, has no **Findings** part, or repeats a finding | The answer length limit was reached because the model kept thinking aloud ("Wait, ...") or repeated itself. Findings written before that are valid. Asking again gives the same answer (the seed is fixed): in a New Chat, paste only the suspicious part of the code, for example one function and the functions that call it. |
+| The answer ends with an error such as `prediction aborted, token repeat limit reached` | Ollama stopped the model because it repeated itself (rare). In a New Chat, paste only the suspicious part of the code, as in the row above. |
 | Answers do not use the knowledge base (no `[1]` references), for example after another project was set up | Run the Step 4 command again (about 30 seconds). Some settings are shared by all projects in Open WebUI and must match the ones VulnHunter's knowledge base was built with. Also check that the chosen model is one of the **VulnHunter** models. |
 | `ollama ps` shows `100% CPU` with **VulnHunter 9B (RAG, GPU)** on a PC with an NVIDIA GPU | Ollama did not find the GPU. Install the current NVIDIA driver and the latest Ollama, restart the PC and check again. Until then it still works on the CPU, only slower. (With the CPU version, `100% CPU` is correct.) |
 | The PC becomes very slow; `llama-server` uses most of the memory in Task Manager | The model runs on the CPU and needs about 8 GB of the RAM for itself. Close other programs; the CPU version needs a PC with 16 GB of RAM (or use the smaller 4B model, [Appendix F](#appendix-f--the-smaller-4b-model-optional)). |
@@ -381,7 +383,7 @@ when Open WebUI runs in Docker, `http://localhost:11434` when it runs directly o
    - Knowledge: select **VulnHunter KB**
    - Advanced Params: **Function Calling = Legacy** (called *Default* in older versions; it makes Open WebUI search
      the knowledge for every message), Temperature **0.1**, Context Length (num_ctx) **12288**, Max Tokens
-     (num_predict) **2048**, Think / Reasoning **Off**, Keep Alive **0** → **Save**
+     (num_predict) **2048**, Think / Reasoning **Off**, Keep Alive **0**, Seed **42** → **Save**
 5. Make the CPU version: in *Workspace → Models* clone `VulnHunter 9B (RAG, GPU)`, name the copy
    `VulnHunter 9B (RAG, CPU)` and set in its Advanced Params also **num_gpu = 0** (no part of the model on the
    graphics card) → **Save**

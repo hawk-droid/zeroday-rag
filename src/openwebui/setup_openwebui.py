@@ -409,6 +409,8 @@ def ensure_model(api: Api, base_model: str, knowledge: dict, model_id: str, mode
         # unload after each answer: with qwen3.5 the Ollama runner's memory keeps growing while it stays
         # loaded (several GB after a few minutes of requests); reloading costs only a few seconds
         "keep_alive": "0",
+        # fixed sampling seed: the same code gets the same answer on the same PC (reproducible results)
+        "seed": 42,
     }
     if cpu_only:
         params["num_gpu"] = 0  # number of model layers Ollama puts on the GPU: none
