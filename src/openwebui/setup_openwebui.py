@@ -70,9 +70,23 @@ class Api:
     def __init__(self, url: str, token: str | None = None):
         self.url = url.rstrip("/")
         self.token = token
+        self.credentials: tuple[str, str] | None = None  # (email, password), set after a successful login
+
+    def sign_in_again(self) -> bool:
+        """Get a new token. Since Open WebUI 0.14.2 a script's token lasts 15 minutes, and uploading the knowledge
+        base can take longer on a slow CPU."""
+        email, password = self.credentials
+        old, self.token = self.token, None
+        try:
+            self.token = self.request("POST", "/api/v1/auths/signin", {"email": email, "password": password},
+                                      retry=False)["token"]
+        except (SystemExit, KeyError, TypeError):
+            self.token = old
+            return False
+        return True
 
     def request(self, method: str, path: str, body=None, headers: dict | None = None, raw: bytes | None = None,
-                timeout: int = 3600):
+                timeout: int = 3600, retry: bool = True):
         h = {"Accept": "application/json"}
         if self.token:
             h["Authorization"] = f"Bearer {self.token}"
@@ -93,6 +107,8 @@ class Api:
                                  "browser).") from None
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", "replace")[:400]
+            if e.code == 401 and retry and self.credentials and self.sign_in_again():
+                return self.request(method, path, body, headers, raw, timeout, retry=False)
             raise SystemExit(f"ERROR {method} {path}: HTTP {e.code} {detail}") from None
         except urllib.error.URLError as e:
             if isinstance(e.reason, (socket.timeout, TimeoutError)):
@@ -382,6 +398,11 @@ def ensure_knowledge(api: Api, kb_dir: Path) -> dict:
                           f"waiting {wait} s, then trying {path.name} again", flush=True)
                     time.sleep(wait)
                     continue
+                if "HTTP 401" in str(e):
+                    raise SystemExit(f"{e}\nUploading {path.name} failed: the login is no longer valid (a --token "
+                                     "copied from Open WebUI can expire after 15 minutes). Run the same command "
+                                     "again with --email and --password, or with an API key: files already "
+                                     "uploaded are kept.") from None
                 raise SystemExit(f"{e}\nUploading {path.name} failed. Usually Open WebUI cannot reach Ollama for "
                                  "the embedding (see TUTORIAL.md, 'If something goes wrong'). Run the same command "
                                  "again afterwards: files already uploaded are kept.") from None
@@ -471,6 +492,7 @@ def main() -> None:
         api.token = args.token
     elif args.email and args.password:
         api.token = login(api, args.email, args.password)
+        api.credentials = (args.email, args.password)
     else:
         raise SystemExit("give --token, or --email and --password of an Open WebUI admin account")
 
