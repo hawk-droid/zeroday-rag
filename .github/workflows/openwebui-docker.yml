@@ -110,7 +110,9 @@ jobs:
               if tok: h["Authorization"] = "Bearer " + tok
               r = urllib.request.Request(U + path, json.dumps(body).encode(), h)
               return json.loads(urllib.request.urlopen(r, timeout=3600).read())
-          tok = call("/api/v1/auths/signin", {"email": "ci@example.com", "password": "ci-password-only"})["token"]
+          def login():
+              return call("/api/v1/auths/signin", {"email": "ci@example.com", "password": "ci-password-only"})["token"]
+          tok = login()
           out = open("answers.md", "w", encoding="utf-8")
           problems = []
           call_get = lambda path: json.loads(urllib.request.urlopen(urllib.request.Request(
@@ -119,6 +121,7 @@ jobs:
           for name, model in [("sensor_gateway.c", "vulnhunter-rag-cpu"), ("backup_restore.py", "vulnhunter-rag-cpu"),
                               ("invoice_render.js", "vulnhunter-rag-cpu"), ("invoice_render.js", "vulnhunter-rag")]:
               code = open("/tmp/pkg/rag/examples/" + name, encoding="utf-8").read()
+              tok = login()   # since Open WebUI 0.14.2 a script's token lasts 15 minutes; two CPU answers can take longer
               t = time.time()
               # exactly the message of TUTORIAL Step 5: the sentence, a new line, the pasted code
               r = call("/api/chat/completions", {"model": model, "stream": False, "messages": [
